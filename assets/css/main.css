@@ -8478,7 +8478,8 @@ html[data-theme="dark"] #aiProposalGuidanceModal .ai-applied-badge {
   html body .summary-cards,
   html body .kpi-cards-grid,
   html body .summary-strip,
-  html body .kpi-metrics-row {
+  html body .kpi-metrics-row,
+  html body .kpi-metrics {
     min-width: 0 !important;
     width: 100% !important;
   }
@@ -8543,7 +8544,8 @@ html[data-theme="dark"] #aiProposalGuidanceModal .ai-applied-badge {
   html body .summary-cards,
   html body .kpi-cards-grid,
   html body .summary-strip,
-  html body .kpi-metrics-row {
+  html body .kpi-metrics-row,
+  html body .kpi-metrics {
     display: grid !important;
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     gap: 8px !important;
@@ -8647,6 +8649,91 @@ html[data-theme="dark"] #aiProposalGuidanceModal .ai-applied-badge {
     box-sizing: border-box !important;
   }
 
+  /* KPI Detailed Cards & Metrics Mobile Viewport Adaptation */
+  html body .kpi-card {
+    padding: 16px 12px !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+  }
+  html body .kpi-card-header {
+    flex-direction: column !important;
+    gap: 8px !important;
+  }
+  html body .kpi-card-header > div:last-child {
+    width: 100% !important;
+  }
+  html body .kpi-card-header .btn {
+    width: 100% !important;
+    justify-content: center !important;
+  }
+  html body .kpi-metrics {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+    width: 100% !important;
+    margin: 12px 0 !important;
+  }
+  html body .kpi-metric {
+    padding: 10px 8px !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
+  }
+  html body .kpi-metric .val {
+    font-size: 1.2rem !important;
+  }
+  html body .kpi-metric .lbl {
+    font-size: 0.65rem !important;
+  }
+  html body .kpi-badges-row {
+    gap: 6px !important;
+    margin-bottom: 12px !important;
+  }
+  html body .kpi-badges-row .badge {
+    font-size: 0.72rem !important;
+    padding: 4px 8px !important;
+    white-space: normal !important;
+    line-height: 1.3 !important;
+    text-align: center !important;
+  }
+  html body .kpi-item-card {
+    padding: 10px 10px !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+  }
+  html body .kpi-item-row {
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    gap: 8px !important;
+  }
+  html body .kpi-item-title-col {
+    width: 100% !important;
+  }
+  html body .kpi-item-meta-col {
+    width: 100% !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    gap: 6px !important;
+    padding-top: 6px !important;
+    border-top: 1px dashed var(--border) !important;
+  }
+  html body .kpi-item-meta-col .kpi-target-actual {
+    font-size: 0.78rem !important;
+    width: 100% !important;
+    word-break: break-word !important;
+  }
+  html body .kpi-item-meta-col .badge {
+    font-size: 0.72rem !important;
+    white-space: normal !important;
+    text-align: left !important;
+    line-height: 1.35 !important;
+    display: inline-block !important;
+    max-width: 100% !important;
+  }
+  html body .criteria-grid {
+    grid-template-columns: 1fr !important;
+  }
+
   /* Universal Modal Viewport Enclosure */
   html body .modal-dialog,
   html body .modal-content,
@@ -8732,7 +8819,8 @@ html[data-theme="dark"] #aiProposalGuidanceModal .ai-applied-badge {
   html body .summary-cards,
   html body .kpi-cards-grid,
   html body .summary-strip,
-  html body .kpi-metrics-row {
+  html body .kpi-metrics-row,
+  html body .kpi-metrics {
     grid-template-columns: 1fr !important;
   }
 
@@ -8763,7 +8851,8 @@ html[data-theme="dark"] #aiProposalGuidanceModal .ai-applied-badge {
   html body .stat-cards,
   html body .summary-cards,
   html body .kpi-cards-grid,
-  html body .kpi-metrics-row {
+  html body .kpi-metrics-row,
+  html body .kpi-metrics {
     display: grid !important;
     grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
     gap: 12px !important;

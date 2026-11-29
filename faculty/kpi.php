@@ -219,11 +219,19 @@ body, body *, h1, h2, h3, h4, h5, h6, .page-title, .card-header h2, .btn, .badge
   padding: 22px;
   margin-bottom: 18px;
 }
+.kpi-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .kpi-card .event-name {
   font-family: 'Plus Jakarta Sans', sans-serif !important;
   font-size: 1.05rem;
   font-weight: 800;
   margin-bottom: 4px;
+  word-break: break-word;
 }
 .kpi-metrics {
   display: grid;
@@ -236,11 +244,16 @@ body, body *, h1, h2, h3, h4, h5, h6, .page-title, .card-header h2, .btn, .badge
   border-radius: 8px;
   padding: 12px 14px;
   text-align: center;
+  border: 1px solid var(--border, transparent);
+  min-width: 0;
 }
 .kpi-metric .val {
   font-family: 'Plus Jakarta Sans', sans-serif !important;
   font-size: 1.35rem;
   font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .kpi-metric .lbl {
   font-size: .68rem;
@@ -248,6 +261,45 @@ body, body *, h1, h2, h3, h4, h5, h6, .page-title, .card-header h2, .btn, .badge
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: .3px;
+  white-space: normal;
+  line-height: 1.25;
+  margin-top: 4px;
+}
+.kpi-badges-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.kpi-item-card {
+  background: var(--bg-base);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 10px 14px;
+}
+.kpi-item-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.kpi-item-title-col {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.kpi-item-meta-col {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.kpi-target-actual {
+  font-size: 0.8rem;
+  color: var(--text-muted);
 }
 .progress-bar {
   height: 8px;
@@ -279,6 +331,84 @@ body, body *, h1, h2, h3, h4, h5, h6, .page-title, .card-header h2, .btn, .badge
 .star-rating {
   color: var(--sti-gold);
   font-size: .9rem;
+}
+
+@media (max-width: 640px) {
+  .kpi-card {
+    padding: 16px 12px !important;
+  }
+  .kpi-card-header {
+    flex-direction: column !important;
+    gap: 8px !important;
+  }
+  .kpi-card-header > div:last-child {
+    width: 100% !important;
+  }
+  .kpi-card-header .btn {
+    width: 100% !important;
+    justify-content: center !important;
+  }
+  .kpi-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+    margin: 12px 0 !important;
+  }
+  .kpi-metric {
+    padding: 10px 8px !important;
+  }
+  .kpi-metric .val {
+    font-size: 1.2rem !important;
+  }
+  .kpi-metric .lbl {
+    font-size: 0.65rem !important;
+  }
+  .kpi-badges-row {
+    gap: 6px !important;
+    margin-bottom: 12px !important;
+  }
+  .kpi-badges-row .badge {
+    font-size: 0.72rem !important;
+    padding: 4px 8px !important;
+    white-space: normal !important;
+    line-height: 1.3 !important;
+    text-align: center !important;
+  }
+  .kpi-item-card {
+    padding: 10px 10px !important;
+  }
+  .kpi-item-row {
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    gap: 8px !important;
+  }
+  .kpi-item-title-col {
+    width: 100% !important;
+  }
+  .kpi-item-meta-col {
+    width: 100% !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    gap: 6px !important;
+    padding-top: 6px !important;
+    border-top: 1px dashed var(--border) !important;
+  }
+  .kpi-item-meta-col .kpi-target-actual {
+    font-size: 0.78rem !important;
+    width: 100% !important;
+    word-break: break-word !important;
+  }
+  .kpi-item-meta-col .badge {
+    font-size: 0.72rem !important;
+    white-space: normal !important;
+    text-align: left !important;
+    line-height: 1.35 !important;
+    display: inline-block !important;
+    max-width: 100% !important;
+  }
+  .criteria-grid {
+    grid-template-columns: 1fr !important;
+  }
 }
 </style>
 </head>
@@ -493,7 +623,7 @@ body, body *, h1, h2, h3, h4, h5, h6, .page-title, .card-header h2, .btn, .badge
       $kpiDetails = $breakdown->fetchAll();
     ?>
     <div class="kpi-card">
-      <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px;">
+      <div class="kpi-card-header">
         <div>
           <div class="event-name"><?= htmlspecialchars($r['title']) ?></div>
           <div class="text-sm text-muted"><?= $r['event_date'] ? date('F j, Y', strtotime($r['event_date'])) : '—' ?></div>
@@ -524,7 +654,7 @@ body, body *, h1, h2, h3, h4, h5, h6, .page-title, .card-header h2, .btn, .badge
         </div>
       </div>
 
-      <div style="display:flex;gap:8px;margin-bottom:14px; flex-wrap:wrap; align-items:center;">
+      <div class="kpi-badges-row">
         <span class="badge <?= $attClass ?>"><?= $attLabel ?></span>
         <?php if (!empty($kpiCalc['overall_status'])): ?>
           <span class="badge <?= getKpiStatusClass($kpiCalc['overall_status']) ?>"><?= htmlspecialchars($kpiCalc['overall_status']) ?></span>
@@ -558,14 +688,14 @@ body, body *, h1, h2, h3, h4, h5, h6, .page-title, .card-header h2, .btn, .badge
           <?php foreach ($allKpiRows as $ak):
             $stCls = getKpiStatusClass($ak['status'] ?? 'Insufficient Data');
           ?>
-          <div style="background:var(--bg-base); border:1px solid var(--border); border-radius:6px; padding:10px 14px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
-              <div>
+          <div class="kpi-item-card">
+            <div class="kpi-item-row">
+              <div class="kpi-item-title-col">
                 <strong style="font-size:0.85rem; color:var(--text-main);"><?= htmlspecialchars($ak['indicator'] ?? '') ?></strong>
-                <span class="badge badge-secondary" style="font-size:0.7rem; margin-left:6px;"><?= htmlspecialchars($ak['evaluation_method'] ?? '—') ?></span>
+                <span class="badge badge-secondary" style="font-size:0.7rem;"><?= htmlspecialchars($ak['evaluation_method'] ?? '—') ?></span>
               </div>
-              <div style="display:flex; align-items:center; gap:8px;">
-                <span style="font-size:0.8rem; color:var(--text-muted);">Target: <strong><?= htmlspecialchars($ak['target'] ?? '—') ?></strong> | Actual: <strong><?= htmlspecialchars($ak['actual'] ?? '—') ?></strong></span>
+              <div class="kpi-item-meta-col">
+                <span class="kpi-target-actual">Target: <strong><?= htmlspecialchars($ak['target'] ?? '—') ?></strong> | Actual: <strong><?= htmlspecialchars($ak['actual'] ?? '—') ?></strong></span>
                 <span class="badge <?= $stCls ?>"><?= htmlspecialchars($ak['status'] ?? '—') ?> (<?= htmlspecialchars($ak['achievement'] ?? '—') ?>)</span>
               </div>
             </div>
