@@ -7943,7 +7943,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
   </div>
 
   <!-- ── Manage Proposal Collaborators Modal ── -->
-  <div class="modal fade" id="collaboratorsModal" tabindex="-1" aria-labelledby="collaboratorsModalLabel" aria-hidden="true" style="display:none; z-index:9999;">
+  <div class="modal fade collaborators-modal" id="collaboratorsModal" tabindex="-1" aria-labelledby="collaboratorsModalLabel" aria-hidden="true" style="display:none; z-index:9999;">
     <div class="modal-dialog modal-dialog-centered modal-lg" style="margin: 1.75rem auto; max-width: 680px;">
       <div class="modal-content" style="border-radius:12px; overflow:hidden; border:1px solid var(--border, #cbd5e1); box-shadow:0 16px 40px rgba(0,0,0,0.3); background:var(--bg-card, #fff);">
         <div class="modal-header" style="padding: 16px 20px; border-bottom:1px solid var(--border, #e2e8f0); display:flex; align-items:center; justify-content:space-between;">
@@ -7959,7 +7959,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
               <span>➕</span> Add Faculty Contributor
             </h6>
             <div id="collabAlertContainer"></div>
-            <form id="addCollaboratorForm" onsubmit="submitAddCollaborator(event)" style="display:grid; grid-template-columns: 1fr 1fr auto; gap:10px; align-items:flex-end;">
+            <form id="addCollaboratorForm" class="add-collaborator-form" onsubmit="submitAddCollaborator(event)" style="display:grid; grid-template-columns: 1fr 1fr auto; gap:10px; align-items:flex-end;">
               <div>
                 <label style="display:block; font-size:0.8rem; font-weight:600; margin-bottom:4px; color:var(--text-muted, #64748b);">Faculty Member</label>
                 <select id="collabFacultySelect" class="form-control" style="width:100%; font-size:0.85rem; padding:8px 10px; border-radius:6px; border:1px solid var(--border, #cbd5e1);" required>
@@ -7986,12 +7986,12 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
 
           <!-- Current Collaborators Table -->
           <div>
-            <h6 style="font-weight:700; margin:0 0 10px 0; font-size:0.95rem; color:var(--text-main, #1e293b); display:flex; align-items:center; justify-content:space-between;">
+            <h6 class="collab-section-header" style="font-weight:700; margin:0 0 10px 0; font-size:0.95rem; color:var(--text-main, #1e293b); display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:4px;">
               <span>Assigned Collaborators (<span id="collabModalCount">1</span>)</span>
               <span style="font-size:0.75rem; font-weight:normal; color:var(--text-muted, #64748b);">At least 3 faculty members can contribute</span>
             </h6>
-            <div style="overflow-x:auto;">
-              <table style="width:100%; border-collapse:collapse; font-size:0.85rem;">
+            <div class="collab-table-wrap" style="overflow-x:auto;">
+              <table id="collabTable" class="collab-table" style="width:100%; border-collapse:collapse; font-size:0.85rem;">
                 <thead>
                   <tr style="border-bottom:2px solid var(--border, #e2e8f0); text-align:left; background:var(--bg-base, #f8fafc);">
                     <th style="padding:10px 12px; font-weight:600; color:var(--text-muted, #64748b);">Faculty Member</th>
@@ -8001,7 +8001,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
                   </tr>
                 </thead>
                 <tbody id="collabTableBody">
-                  <tr>
+                  <tr class="collab-loading-row">
                     <td colspan="4" style="text-align:center; padding:16px; color:var(--text-muted, #64748b);">Loading collaborators...</td>
                   </tr>
                 </tbody>
@@ -8116,7 +8116,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         }
 
         if (!data.collaborators || data.collaborators.length === 0) {
-          tbody.innerHTML = `<tr><td colspan="4" style="text-align:center;padding:12px;color:var(--text-muted);">No collaborators assigned.</td></tr>`;
+          tbody.innerHTML = `<tr class="collab-empty-row"><td colspan="4" style="text-align:center;padding:12px;color:var(--text-muted);">No collaborators assigned.</td></tr>`;
           return;
         }
 
@@ -8126,25 +8126,28 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
           const roleBadgeBg = c.role === 'owner' ? 'rgba(2, 132, 199, 0.12)' : (c.role === 'co_author' ? 'rgba(16, 185, 129, 0.12)' : 'rgba(100, 116, 139, 0.12)');
           const roleIcon = c.role === 'owner' ? '👑' : (c.role === 'co_author' ? '✍️' : '👤');
 
-          let actionCell = '<span style="color:var(--text-muted);font-size:0.78rem;">—</span>';
+          let actionCell = '<span class="collab-no-action" style="color:var(--text-muted);font-size:0.78rem;">—</span>';
           if (c.role !== 'owner') {
             const escapedName = (c.name || '').replace(/'/g, "\\'");
-            actionCell = `<button type="button" class="btn btn-outline btn-sm" onclick="submitRemoveCollaborator(${c.user_id}, '${escapedName}')" style="color:#dc2626;border-color:#fca5a5;padding:3px 8px;font-size:0.75rem;">Remove</button>`;
+            actionCell = `<button type="button" class="btn btn-outline btn-sm btn-remove-collab" onclick="submitRemoveCollaborator(${c.user_id}, '${escapedName}')" style="color:#dc2626;border-color:#fca5a5;padding:3px 8px;font-size:0.75rem;">Remove</button>`;
           }
 
           rowsHtml += `
-            <tr style="border-bottom:1px solid var(--border, #e2e8f0);">
-              <td style="padding:10px 12px;font-weight:600;color:var(--text-main);">
-                ${escapeHtml(c.name)}
-                ${c.is_owner ? ' <span style="font-size:0.72rem;background:var(--bg-base);color:var(--text-muted);border:1px solid var(--border);padding:2px 6px;border-radius:4px;font-weight:500;">(You / Owner)</span>' : ''}
+            <tr class="collab-table-row" style="border-bottom:1px solid var(--border, #e2e8f0);">
+              <td class="col-collab-name" style="padding:10px 12px;font-weight:600;color:var(--text-main);">
+                <span class="collab-user-name">${escapeHtml(c.name)}</span>
+                ${c.is_owner ? ' <span class="badge-collab-you" style="font-size:0.72rem;background:var(--bg-base);color:var(--text-muted);border:1px solid var(--border);padding:2px 6px;border-radius:4px;font-weight:500;">(You / Owner)</span>' : ''}
               </td>
-              <td style="padding:10px 12px;color:var(--text-muted);">${escapeHtml(c.department || '—')}</td>
-              <td style="padding:10px 12px;">
-                <span style="background:${roleBadgeBg};color:${roleBadgeColor};padding:3px 8px;border-radius:10px;font-size:0.75rem;font-weight:600;display:inline-flex;align-items:center;gap:4px;">
+              <td class="col-collab-dept" style="padding:10px 12px;color:var(--text-muted);">
+                <span class="collab-mobile-lbl">Department: </span><span class="collab-dept-val">${escapeHtml(c.department || '—')}</span>
+              </td>
+              <td class="col-collab-role" style="padding:10px 12px;">
+                <span class="collab-mobile-lbl">Role: </span>
+                <span class="collab-role-badge" style="background:${roleBadgeBg};color:${roleBadgeColor};padding:3px 8px;border-radius:10px;font-size:0.75rem;font-weight:600;display:inline-flex;align-items:center;gap:4px;">
                   ${roleIcon} ${escapeHtml(c.role_label || c.role)}
                 </span>
               </td>
-              <td style="padding:10px 12px;">${actionCell}</td>
+              <td class="col-collab-action" style="padding:10px 12px;">${actionCell}</td>
             </tr>
           `;
         });
