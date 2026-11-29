@@ -2196,6 +2196,119 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         background: transparent !important;
         box-shadow: none !important;
       }
+      /* Manpower Summary Mobile Pagination Controls */
+      .mp-pagination-wrap {
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 8px !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        box-sizing: border-box !important;
+        margin-bottom: 12px !important;
+      }
+      .mp-pag-row {
+        display: flex !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        gap: 8px !important;
+        padding: 6px 12px !important;
+        background: var(--bg-card, #ffffff) !important;
+        border: 1px solid var(--border, #cbd5e1) !important;
+        border-radius: 8px !important;
+        box-sizing: border-box !important;
+        width: 100% !important;
+      }
+      [data-theme="dark"] .mp-pag-row {
+        background: var(--bg-card, #1E293B) !important;
+        border-color: var(--border, #334155) !important;
+      }
+      .mp-pag-prev,
+      .mp-pag-next {
+        padding: 6px 14px !important;
+        font-size: 0.82rem !important;
+        font-weight: 600 !important;
+        border-radius: 6px !important;
+        min-height: 34px !important;
+        line-height: 1.2 !important;
+        background: transparent !important;
+        border: 1px solid var(--border, #cbd5e1) !important;
+        color: var(--text-main, #1e293b) !important;
+        cursor: pointer !important;
+      }
+      [data-theme="dark"] .mp-pag-prev,
+      [data-theme="dark"] .mp-pag-next {
+        border-color: var(--border, #334155) !important;
+        color: #f1f5f9 !important;
+      }
+      .mp-pag-prev:disabled,
+      .mp-pag-next:disabled {
+        opacity: 0.45 !important;
+        cursor: not-allowed !important;
+      }
+      .mp-pag-indicator {
+        font-size: 0.88rem !important;
+        font-weight: 700 !important;
+        color: var(--text-main, #1e293b) !important;
+        text-align: center !important;
+      }
+      [data-theme="dark"] .mp-pag-indicator {
+        color: #f1f5f9 !important;
+      }
+      .mp-pag-pills {
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        flex-wrap: wrap !important;
+        gap: 8px !important;
+        width: 100% !important;
+        box-sizing: border-box !important;
+        padding: 2px 0 !important;
+      }
+      .mp-pag-pills-label {
+        font-size: 0.78rem !important;
+        font-weight: 600 !important;
+        color: var(--text-muted, #64748b) !important;
+        margin-right: 2px !important;
+      }
+      [data-theme="dark"] .mp-pag-pills-label {
+        color: #94a3b8 !important;
+      }
+      .mp-pag-dot {
+        width: 30px !important;
+        height: 30px !important;
+        border-radius: 50% !important;
+        border: 1px solid var(--border, #cbd5e1) !important;
+        background: var(--bg-card, #ffffff) !important;
+        color: var(--text-main, #475569) !important;
+        font-size: 0.8rem !important;
+        font-weight: 700 !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        cursor: pointer !important;
+        transition: all 0.15s ease !important;
+        padding: 0 !important;
+      }
+      .mp-pag-dot.active {
+        background: var(--sti-blue, #0284c7) !important;
+        color: #ffffff !important;
+        border-color: var(--sti-blue, #0284c7) !important;
+        box-shadow: 0 1px 4px rgba(2, 132, 199, 0.4) !important;
+      }
+      [data-theme="dark"] .mp-pag-dot {
+        background: var(--bg-card, #1E293B) !important;
+        border-color: var(--border, #334155) !important;
+        color: #cbd5e1 !important;
+      }
+      [data-theme="dark"] .mp-pag-dot.active {
+        background: #38bdf8 !important;
+        color: #0f172a !important;
+        border-color: #38bdf8 !important;
+      }
+      /* Card visibility in mobile pagination */
+      #manpower-summary-body .mp-summary-row.mp-card-hidden {
+        display: none !important;
+      }
       #manpower-summary-table {
         display: block !important;
         width: 100% !important;
@@ -3361,6 +3474,18 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
                   </div>
                 </div>
                 <div class="dynamic-table" style="background: var(--bg-card); border: 1px solid var(--border); border-radius: 8px; overflow-x: auto;">
+                  <!-- Mobile Pagination Bar for Manpower Summary -->
+                  <div id="manpower-summary-pagination" class="mp-pagination-wrap" style="display: none;">
+                    <div class="mp-pag-row">
+                      <button type="button" class="btn btn-outline btn-sm mp-pag-prev" onclick="changeManpowerPage(-1)" disabled>← Prev</button>
+                      <div class="mp-pag-info">
+                        <span id="mp-pag-indicator" class="mp-pag-indicator">Role 1 of 1</span>
+                      </div>
+                      <button type="button" class="btn btn-outline btn-sm mp-pag-next" onclick="changeManpowerPage(1)" disabled>Next →</button>
+                    </div>
+                    <div id="mp-pag-pills" class="mp-pag-pills"></div>
+                  </div>
+
                   <table class="table" id="manpower-summary-table" style="width: 100%; border-collapse: collapse; margin: 0; background: var(--bg-card);">
                     <thead>
                       <tr style="border-bottom: 1px solid var(--border); background: var(--bg-card-elevated);">
@@ -6358,7 +6483,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
           </tr>
         `;
       } else {
-        presentRoles.forEach(role => {
+        presentRoles.forEach((role, roleIdx) => {
           const fCount = countsByRole[role].faculty;
           const sCount = countsByRole[role].staff;
           const stuCount = countsByRole[role].student;
@@ -6371,6 +6496,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
 
           const tr = document.createElement('tr');
           tr.className = 'mp-summary-row';
+          tr.dataset.mpIndex = roleIdx;
           tr.style.borderBottom = '1px solid var(--border)';
           tr.style.background = 'var(--bg-card)';
           tr.innerHTML = `
@@ -6401,7 +6527,119 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       }
       if (elHeadcount) elHeadcount.textContent = colTotal;
       if (elLeads) elLeads.textContent = uniquePersons.size || totalAssignedRows;
+
+      // Render mobile pagination
+      renderManpowerPagination(presentRoles.length);
     }
+
+    // ── Manpower Summary Mobile Pagination Logic ──
+    let currentManpowerPage = 0;
+
+    function renderManpowerPagination(totalRoles) {
+      const pagWrap = document.getElementById('manpower-summary-pagination');
+      if (!pagWrap) return;
+
+      if (totalRoles <= 1) {
+        if (totalRoles === 0) {
+          pagWrap.style.display = 'none';
+          currentManpowerPage = 0;
+          return;
+        }
+        currentManpowerPage = 0;
+      } else {
+        if (currentManpowerPage >= totalRoles) {
+          currentManpowerPage = totalRoles - 1;
+        }
+      }
+
+      pagWrap.style.display = '';
+
+      const indicator = document.getElementById('mp-pag-indicator');
+      if (indicator) {
+        indicator.textContent = `Role ${currentManpowerPage + 1} of ${totalRoles}`;
+      }
+
+      const btnPrev = pagWrap.querySelector('.mp-pag-prev');
+      const btnNext = pagWrap.querySelector('.mp-pag-next');
+      if (btnPrev) btnPrev.disabled = currentManpowerPage === 0;
+      if (btnNext) btnNext.disabled = currentManpowerPage === totalRoles - 1;
+
+      const pillsContainer = document.getElementById('mp-pag-pills');
+      if (pillsContainer) {
+        let pillsHtml = '<span class="mp-pag-pills-label">Pills:</span>';
+        for (let i = 0; i < totalRoles; i++) {
+          const activeClass = (i === currentManpowerPage) ? ' active' : '';
+          pillsHtml += `<button type="button" class="mp-pag-dot${activeClass}" onclick="goToManpowerPage(${i})">${i + 1}</button>`;
+        }
+        pillsContainer.innerHTML = pillsHtml;
+      }
+
+      updateManpowerCardVisibility(totalRoles);
+    }
+
+    function changeManpowerPage(delta) {
+      const rows = document.querySelectorAll('#manpower-summary-body .mp-summary-row');
+      const total = rows.length;
+      if (total <= 1) return;
+      const newPage = currentManpowerPage + delta;
+      if (newPage >= 0 && newPage < total) {
+        currentManpowerPage = newPage;
+        renderManpowerPagination(total);
+      }
+    }
+
+    function goToManpowerPage(index) {
+      const rows = document.querySelectorAll('#manpower-summary-body .mp-summary-row');
+      const total = rows.length;
+      if (index >= 0 && index < total) {
+        currentManpowerPage = index;
+        renderManpowerPagination(total);
+      }
+    }
+
+    function updateManpowerCardVisibility(totalRoles) {
+      const isMobile = window.innerWidth <= 767.98;
+      const rows = document.querySelectorAll('#manpower-summary-body .mp-summary-row');
+      rows.forEach((row, idx) => {
+        if (isMobile) {
+          if (idx === currentManpowerPage) {
+            row.classList.add('mp-card-active');
+            row.classList.remove('mp-card-hidden');
+          } else {
+            row.classList.remove('mp-card-active');
+            row.classList.add('mp-card-hidden');
+          }
+        } else {
+          row.classList.remove('mp-card-hidden');
+          row.classList.remove('mp-card-active');
+        }
+      });
+    }
+
+    window.addEventListener('resize', function() {
+      const rows = document.querySelectorAll('#manpower-summary-body .mp-summary-row');
+      updateManpowerCardVisibility(rows.length);
+    });
+
+    document.addEventListener('DOMContentLoaded', function() {
+      const mpBody = document.getElementById('manpower-summary-body');
+      if (mpBody) {
+        let touchStartX = 0;
+        let touchEndX = 0;
+        mpBody.addEventListener('touchstart', function(e) {
+          if (e.changedTouches && e.changedTouches[0]) {
+            touchStartX = e.changedTouches[0].screenX;
+          }
+        }, { passive: true });
+        mpBody.addEventListener('touchend', function(e) {
+          if (e.changedTouches && e.changedTouches[0]) {
+            touchEndX = e.changedTouches[0].screenX;
+            if (touchStartX - touchEndX > 45) changeManpowerPage(1);
+            else if (touchEndX - touchStartX > 45) changeManpowerPage(-1);
+          }
+        }, { passive: true });
+      }
+    });
 
     function getEventTimelineDurationHours() {
       const s = document.getElementById('f1_start_time')?.value || '';

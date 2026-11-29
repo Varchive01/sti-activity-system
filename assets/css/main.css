@@ -10004,6 +10004,119 @@ body {
     background: transparent !important;
     box-shadow: none !important;
   }
+  /* Manpower Summary Mobile Pagination Controls */
+  .mp-pagination-wrap {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 8px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+    margin-bottom: 12px !important;
+  }
+  .mp-pag-row {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 8px !important;
+    padding: 6px 12px !important;
+    background: var(--bg-card, #ffffff) !important;
+    border: 1px solid var(--border, #cbd5e1) !important;
+    border-radius: 8px !important;
+    box-sizing: border-box !important;
+    width: 100% !important;
+  }
+  [data-theme="dark"] .mp-pag-row {
+    background: var(--bg-card, #1E293B) !important;
+    border-color: var(--border, #334155) !important;
+  }
+  .mp-pag-prev,
+  .mp-pag-next {
+    padding: 6px 14px !important;
+    font-size: 0.82rem !important;
+    font-weight: 600 !important;
+    border-radius: 6px !important;
+    min-height: 34px !important;
+    line-height: 1.2 !important;
+    background: transparent !important;
+    border: 1px solid var(--border, #cbd5e1) !important;
+    color: var(--text-main, #1e293b) !important;
+    cursor: pointer !important;
+  }
+  [data-theme="dark"] .mp-pag-prev,
+  [data-theme="dark"] .mp-pag-next {
+    border-color: var(--border, #334155) !important;
+    color: #f1f5f9 !important;
+  }
+  .mp-pag-prev:disabled,
+  .mp-pag-next:disabled {
+    opacity: 0.45 !important;
+    cursor: not-allowed !important;
+  }
+  .mp-pag-indicator {
+    font-size: 0.88rem !important;
+    font-weight: 700 !important;
+    color: var(--text-main, #1e293b) !important;
+    text-align: center !important;
+  }
+  [data-theme="dark"] .mp-pag-indicator {
+    color: #f1f5f9 !important;
+  }
+  .mp-pag-pills {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+    padding: 2px 0 !important;
+  }
+  .mp-pag-pills-label {
+    font-size: 0.78rem !important;
+    font-weight: 600 !important;
+    color: var(--text-muted, #64748b) !important;
+    margin-right: 2px !important;
+  }
+  [data-theme="dark"] .mp-pag-pills-label {
+    color: #94a3b8 !important;
+  }
+  .mp-pag-dot {
+    width: 30px !important;
+    height: 30px !important;
+    border-radius: 50% !important;
+    border: 1px solid var(--border, #cbd5e1) !important;
+    background: var(--bg-card, #ffffff) !important;
+    color: var(--text-main, #475569) !important;
+    font-size: 0.8rem !important;
+    font-weight: 700 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    cursor: pointer !important;
+    transition: all 0.15s ease !important;
+    padding: 0 !important;
+  }
+  .mp-pag-dot.active {
+    background: var(--sti-blue, #0284c7) !important;
+    color: #ffffff !important;
+    border-color: var(--sti-blue, #0284c7) !important;
+    box-shadow: 0 1px 4px rgba(2, 132, 199, 0.4) !important;
+  }
+  [data-theme="dark"] .mp-pag-dot {
+    background: var(--bg-card, #1E293B) !important;
+    border-color: var(--border, #334155) !important;
+    color: #cbd5e1 !important;
+  }
+  [data-theme="dark"] .mp-pag-dot.active {
+    background: #38bdf8 !important;
+    color: #0f172a !important;
+    border-color: #38bdf8 !important;
+  }
+  /* Card visibility in mobile pagination */
+  #manpower-summary-body .mp-summary-row.mp-card-hidden {
+    display: none !important;
+  }
   #manpower-summary-table {
     display: block !important;
     width: 100% !important;
@@ -10703,7 +10816,8 @@ div[style*="max-width: 750px"] {
 
 /* ── Proposal Contribution History & Collaborators Modal Responsiveness ── */
 .contrib-mobile-lbl,
-.collab-mobile-lbl {
+.collab-mobile-lbl,
+.mp-pagination-wrap {
   display: none;
 }
 
