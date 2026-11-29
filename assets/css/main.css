@@ -12193,6 +12193,7 @@ div[style*="max-width: 750px"] {
 
   /* 7. Card Headers and Topbar Action Rows */
   html body .card-header {
+    display: flex !important;
     flex-direction: column !important;
     align-items: flex-start !important;
     gap: 8px !important;
@@ -12208,6 +12209,32 @@ div[style*="max-width: 750px"] {
     width: 100% !important;
     justify-content: center !important;
     box-sizing: border-box !important;
+  }
+
+  html body .eval-header-actions,
+  html body .card-header > div:has(.badge),
+  html body .card-header > div:has(.btn) {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  html body .eval-header-actions .btn,
+  html body #btnOpenCsvImport {
+    width: 100% !important;
+    justify-content: center !important;
+    box-sizing: border-box !important;
+    height: 38px !important;
+  }
+
+  html body .eval-header-actions .badge {
+    width: 100% !important;
+    justify-content: center !important;
+    text-align: center !important;
+    box-sizing: border-box !important;
+    padding: 6px 12px !important;
   }
 }
 

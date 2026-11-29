@@ -31,7 +31,7 @@ $activities = $db->query("SELECT a.*,u.name as faculty_name FROM activities a JO
 <html lang="en">
 
 <head>
-<?php include __DIR__ . '/../includes/head-theme-init.php'; ?>
+  <?php include __DIR__ . '/../includes/head-theme-init.php'; ?>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta charset="UTF-8">
   <title>Pending Proposals – STI Activity System</title>
@@ -43,15 +43,18 @@ $activities = $db->query("SELECT a.*,u.name as faculty_name FROM activities a JO
         width: 100% !important;
         border: none !important;
       }
+
       .table-wrap table {
         display: block !important;
         width: 100% !important;
         min-width: 0 !important;
         border: none !important;
       }
+
       .table-wrap table thead {
         display: none !important;
       }
+
       .table-wrap table tbody {
         display: flex !important;
         flex-direction: column !important;
@@ -60,6 +63,7 @@ $activities = $db->query("SELECT a.*,u.name as faculty_name FROM activities a JO
         padding: 10px 8px !important;
         box-sizing: border-box !important;
       }
+
       .table-wrap table tbody tr {
         display: flex !important;
         flex-direction: column !important;
@@ -69,13 +73,15 @@ $activities = $db->query("SELECT a.*,u.name as faculty_name FROM activities a JO
         border: 1px solid var(--border, #e2e8f0) !important;
         border-radius: 12px !important;
         padding: 14px !important;
-        box-shadow: 0 1px 3px rgba(0,0,0,0.05) !important;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05) !important;
         gap: 8px !important;
       }
+
       [data-theme="dark"] .table-wrap table tbody tr {
         background: #0f1b2e !important;
         border-color: #1e2d45 !important;
       }
+
       .table-wrap table tbody tr td {
         display: block !important;
         width: 100% !important;
@@ -84,11 +90,13 @@ $activities = $db->query("SELECT a.*,u.name as faculty_name FROM activities a JO
         white-space: normal !important;
         word-break: break-word !important;
       }
+
       .table-wrap table tbody tr td:last-child {
         border-top: 1px solid var(--border, #e2e8f0) !important;
         padding-top: 8px !important;
         margin-top: 6px !important;
       }
+
       .table-wrap table tbody tr td:last-child .btn {
         width: 100% !important;
         justify-content: center !important;
