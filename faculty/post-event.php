@@ -168,7 +168,7 @@ $success = isset($_GET['saved']);
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Upload Post-Event Report – STI Activity System</title>
-  <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/main.css?v=1.2.1">
+  <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/main.css?v=1.2.2">
   <style>
     .main-wrap,
     .content {
@@ -365,9 +365,19 @@ $success = isset($_GET['saved']);
         justify-content: center !important;
         padding: 10px 16px !important;
       }
-      .submitted-reports-table-wrap {
+      html body .submitted-reports-table-wrap,
+      html body .submitted-reports-table,
+      .submitted-reports-table-wrap,
+      .submitted-reports-table {
         display: none !important;
+        visibility: hidden !important;
+        height: 0 !important;
+        max-height: 0 !important;
+        overflow: hidden !important;
+        margin: 0 !important;
+        padding: 0 !important;
       }
+      html body .submitted-reports-mobile-cards,
       .submitted-reports-mobile-cards {
         display: flex !important;
         flex-direction: column !important;
@@ -471,7 +481,7 @@ $success = isset($_GET['saved']);
               </div>
             <?php else: ?>
               <!-- Desktop / Tablet Table View (Visible > 768px) -->
-              <div class="table-wrap submitted-reports-table-wrap">
+              <div class="submitted-reports-table-wrap">
                 <table class="submitted-reports-table">
                   <thead>
                     <tr>

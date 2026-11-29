@@ -54,6 +54,16 @@ if ($hasActivityCardColumn) {
     $allPassed = false;
 }
 
+$hasTableHiddenOnMobile = strpos($peSrc, '.submitted-reports-table-wrap') !== false && strpos($peSrc, 'display: none !important;') !== false;
+$noTableWrapCollision = strpos($peSrc, 'class="submitted-reports-table-wrap"') !== false;
+
+if ($hasTableHiddenOnMobile && $noTableWrapCollision) {
+    echo "  [PASS] Slidable table is completely hidden on mobile view without class collision\n";
+} else {
+    echo "  [FAIL] Slidable table is not properly hidden on mobile view\n";
+    $allPassed = false;
+}
+
 echo "\n3. Verifying responsive markup & CSS in faculty/post-event-form.php...\n";
 $formSrc = file_get_contents('faculty/post-event-form.php');
 $formClasses = [
