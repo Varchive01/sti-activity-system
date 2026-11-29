@@ -8331,7 +8331,7 @@ $s8SelectStyle = $s8Editable ? '' : 'style="pointer-events: none; background:var
                 <span>➕</span> Add Faculty Contributor
               </h6>
               <div id="collabAlertContainer"></div>
-              <form id="addCollaboratorForm" onsubmit="submitAddCollaborator(event)" style="display:grid; grid-template-columns: 1fr 1fr auto; gap:10px; align-items:flex-end;">
+              <form id="addCollaboratorForm" class="add-collaborator-form" onsubmit="submitAddCollaborator(event)" style="display:grid; grid-template-columns: 1fr 1fr auto; gap:10px; align-items:flex-end;">
                 <div>
                   <label style="display:block; font-size:0.8rem; font-weight:600; margin-bottom:4px; color:var(--text-muted, #64748b);">Faculty Member</label>
                   <select id="collabFacultySelect" class="form-control" style="width:100%; font-size:0.85rem; padding:8px 10px; border-radius:6px; border:1px solid var(--border, #cbd5e1);" required>
@@ -8394,7 +8394,7 @@ $s8SelectStyle = $s8Editable ? '' : 'style="pointer-events: none; background:var
   </div>
 
   <!-- ── Contribution History Modal (Task 14) ── -->
-  <div class="modal fade" id="contributionHistoryModal" tabindex="-1" aria-labelledby="contributionHistoryModalLabel" aria-hidden="true" style="display:none; background:rgba(10,22,40,0.6); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); z-index:9999;">
+  <div class="modal fade contribution-history-modal" id="contributionHistoryModal" tabindex="-1" aria-labelledby="contributionHistoryModalLabel" aria-hidden="true" style="display:none; background:rgba(10,22,40,0.6); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); z-index:9999;">
     <div class="modal-dialog modal-dialog-centered modal-lg" style="margin: 1.75rem auto; max-width: 750px;">
       <div class="modal-content" style="border-radius:12px; overflow:hidden; border:1px solid var(--border, #cbd5e1); box-shadow:0 16px 40px rgba(0,0,0,0.3); background:var(--bg-card, #fff);">
         <div class="modal-header" style="padding: 16px 20px; border-bottom:1px solid var(--border, #e2e8f0); display:flex; align-items:center; justify-content:space-between;">
@@ -8407,8 +8407,8 @@ $s8SelectStyle = $s8Editable ? '' : 'style="pointer-events: none; background:var
           <p style="font-size:0.85rem; color:var(--text-muted, #64748b); margin-bottom:14px;">
             Recorded log of all faculty contributions, section edits, draft saves, and collaborator changes for this proposal.
           </p>
-          <div style="overflow-x:auto;">
-            <table style="width:100%; border-collapse:collapse; font-size:0.82rem;">
+          <div class="contribution-history-table-wrap" style="overflow-x:auto; width:100%;">
+            <table class="contribution-history-table" id="contributionHistoryTable" style="width:100%; border-collapse:collapse; font-size:0.82rem;">
               <thead>
                 <tr style="border-bottom:2px solid var(--border, #e2e8f0); text-align:left; background:var(--bg-base, #f8fafc);">
                   <th style="padding:8px 10px; font-weight:600; color:var(--text-muted, #64748b); white-space:nowrap;">Date &amp; Time</th>
@@ -8691,6 +8691,26 @@ $s8SelectStyle = $s8Editable ? '' : 'style="pointer-events: none; background:var
       }
     }
 
+    function formatContributionDateTime(dateStr) {
+      if (!dateStr || dateStr === '—') return '—';
+      try {
+        const d = new Date(dateStr.replace(/-/g, '/'));
+        if (isNaN(d.getTime())) return dateStr;
+        const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+        const month = months[d.getMonth()];
+        const day = d.getDate();
+        const year = d.getFullYear();
+        let hours = d.getHours();
+        const minutes = d.getMinutes().toString().padStart(2, '0');
+        const ampm = hours >= 12 ? 'PM' : 'AM';
+        hours = hours % 12;
+        hours = hours ? hours : 12;
+        return `${month} ${day}, ${year} • ${hours}:${minutes} ${ampm}`;
+      } catch (e) {
+        return dateStr;
+      }
+    }
+
     async function loadContributionHistory() {
       const tbody = document.getElementById('contributionHistoryTableBody');
       if (!tbody) return;
@@ -8711,16 +8731,32 @@ $s8SelectStyle = $s8Editable ? '' : 'style="pointer-events: none; background:var
         let rowsHtml = '';
         data.contribution_logs.forEach(log => {
           const roleBadgeColor = log.user_role === 'owner' ? '#0284C7' : (log.user_role === 'co_author' ? '#10B981' : '#64748B');
+          const formattedDateTime = formatContributionDateTime(log.created_at);
+          const actionText = (log.action || '').replace(/_/g, ' ');
+          const sectionText = log.section || 'General';
+          const detailsText = log.details || '—';
+
           rowsHtml += `
-            <tr style="border-bottom:1px solid var(--border, #e2e8f0);">
-              <td style="padding:8px 10px;white-space:nowrap;color:var(--text-muted);">${escapeHtml(log.created_at || '—')}</td>
-              <td style="padding:8px 10px;font-weight:600;">
-                ${escapeHtml(log.user_name || 'Faculty')}
-                <span style="font-size:0.72rem;color:${roleBadgeColor};display:block;">(${escapeHtml(log.role_label || log.user_role || 'Contributor')})</span>
+            <tr class="contrib-history-row" style="border-bottom:1px solid var(--border, #e2e8f0);">
+              <td class="col-contrib-date" style="padding:10px 12px;white-space:nowrap;color:var(--text-muted, #64748b);">
+                <span class="contrib-datetime-val">${escapeHtml(formattedDateTime)}</span>
               </td>
-              <td style="padding:8px 10px;font-weight:500;">${escapeHtml((log.action || '').replace(/_/g, ' '))}</td>
-              <td style="padding:8px 10px;color:var(--text-muted);">${escapeHtml(log.section || 'General')}</td>
-              <td style="padding:8px 10px;font-size:0.78rem;">${escapeHtml(log.details || '—')}</td>
+              <td class="col-contrib-user" style="padding:10px 12px;font-weight:600;">
+                <span class="contrib-user-name">${escapeHtml(log.user_name || 'Faculty')}</span>
+                <span class="contrib-role-badge" style="font-size:0.74rem;color:${roleBadgeColor};font-weight:600;display:inline-block;">(${escapeHtml(log.role_label || log.user_role || 'Contributor')})</span>
+              </td>
+              <td class="col-contrib-action" style="padding:10px 12px;font-weight:500;">
+                <span class="contrib-mobile-lbl">Action: </span>
+                <span class="contrib-action-badge">${escapeHtml(actionText)}</span>
+              </td>
+              <td class="col-contrib-section" style="padding:10px 12px;color:var(--text-muted, #64748b);">
+                <span class="contrib-mobile-lbl">Section: </span>
+                <span class="contrib-section-name">${escapeHtml(sectionText)}</span>
+              </td>
+              <td class="col-contrib-details" style="padding:10px 12px;font-size:0.8rem;">
+                <span class="contrib-mobile-lbl">Details: </span>
+                <span class="contrib-details-text">${escapeHtml(detailsText)}</span>
+              </td>
             </tr>
           `;
         });
@@ -8741,13 +8777,14 @@ $s8SelectStyle = $s8Editable ? '' : 'style="pointer-events: none; background:var
     }
 
     // Dismiss modals on backdrop click or ESC key without blocking interactions
-    ['floorPlanRequirementModal', 'collaboratorsModal'].forEach(function(modalId) {
+    ['floorPlanRequirementModal', 'collaboratorsModal', 'contributionHistoryModal'].forEach(function(modalId) {
       const modalEl = document.getElementById(modalId);
       if (modalEl) {
         modalEl.addEventListener('click', function(e) {
           if (e.target === this) {
             if (modalId === 'floorPlanRequirementModal') closeFloorPlanRequirementModal();
             else if (modalId === 'collaboratorsModal') closeCollaboratorsModal();
+            else if (modalId === 'contributionHistoryModal') closeContributionHistoryModal();
           }
         });
       }
@@ -8757,6 +8794,7 @@ $s8SelectStyle = $s8Editable ? '' : 'style="pointer-events: none; background:var
       if (e.key === 'Escape') {
         closeFloorPlanRequirementModal();
         closeCollaboratorsModal();
+        closeContributionHistoryModal();
       }
     });
   </script>

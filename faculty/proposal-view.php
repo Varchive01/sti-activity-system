@@ -1445,8 +1445,8 @@ $proposalPdfData = [
 
         <h4 style="font-size:0.95rem; font-weight:700; margin-bottom:12px; color:var(--text-main);">Recorded Contribution History</h4>
         <?php if (!empty($contributionLogs)): ?>
-          <div class="table-wrap">
-            <table class="detail-table">
+          <div class="table-wrap contribution-history-table-wrap">
+            <table class="detail-table contribution-history-table">
               <thead>
                 <tr>
                   <th>Date &amp; Time</th>
@@ -1458,24 +1458,27 @@ $proposalPdfData = [
               </thead>
               <tbody>
                 <?php foreach ($contributionLogs as $log): ?>
-                  <tr>
-                    <td style="white-space:nowrap; font-size:0.82rem; color:var(--text-muted);">
-                      <?= date('M j, Y g:i A', strtotime($log['created_at'])) ?>
+                  <tr class="contrib-history-row">
+                    <td class="col-contrib-date" style="white-space:nowrap; font-size:0.82rem; color:var(--text-muted);">
+                      <span class="contrib-datetime-val"><?= date('M j, Y • g:i A', strtotime($log['created_at'])) ?></span>
                     </td>
-                    <td style="font-weight:600; color:var(--text-main);">
-                      <?= htmlspecialchars($log['user_name'] ?? 'Faculty') ?>
-                      <span style="font-size:0.75rem; color:var(--text-muted); display:block; font-weight:normal;">
+                    <td class="col-contrib-user" style="font-weight:600; color:var(--text-main);">
+                      <span class="contrib-user-name"><?= htmlspecialchars($log['user_name'] ?? 'Faculty') ?></span>
+                      <span class="contrib-role-badge" style="font-size:0.75rem; color:var(--text-muted); display:inline-block; font-weight:normal;">
                         (<?= htmlspecialchars($log['role_label'] ?? formatCollaboratorRole($log['user_role'] ?? 'contributor')) ?>)
                       </span>
                     </td>
-                    <td style="font-weight:500; font-size:0.85rem;">
-                      <?= htmlspecialchars(ucwords(str_replace('_', ' ', $log['action']))) ?>
+                    <td class="col-contrib-action" style="font-weight:500; font-size:0.85rem;">
+                      <span class="contrib-mobile-lbl">Action: </span>
+                      <span class="contrib-action-badge"><?= htmlspecialchars(ucwords(str_replace('_', ' ', $log['action']))) ?></span>
                     </td>
-                    <td style="color:var(--text-muted); font-size:0.85rem;">
-                      <?= htmlspecialchars($log['section'] ?? 'General') ?>
+                    <td class="col-contrib-section" style="color:var(--text-muted); font-size:0.85rem;">
+                      <span class="contrib-mobile-lbl">Section: </span>
+                      <span class="contrib-section-name"><?= htmlspecialchars($log['section'] ?? 'General') ?></span>
                     </td>
-                    <td style="font-size:0.82rem; color:var(--text-muted);">
-                      <?= htmlspecialchars($log['details'] ?? '—') ?>
+                    <td class="col-contrib-details" style="font-size:0.82rem; color:var(--text-muted);">
+                      <span class="contrib-mobile-lbl">Details: </span>
+                      <span class="contrib-details-text"><?= htmlspecialchars($log['details'] ?? '—') ?></span>
                     </td>
                   </tr>
                 <?php endforeach; ?>

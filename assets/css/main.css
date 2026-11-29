@@ -10531,5 +10531,193 @@ div[style*="max-width: 750px"] {
   }
 }
 
+/* ── Proposal Contribution History & Collaborators Modal Responsiveness ── */
+.contrib-mobile-lbl {
+  display: none;
+}
+
+@media (max-width: 767.98px) {
+  .contrib-mobile-lbl {
+    display: inline !important;
+    font-weight: 600 !important;
+    color: var(--text-muted, #64748b) !important;
+    font-size: 0.74rem !important;
+  }
+
+  [data-theme="dark"] .contrib-mobile-lbl {
+    color: #94a3b8 !important;
+  }
+
+  /* Modal Dialog containment */
+  #contributionHistoryModal .modal-dialog,
+  #collaboratorsModal .modal-dialog,
+  .contribution-history-modal .modal-dialog {
+    margin: 10px auto !important;
+    max-width: calc(100vw - 20px) !important;
+    width: calc(100vw - 20px) !important;
+    box-sizing: border-box !important;
+  }
+
+  #contributionHistoryModal .modal-content,
+  #collaboratorsModal .modal-content,
+  .contribution-history-modal .modal-content {
+    border-radius: 12px !important;
+    max-width: 100% !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+    overflow: hidden !important;
+  }
+
+  #contributionHistoryModal .modal-body,
+  #collaboratorsModal .modal-body,
+  .contribution-history-modal .modal-body {
+    padding: 14px 12px !important;
+    max-height: calc(100vh - 160px) !important;
+    overflow-y: auto !important;
+    box-sizing: border-box !important;
+  }
+
+  /* Add collaborator form single column */
+  .add-collaborator-form,
+  #addCollaboratorForm {
+    grid-template-columns: 1fr !important;
+    gap: 8px !important;
+  }
+
+  .add-collaborator-form button[type="submit"],
+  #addCollaboratorForm button[type="submit"] {
+    width: 100% !important;
+  }
+
+  /* Table and Row card styling for zero horizontal blowout */
+  .contribution-history-table-wrap {
+    overflow-x: hidden !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  .contribution-history-table,
+  #contributionHistoryTable {
+    display: block !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    border: none !important;
+  }
+
+  .contribution-history-table thead,
+  #contributionHistoryTable thead {
+    display: none !important;
+  }
+
+  .contribution-history-table tbody,
+  #contributionHistoryTable tbody,
+  #contributionHistoryTableBody {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 10px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  .contribution-history-table tr,
+  #contributionHistoryTable tr,
+  .contrib-history-row {
+    display: grid !important;
+    grid-template-columns: 1fr auto !important;
+    grid-template-areas:
+      "user date"
+      "action section"
+      "details details" !important;
+    gap: 6px 8px !important;
+    padding: 12px !important;
+    background: var(--bg-card, #ffffff) !important;
+    border: 1px solid var(--border, #cbd5e1) !important;
+    border-radius: 8px !important;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.03) !important;
+    box-sizing: border-box !important;
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+
+  [data-theme="dark"] .contribution-history-table tr,
+  [data-theme="dark"] #contributionHistoryTable tr,
+  [data-theme="dark"] .contrib-history-row {
+    background: var(--bg-card, #1E293B) !important;
+    border-color: var(--border, #334155) !important;
+  }
+
+  .contribution-history-table td,
+  #contributionHistoryTable td,
+  .contrib-history-row td {
+    display: block !important;
+    padding: 0 !important;
+    border: none !important;
+    background: transparent !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
+  }
+
+  .col-contrib-user {
+    grid-area: user !important;
+    font-size: 0.88rem !important;
+    font-weight: 700 !important;
+    line-height: 1.3 !important;
+  }
+
+  .col-contrib-user .contrib-user-name {
+    color: var(--text-main, #1e293b) !important;
+  }
+
+  [data-theme="dark"] .col-contrib-user .contrib-user-name {
+    color: #f1f5f9 !important;
+  }
+
+  .col-contrib-date {
+    grid-area: date !important;
+    text-align: right !important;
+    align-self: center !important;
+    white-space: nowrap !important;
+    font-size: 0.76rem !important;
+    color: var(--text-muted, #64748b) !important;
+  }
+
+  .col-contrib-action {
+    grid-area: action !important;
+    font-size: 0.82rem !important;
+    font-weight: 600 !important;
+    color: var(--text-main, #334155) !important;
+  }
+
+  [data-theme="dark"] .col-contrib-action {
+    color: #e2e8f0 !important;
+  }
+
+  .col-contrib-section {
+    grid-area: section !important;
+    text-align: right !important;
+    font-size: 0.8rem !important;
+    color: var(--text-muted, #64748b) !important;
+  }
+
+  .col-contrib-details {
+    grid-area: details !important;
+    font-size: 0.8rem !important;
+    padding-top: 6px !important;
+    border-top: 1px dashed var(--border, #e2e8f0) !important;
+    margin-top: 4px !important;
+    color: var(--text-main, #334155) !important;
+    word-break: break-word !important;
+    line-height: 1.4 !important;
+  }
+
+  [data-theme="dark"] .col-contrib-details {
+    border-top-color: var(--border, #334155) !important;
+    color: #cbd5e1 !important;
+  }
+}
+
 
 
