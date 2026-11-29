@@ -101,6 +101,14 @@ if (!$foundBadGrid) {
     echo "  [PASS] No rigid >300px minmax grid columns found; all grids fluidly enclose screen boundaries\n";
 }
 
+$hasFormTableCardTransform = strpos($formSrc, '#equipmentReportSection tbody tr') !== false && strpos($formSrc, 'display: flex !important;') !== false;
+if ($hasFormTableCardTransform) {
+    echo "  [PASS] Equipment and Verification tables cleanly transform into mobile cards\n";
+} else {
+    echo "  [FAIL] Equipment and Verification tables missing mobile card transformation\n";
+    $allPassed = false;
+}
+
 echo "\n4. Verifying universal global mobile rules in assets/css/main.css...\n";
 $cssSrc = file_get_contents('assets/css/main.css');
 $globalRules = [
@@ -110,7 +118,8 @@ $globalRules = [
     'html body .activity-stat-grid'             => 'Global stat tiles mobile grid',
     'html body .post-event-action-bar'          => 'Global action bar mobile full-width',
     'html body .submitted-reports-mobile-cards' => 'Global submitted reports mobile cards flex display',
-    'html body .submitted-report-mobile-card'   => 'Global individual submitted report card container'
+    'html body .submitted-report-mobile-card'   => 'Global individual submitted report card container',
+    'html body #equipmentReportSection'         => 'Global equipment report table mobile card transformation'
 ];
 
 foreach ($globalRules as $rule => $desc) {

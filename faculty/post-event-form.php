@@ -65,7 +65,7 @@ $errorCode = $_GET['error'] ?? null;
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title><?= $existingPostEvent ? 'Edit Post-Event Report' : 'Upload Post-Event Report' ?> – STI Activity System</title>
-  <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/main.css?v=1.2.1">
+  <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/main.css?v=1.2.2">
   <style>
     .main-wrap,
     .content {
@@ -270,24 +270,52 @@ $errorCode = $_GET['error'] ?? null;
       gap: 18px;
     }
 
+    .previous-docs-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 6px;
+      max-height: 140px;
+      overflow-y: auto;
+    }
+
     @media (max-width: 768px) {
       .responsive-form-grid-2 {
         grid-template-columns: 1fr;
-      }
-      .post-event-container .info-box table {
-        min-width: 540px !important;
       }
     }
 
     @media (max-width: 640px) {
       .post-event-container {
         gap: 14px;
+        width: 100% !important;
+        max-width: 100% !important;
+        overflow-x: hidden !important;
+      }
+      .form-nav-header {
+        flex-direction: column !important;
+        align-items: stretch !important;
+        gap: 8px !important;
+      }
+      .form-nav-header .btn {
+        width: 100% !important;
+        justify-content: center !important;
+      }
+      .form-nav-header .badge {
+        width: 100% !important;
+        justify-content: center !important;
+        text-align: center !important;
+        box-sizing: border-box !important;
       }
       .info-box {
         padding: 14px 12px !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        box-sizing: border-box !important;
+        overflow: hidden !important;
       }
       .info-box h3 {
         font-size: 0.9rem !important;
+        word-break: break-word !important;
       }
       .activity-details-header {
         flex-direction: column !important;
@@ -308,7 +336,8 @@ $errorCode = $_GET['error'] ?? null;
       }
       .attendance-inputs-grid,
       .budget-inputs-grid,
-      .photo-inputs-grid {
+      .photo-inputs-grid,
+      .previous-docs-grid {
         grid-template-columns: 1fr !important;
         gap: 12px !important;
       }
@@ -322,6 +351,104 @@ $errorCode = $_GET['error'] ?? null;
         text-align: center !important;
         justify-content: center !important;
         padding: 6px 10px !important;
+        box-sizing: border-box !important;
+      }
+      .stored-file-row {
+        flex-direction: column !important;
+        align-items: stretch !important;
+        gap: 8px !important;
+      }
+      .stored-file-row .file-pill-badge {
+        width: 100% !important;
+        max-width: 100% !important;
+        box-sizing: border-box !important;
+      }
+      .stored-file-row .btn {
+        width: 100% !important;
+        justify-content: center !important;
+      }
+      #equipmentReportSection > div:first-child,
+      #personnelPerformanceSection > div:first-child,
+      #eventPhotosAndDriveSection > div:first-child,
+      #expenseBreakdownSection > div:first-child {
+        flex-direction: column !important;
+        align-items: stretch !important;
+        gap: 8px !important;
+      }
+      #equipmentReportSection > div:first-child button,
+      #personnelPerformanceSection > div:first-child .badge,
+      #eventPhotosAndDriveSection > div:first-child .badge,
+      #expenseBreakdownSection > div:first-child .badge {
+        width: 100% !important;
+        justify-content: center !important;
+        text-align: center !important;
+        box-sizing: border-box !important;
+      }
+      /* Mobile Card Transformations for Equipment and Verification Tables */
+      #equipmentReportSection .table-wrap,
+      #personnelPerformanceSection .table-wrap {
+        border: none !important;
+        background: transparent !important;
+        overflow: visible !important;
+        padding: 0 !important;
+      }
+      #equipmentReportSection table,
+      #personnelPerformanceSection table,
+      #equipmentReportSection thead,
+      #personnelPerformanceSection thead,
+      #equipmentReportSection tbody,
+      #personnelPerformanceSection tbody,
+      #equipmentReportSection th,
+      #personnelPerformanceSection th,
+      #equipmentReportSection td,
+      #personnelPerformanceSection td,
+      #equipmentReportSection tr,
+      #personnelPerformanceSection tr {
+        display: block !important;
+        min-width: 0 !important;
+        width: 100% !important;
+        box-sizing: border-box !important;
+      }
+      #equipmentReportSection thead,
+      #personnelPerformanceSection thead {
+        display: none !important;
+      }
+      #equipmentReportSection tbody,
+      #personnelPerformanceSection tbody {
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 12px !important;
+      }
+      #equipmentReportSection tbody tr,
+      #personnelPerformanceSection tbody tr {
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 8px !important;
+        background: var(--bg-card, #ffffff) !important;
+        border: 1px solid var(--border, #e2e8f0) !important;
+        border-radius: 8px !important;
+        padding: 12px 14px !important;
+        box-sizing: border-box !important;
+        margin-bottom: 8px !important;
+      }
+      #equipmentReportSection td,
+      #personnelPerformanceSection td {
+        border: none !important;
+        padding: 0 !important;
+      }
+      #equipmentReportSection td:last-child {
+        display: flex !important;
+        justify-content: flex-end !important;
+        margin-top: 4px !important;
+      }
+      #equipmentReportSection td:last-child button {
+        width: 100% !important;
+        padding: 6px !important;
+        text-align: center !important;
+        justify-content: center !important;
+        background: rgba(239, 68, 68, 0.08) !important;
+        color: var(--danger, #ef4444) !important;
+        border: 1px solid rgba(239, 68, 68, 0.3) !important;
       }
       .ai-section-header {
         flex-direction: column !important;
@@ -331,6 +458,17 @@ $errorCode = $_GET['error'] ?? null;
       .ai-section-header .btn {
         width: 100% !important;
         justify-content: center !important;
+      }
+      .form-control,
+      input[type="text"],
+      input[type="number"],
+      input[type="url"],
+      input[type="file"],
+      select,
+      textarea {
+        width: 100% !important;
+        max-width: 100% !important;
+        box-sizing: border-box !important;
       }
       .post-event-action-bar {
         flex-direction: column-reverse !important;
@@ -346,6 +484,8 @@ $errorCode = $_GET['error'] ?? null;
         justify-content: center !important;
         box-sizing: border-box !important;
         text-align: center !important;
+        white-space: normal !important;
+        line-height: 1.35 !important;
       }
     }
 
@@ -797,7 +937,7 @@ $errorCode = $_GET['error'] ?? null;
             <?php if (!empty($docList)): ?>
               <div style="margin-bottom:12px;">
                 <div style="font-size:0.8rem; font-weight:600; color:var(--text-muted); margin-bottom:6px;">Previously Uploaded Photos &amp; Documents (<?= count($docList) ?> files, <?= $existingPhotoCount ?> photos):</div>
-                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:6px; max-height:140px; overflow-y:auto;">
+                <div class="previous-docs-grid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:6px; max-height:140px; overflow-y:auto;">
                   <?php foreach ($docList as $d): ?>
                     <div class="doc-upload-row">
                       <span class="doc-name">

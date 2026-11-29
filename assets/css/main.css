@@ -8937,6 +8937,70 @@ html[data-theme="dark"] #aiProposalGuidanceModal .ai-applied-badge {
     text-align: center !important;
   }
 
+  /* Mobile Card Transformations for Equipment and Verification Tables */
+  html body #equipmentReportSection .table-wrap,
+  html body #personnelPerformanceSection .table-wrap {
+    border: none !important;
+    background: transparent !important;
+    overflow: visible !important;
+    padding: 0 !important;
+  }
+  html body #equipmentReportSection table,
+  html body #personnelPerformanceSection table,
+  html body #equipmentReportSection thead,
+  html body #personnelPerformanceSection thead,
+  html body #equipmentReportSection tbody,
+  html body #personnelPerformanceSection tbody,
+  html body #equipmentReportSection th,
+  html body #personnelPerformanceSection th,
+  html body #equipmentReportSection td,
+  html body #personnelPerformanceSection td,
+  html body #equipmentReportSection tr,
+  html body #personnelPerformanceSection tr {
+    display: block !important;
+    min-width: 0 !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+  }
+  html body #equipmentReportSection thead,
+  html body #personnelPerformanceSection thead {
+    display: none !important;
+  }
+  html body #equipmentReportSection tbody,
+  html body #personnelPerformanceSection tbody {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 12px !important;
+  }
+  html body #equipmentReportSection tbody tr,
+  html body #personnelPerformanceSection tbody tr {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 8px !important;
+    background: var(--bg-card, #ffffff) !important;
+    border: 1px solid var(--border, #e2e8f0) !important;
+    border-radius: 8px !important;
+    padding: 12px 14px !important;
+    box-sizing: border-box !important;
+    margin-bottom: 8px !important;
+  }
+  html body #equipmentReportSection td,
+  html body #personnelPerformanceSection td {
+    border: none !important;
+    padding: 0 !important;
+  }
+  html body #equipmentReportSection td:last-child {
+    display: flex !important;
+    justify-content: flex-end !important;
+    margin-top: 4px !important;
+  }
+  html body #equipmentReportSection td:last-child button {
+    width: 100% !important;
+    padding: 6px !important;
+    text-align: center !important;
+    justify-content: center !important;
+  }
+
   /* Universal Modal Viewport Enclosure */
   html body .modal-dialog,
   html body .modal-content,
