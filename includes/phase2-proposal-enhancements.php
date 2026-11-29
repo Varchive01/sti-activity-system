@@ -1645,16 +1645,22 @@ function addCriteriaListRow(criterion = '', weight = '', skipSync = false) {
   if (!container) return;
 
   const tr = document.createElement('tr');
+  tr.className = 'criteria-list-row';
   tr.innerHTML = `
-    <td style="width:44px; text-align:center; font-weight:700; color:var(--text-muted, #64748b);" class="crit-row-num">#</td>
-    <td>
+    <td style="width:44px; text-align:center; font-weight:700; color:var(--text-muted, #64748b);" class="crit-row-num">
+      <span class="crit-desktop-num">#</span>
+      <span class="crit-mobile-num">Criterion #</span>
+    </td>
+    <td class="crit-cell-name">
+      <label class="crit-field-label">Judging Criterion (List Item)</label>
       <input type="text" class="form-control crit-item-name" placeholder="e.g. Creativity & Technical Execution" value="${criterion.replace(/"/g, '&quot;')}" oninput="syncCombinedCriteriaToTextareas()">
     </td>
-    <td style="width:160px;">
+    <td class="crit-cell-score" style="width:160px;">
+      <label class="crit-field-label">Scoring Weight / Points</label>
       <input type="text" class="form-control crit-item-score" placeholder="e.g. 40% or 40 pts" value="${weight.replace(/"/g, '&quot;')}" oninput="syncCombinedCriteriaToTextareas()">
     </td>
-    <td style="width:44px; text-align:center;">
-      <button type="button" class="btn btn-outline btn-sm" onclick="removeCriteriaListRow(this)">✕</button>
+    <td class="crit-cell-action" style="width:44px; text-align:center;">
+      <button type="button" class="btn btn-outline btn-sm btn-remove-crit" onclick="removeCriteriaListRow(this)" title="Remove criterion">✕</button>
     </td>
   `;
   container.appendChild(tr);
@@ -1677,8 +1683,15 @@ function removeCriteriaListRow(btn) {
 function renumberCriteriaListRows() {
   const rows = document.querySelectorAll('#combined-criteria-list-body tr');
   rows.forEach((tr, idx) => {
-    const numCell = tr.querySelector('.crit-row-num');
-    if (numCell) numCell.textContent = (idx + 1) + '.';
+    const num = idx + 1;
+    const dNum = tr.querySelector('.crit-desktop-num');
+    const mNum = tr.querySelector('.crit-mobile-num');
+    if (dNum) dNum.textContent = num + '.';
+    if (mNum) mNum.textContent = 'Criterion #' + num;
+    if (!dNum && !mNum) {
+      const numCell = tr.querySelector('.crit-row-num');
+      if (numCell) numCell.textContent = num + '.';
+    }
   });
 }
 

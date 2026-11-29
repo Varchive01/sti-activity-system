@@ -10327,5 +10327,175 @@ div[style*="max-width: 750px"] {
   }
 }
 
+/* ── Combined Judging Criteria & Scoring System Mobile Responsiveness (Zero Sideways Scroll) ── */
+.crit-field-label {
+  display: none;
+}
+
+.crit-mobile-num {
+  display: none;
+}
+
+.crit-desktop-num {
+  display: inline;
+}
+
+@media (max-width: 767.98px) {
+  .crit-desktop-num {
+    display: none !important;
+  }
+
+  .crit-mobile-num {
+    display: inline-flex !important;
+    align-items: center !important;
+    font-size: 0.8rem !important;
+    font-weight: 700 !important;
+    color: var(--primary, #0284c7) !important;
+    background: rgba(2, 132, 199, 0.1) !important;
+    padding: 3px 10px !important;
+    border-radius: 999px !important;
+  }
+
+  [data-theme="dark"] .crit-mobile-num {
+    color: #38bdf8 !important;
+    background: rgba(56, 189, 248, 0.15) !important;
+  }
+
+  .crit-field-label {
+    display: block !important;
+    font-size: 0.76rem !important;
+    font-weight: 600 !important;
+    color: var(--text-muted, #64748b) !important;
+    margin-bottom: 4px !important;
+  }
+
+  [data-theme="dark"] .crit-field-label {
+    color: #94a3b8 !important;
+  }
+
+  .criteria-table-wrap,
+  .dynamic-table:has(#combined-criteria-list-body) {
+    overflow: visible !important;
+    overflow-x: hidden !important;
+    border: none !important;
+    background: transparent !important;
+    max-width: 100% !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+    padding: 0 !important;
+    margin-bottom: 10px !important;
+  }
+
+  .criteria-table-wrap table,
+  .dynamic-table:has(#combined-criteria-list-body) table {
+    display: block !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    border: none !important;
+  }
+
+  .criteria-table-wrap thead,
+  .dynamic-table:has(#combined-criteria-list-body) thead {
+    display: none !important;
+  }
+
+  #combined-criteria-list-body {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 12px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  #combined-criteria-list-body tr {
+    display: grid !important;
+    grid-template-columns: 1fr auto !important;
+    grid-template-areas:
+      "num action"
+      "name name"
+      "score score" !important;
+    gap: 10px 8px !important;
+    padding: 14px !important;
+    background: var(--bg-card, #ffffff) !important;
+    border: 1px solid var(--border, #cbd5e1) !important;
+    border-radius: 10px !important;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.04) !important;
+    box-sizing: border-box !important;
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+
+  [data-theme="dark"] #combined-criteria-list-body tr {
+    background: var(--bg-card, #1E293B) !important;
+    border-color: var(--border, #334155) !important;
+  }
+
+  #combined-criteria-list-body tr td {
+    display: block !important;
+    padding: 0 !important;
+    border: none !important;
+    background: transparent !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
+  }
+
+  #combined-criteria-list-body tr td.crit-row-num {
+    grid-area: num !important;
+    width: auto !important;
+    text-align: left !important;
+    align-self: center !important;
+  }
+
+  #combined-criteria-list-body tr td.crit-cell-action {
+    grid-area: action !important;
+    width: auto !important;
+    text-align: right !important;
+    align-self: center !important;
+  }
+
+  #combined-criteria-list-body tr td.crit-cell-action .btn-remove-crit,
+  #combined-criteria-list-body tr td.crit-cell-action button {
+    padding: 4px 10px !important;
+    font-size: 0.8rem !important;
+    color: #ef4444 !important;
+    border-color: #fca5a5 !important;
+    border-radius: 6px !important;
+    background: transparent !important;
+    min-height: 32px !important;
+    min-width: 32px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+  }
+
+  [data-theme="dark"] #combined-criteria-list-body tr td.crit-cell-action .btn-remove-crit,
+  [data-theme="dark"] #combined-criteria-list-body tr td.crit-cell-action button {
+    color: #f87171 !important;
+    border-color: #7f1d1d !important;
+  }
+
+  #combined-criteria-list-body tr td.crit-cell-name {
+    grid-area: name !important;
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+
+  #combined-criteria-list-body tr td.crit-cell-score {
+    grid-area: score !important;
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+
+  #combined-criteria-list-body tr td input {
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+    font-size: 0.85rem !important;
+    min-height: 38px !important;
+  }
+}
+
 
 

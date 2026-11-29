@@ -3820,7 +3820,7 @@ $s8SelectStyle = $s8Editable ? '' : 'style="pointer-events: none; background:var
                     <?php endif; ?>
                   </div>
                 </div>
-                <div class="dynamic-table" style="margin-bottom:10px;">
+                <div class="dynamic-table criteria-table-wrap" style="margin-bottom:10px;">
                   <table>
                     <thead>
                       <tr>

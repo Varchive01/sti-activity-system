@@ -3465,7 +3465,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
                     <button type="button" class="btn btn-outline btn-sm" onclick="addCriteriaListRow('', '')">+ Add Criterion</button>
                   </div>
                 </div>
-                <div class="dynamic-table" style="margin-bottom:10px;">
+                <div class="dynamic-table criteria-table-wrap" style="margin-bottom:10px;">
                   <table>
                     <thead>
                       <tr>
