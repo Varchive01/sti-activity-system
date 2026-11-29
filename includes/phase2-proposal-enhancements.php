@@ -1828,27 +1828,27 @@ function injectSupportingDocumentsAttachmentSection() {
 
   const box = document.createElement('div');
   box.id = 'supportingDocsHandlerBox';
-  box.className = 'form-group';
-  box.style.cssText = 'margin-top:14px; padding:14px 16px; background:var(--bg-base, #f8fafc); border:1px solid var(--border, #cbd5e1); border-radius:8px;';
+  box.className = 'form-group supporting-docs-handler-box';
+  box.style.cssText = 'margin-top:14px; padding:14px 16px; background:var(--bg-base, #f8fafc); border:1px solid var(--border, #cbd5e1); border-radius:8px; box-sizing:border-box; max-width:100%;';
   box.innerHTML = `
     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
       <label class="form-label" style="font-weight:700; margin:0;">📁 Supporting Documents Attachment Handler <span style="font-size:0.78rem; font-weight:normal; color:var(--text-muted);">(Letter Requests, Safety Guidelines, Design Layouts, Parental Consents)</span></label>
-      <button type="button" class="btn btn-outline btn-sm" onclick="addSupportingDocUploadRow()" style="padding:3px 10px; font-size:0.76rem;">+ Add Supporting Document</button>
+      <button type="button" class="btn btn-outline btn-sm" onclick="addSupportingDocUploadRow()" style="padding:4px 12px; font-size:0.76rem; font-weight:600;">+ Add Supporting Document</button>
     </div>
     <p style="font-size:0.78rem; color:var(--text-muted, #64748b); margin:0 0 10px 0;">
       Attach official supporting documents required for institutional compliance (PDF, Word, Excel, or Image files).
     </p>
-    <div id="supportingDocsRowsContainer" style="display:flex; flex-direction:column; gap:8px;">
-      <div class="supporting-doc-row" style="display:grid; grid-template-columns:220px 1fr auto; gap:8px; align-items:center;">
-        <select name="supporting_doc_category[]" class="form-control" style="font-size:0.8rem; font-weight:600;">
+    <div id="supportingDocsRowsContainer" style="display:flex; flex-direction:column; gap:8px; width:100%;">
+      <div class="supporting-doc-row">
+        <select name="supporting_doc_category[]" class="form-control supporting-doc-cat-select" style="font-size:0.8rem; font-weight:600;">
           <option value="Letter Request">📄 Letter Request</option>
           <option value="Safety Guidelines">🦺 Safety Guidelines</option>
           <option value="Design Layout">🎨 Design Layout</option>
           <option value="Parental Consent">👪 Parental Consent</option>
           <option value="Other Supporting Document">📎 Other Supporting Document</option>
         </select>
-        <input type="file" name="supporting_doc_files[]" class="form-control" style="font-size:0.8rem;" accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,.webp,.xls,.xlsx">
-        <button type="button" class="btn btn-outline btn-sm" onclick="if(document.querySelectorAll('#supportingDocsRowsContainer .supporting-doc-row').length>1)this.closest('.supporting-doc-row').remove()">✕</button>
+        <input type="file" name="supporting_doc_files[]" class="form-control supporting-doc-file-input" style="font-size:0.8rem;" accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,.webp,.xls,.xlsx">
+        <button type="button" class="btn btn-outline btn-sm btn-remove-supporting-doc" onclick="if(document.querySelectorAll('#supportingDocsRowsContainer .supporting-doc-row').length>1)this.closest('.supporting-doc-row').remove()" title="Remove document">✕</button>
       </div>
     </div>
   `;
@@ -1860,17 +1860,16 @@ function addSupportingDocUploadRow() {
   if (!container) return;
   const row = document.createElement('div');
   row.className = 'supporting-doc-row';
-  row.style.cssText = 'display:grid; grid-template-columns:220px 1fr auto; gap:8px; align-items:center;';
   row.innerHTML = `
-    <select name="supporting_doc_category[]" class="form-control" style="font-size:0.8rem; font-weight:600;">
+    <select name="supporting_doc_category[]" class="form-control supporting-doc-cat-select" style="font-size:0.8rem; font-weight:600;">
       <option value="Letter Request">📄 Letter Request</option>
       <option value="Safety Guidelines">🦺 Safety Guidelines</option>
       <option value="Design Layout">🎨 Design Layout</option>
       <option value="Parental Consent">👪 Parental Consent</option>
       <option value="Other Supporting Document">📎 Other Supporting Document</option>
     </select>
-    <input type="file" name="supporting_doc_files[]" class="form-control" style="font-size:0.8rem;" accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,.webp,.xls,.xlsx">
-    <button type="button" class="btn btn-outline btn-sm" onclick="if(document.querySelectorAll('#supportingDocsRowsContainer .supporting-doc-row').length>1)this.closest('.supporting-doc-row').remove()">✕</button>
+    <input type="file" name="supporting_doc_files[]" class="form-control supporting-doc-file-input" style="font-size:0.8rem;" accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,.webp,.xls,.xlsx">
+    <button type="button" class="btn btn-outline btn-sm btn-remove-supporting-doc" onclick="if(document.querySelectorAll('#supportingDocsRowsContainer .supporting-doc-row').length>1)this.closest('.supporting-doc-row').remove()" title="Remove document">✕</button>
   `;
   container.appendChild(row);
 }

@@ -10241,4 +10241,91 @@ div[style*="max-width: 750px"] {
   }
 }
 
+/* ── Supporting Documents Attachment Handler Responsive Layout ── */
+#supportingDocsHandlerBox,
+.supporting-docs-handler-box {
+  width: 100% !important;
+  max-width: 100% !important;
+  box-sizing: border-box !important;
+  overflow: hidden !important;
+}
+
+.supporting-doc-row {
+  display: grid !important;
+  grid-template-columns: minmax(180px, 220px) 1fr auto !important;
+  gap: 8px !important;
+  align-items: center !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  box-sizing: border-box !important;
+}
+
+.supporting-doc-row select,
+.supporting-doc-row .supporting-doc-cat-select,
+.supporting-doc-row input[type="file"],
+.supporting-doc-row .supporting-doc-file-input {
+  min-width: 0 !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  box-sizing: border-box !important;
+}
+
+.supporting-doc-row .btn-remove-supporting-doc,
+.supporting-doc-row button {
+  flex-shrink: 0 !important;
+  padding: 6px 12px !important;
+  min-width: 36px !important;
+  height: 38px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  text-align: center !important;
+  border-radius: var(--radius-sm, 6px) !important;
+}
+
+@media (max-width: 767.98px) {
+  #supportingDocsHandlerBox,
+  .supporting-docs-handler-box {
+    padding: 12px 10px !important;
+  }
+
+  .supporting-doc-row {
+    grid-template-columns: 1fr auto !important;
+    gap: 8px !important;
+    padding: 10px !important;
+    background: var(--bg-card, #ffffff) !important;
+    border: 1px solid var(--border, #e2e8f0) !important;
+    border-radius: 8px !important;
+    margin-bottom: 6px !important;
+    box-sizing: border-box !important;
+  }
+
+  [data-theme="dark"] .supporting-doc-row {
+    background: var(--bg-card, #1E293B) !important;
+    border-color: var(--border, #334155) !important;
+  }
+
+  .supporting-doc-row select[name="supporting_doc_category[]"],
+  .supporting-doc-row .supporting-doc-cat-select {
+    grid-column: 1 / -1 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+
+  .supporting-doc-row input[name="supporting_doc_files[]"],
+  .supporting-doc-row .supporting-doc-file-input {
+    grid-column: 1 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  .supporting-doc-row .btn-remove-supporting-doc,
+  .supporting-doc-row button {
+    grid-column: 2 !important;
+    align-self: center !important;
+  }
+}
+
+
 
