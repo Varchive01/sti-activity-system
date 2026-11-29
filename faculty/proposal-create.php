@@ -2188,48 +2188,218 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         box-sizing: border-box !important;
         text-align: center !important;
       }
-      /* ── Manpower Summary Table Screen-Fit (Zero Sideways Scroll) ── */
+      /* ── Manpower Summary Table Responsive Mobile Cards (Zero Sideways Scroll) ── */
       .manpower-summary-wrap .dynamic-table {
         overflow-x: hidden !important;
         width: 100% !important;
+        border: none !important;
+        background: transparent !important;
+        box-shadow: none !important;
       }
       #manpower-summary-table {
+        display: block !important;
         width: 100% !important;
         min-width: 0 !important;
-        table-layout: fixed !important;
+        border: none !important;
+        background: transparent !important;
       }
-      #manpower-summary-table th,
-      #manpower-summary-table td {
-        padding: 7px 2px !important;
-        font-size: 0.70rem !important;
-        white-space: normal !important;
-        word-break: break-word !important;
+      #manpower-summary-table thead {
+        display: none !important;
+      }
+      #manpower-summary-table tbody {
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 10px !important;
+        width: 100% !important;
+        background: transparent !important;
+      }
+      #manpower-summary-table tfoot {
+        display: block !important;
+        width: 100% !important;
+        background: transparent !important;
+        border: none !important;
+        margin-top: 10px !important;
+      }
+      .mp-summary-row,
+      #manpower-summary-foot tr {
+        display: grid !important;
+        grid-template-columns: 1fr 1fr 1fr !important;
+        grid-template-areas:
+          "role role total"
+          "fac staff stu" !important;
+        gap: 8px !important;
+        align-items: center !important;
+        padding: 12px 14px !important;
+        background: var(--bg-card, #ffffff) !important;
+        border: 1px solid var(--border, #cbd5e1) !important;
+        border-radius: 10px !important;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.03) !important;
         box-sizing: border-box !important;
+        width: 100% !important;
+      }
+      [data-theme="dark"] .mp-summary-row,
+      [data-theme="dark"] #manpower-summary-foot tr {
+        background: var(--bg-card, #1E293B) !important;
+        border-color: var(--border, #334155) !important;
+      }
+      .mp-cell-role,
+      #manpower-summary-foot td:first-child {
+        grid-area: role !important;
+        display: block !important;
+        font-size: 0.95rem !important;
+        font-weight: 700 !important;
+        color: var(--text-main, #1e293b) !important;
+        padding: 0 !important;
+        border: none !important;
+        background: transparent !important;
+        line-height: 1.35 !important;
+        word-break: break-word !important;
+      }
+      [data-theme="dark"] .mp-cell-role,
+      [data-theme="dark"] #manpower-summary-foot td:first-child {
+        color: #f1f5f9 !important;
+      }
+      .mp-cell-total,
+      #mp-sum-total {
+        grid-area: total !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: flex-end !important;
+        gap: 4px !important;
+        font-size: 0.95rem !important;
+        font-weight: 700 !important;
+        color: var(--sti-blue, #0284c7) !important;
+        padding: 0 !important;
+        border: none !important;
+        background: transparent !important;
+        text-align: right !important;
+      }
+      .mp-cell-total::before,
+      #mp-sum-total::before {
+        content: "Total: " !important;
+        display: inline !important;
+        font-size: 0.78rem !important;
+        font-weight: 600 !important;
+        color: var(--text-muted, #64748b) !important;
+      }
+      [data-theme="dark"] .mp-cell-total,
+      [data-theme="dark"] #mp-sum-total {
+        color: #38bdf8 !important;
+      }
+      [data-theme="dark"] .mp-cell-total::before,
+      [data-theme="dark"] #mp-sum-total::before {
+        color: #94a3b8 !important;
+      }
+      .mp-cell-fac,
+      .mp-cell-staff,
+      .mp-cell-students,
+      #mp-sum-faculty,
+      #mp-sum-staff,
+      #mp-sum-students {
+        display: flex !important;
+        flex-direction: column !important;
+        align-items: center !important;
+        justify-content: center !important;
+        background: var(--bg-base, #f8fafc) !important;
+        border: 1px solid var(--border, #e2e8f0) !important;
+        border-radius: 6px !important;
+        padding: 6px 4px !important;
+        min-height: 48px !important;
+        box-sizing: border-box !important;
+        font-size: 1rem !important;
+        font-weight: 700 !important;
+        color: var(--text-main, #1e293b) !important;
         line-height: 1.2 !important;
       }
-      #manpower-summary-table th:nth-child(1),
-      #manpower-summary-table td:nth-child(1) {
-        width: 38% !important;
-        min-width: 0 !important;
-        text-align: left !important;
-        font-weight: 600 !important;
+      [data-theme="dark"] .mp-cell-fac,
+      [data-theme="dark"] .mp-cell-staff,
+      [data-theme="dark"] .mp-cell-students,
+      [data-theme="dark"] #mp-sum-faculty,
+      [data-theme="dark"] #mp-sum-staff,
+      [data-theme="dark"] #mp-sum-students {
+        background: var(--bg-base, #0f172a) !important;
+        border-color: var(--border, #334155) !important;
+        color: #f1f5f9 !important;
       }
-      #manpower-summary-table th:nth-child(2),
-      #manpower-summary-table td:nth-child(2),
-      #manpower-summary-table th:nth-child(3),
-      #manpower-summary-table td:nth-child(3),
-      #manpower-summary-table th:nth-child(4),
-      #manpower-summary-table td:nth-child(4) {
-        width: 15% !important;
-        min-width: 0 !important;
-        text-align: center !important;
-      }
-      #manpower-summary-table th:nth-child(5),
-      #manpower-summary-table td:nth-child(5) {
-        width: 17% !important;
-        min-width: 0 !important;
-        text-align: center !important;
+      .mp-cell-fac, #mp-sum-faculty { grid-area: fac !important; }
+      .mp-cell-staff, #mp-sum-staff { grid-area: staff !important; }
+      .mp-cell-students, #mp-sum-students { grid-area: stu !important; }
+      .mp-cell-fac::before,
+      #mp-sum-faculty::before {
+        content: "Faculty" !important;
+        display: block !important;
+        font-size: 0.68rem !important;
         font-weight: 700 !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.4px !important;
+        color: var(--text-muted, #64748b) !important;
+        line-height: 1 !important;
+        margin-bottom: 3px !important;
+      }
+      .mp-cell-staff::before,
+      #mp-sum-staff::before {
+        content: "Staff" !important;
+        display: block !important;
+        font-size: 0.68rem !important;
+        font-weight: 700 !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.4px !important;
+        color: var(--text-muted, #64748b) !important;
+        line-height: 1 !important;
+        margin-bottom: 3px !important;
+      }
+      .mp-cell-students::before,
+      #mp-sum-students::before {
+        content: "Students" !important;
+        display: block !important;
+        font-size: 0.68rem !important;
+        font-weight: 700 !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.4px !important;
+        color: var(--text-muted, #64748b) !important;
+        line-height: 1 !important;
+        margin-bottom: 3px !important;
+      }
+      [data-theme="dark"] .mp-cell-fac::before,
+      [data-theme="dark"] .mp-cell-staff::before,
+      [data-theme="dark"] .mp-cell-students::before,
+      [data-theme="dark"] #mp-sum-faculty::before,
+      [data-theme="dark"] #mp-sum-staff::before,
+      [data-theme="dark"] #mp-sum-students::before {
+        color: #94a3b8 !important;
+      }
+      #manpower-summary-foot tr {
+        border: 2px solid var(--sti-blue, #0284c7) !important;
+        background: var(--bg-card, #ffffff) !important;
+        box-shadow: 0 2px 6px rgba(2, 132, 199, 0.08) !important;
+      }
+      [data-theme="dark"] #manpower-summary-foot tr {
+        border-color: #38bdf8 !important;
+        background: var(--bg-card, #1E293B) !important;
+        box-shadow: 0 2px 6px rgba(56, 189, 248, 0.08) !important;
+      }
+      .mp-summary-empty {
+        display: block !important;
+        width: 100% !important;
+        background: var(--bg-card, #ffffff) !important;
+        border: 1px solid var(--border, #cbd5e1) !important;
+        border-radius: 8px !important;
+        padding: 14px !important;
+        box-sizing: border-box !important;
+      }
+      .mp-summary-empty td {
+        display: block !important;
+        width: 100% !important;
+        text-align: center !important;
+        padding: 0 !important;
+        border: none !important;
+        background: transparent !important;
+        font-size: 0.85rem !important;
+        color: var(--text-muted, #64748b) !important;
+      }
+      [data-theme="dark"] .mp-summary-empty {
+        background: var(--bg-card, #1E293B) !important;
+        border-color: var(--border, #334155) !important;
       }
       .topbar-right {
         gap: 6px !important;
@@ -3202,7 +3372,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
                       </tr>
                     </thead>
                     <tbody id="manpower-summary-body" style="background: var(--bg-card);">
-                      <tr>
+                      <tr class="mp-summary-empty">
                         <td colspan="5" style="text-align: center; color: var(--text-muted); font-size: 0.82rem; padding: 14px; background: var(--bg-card);">
                           No manpower assigned yet.
                         </td>
@@ -6181,7 +6351,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
 
       if (presentRoles.length === 0) {
         summaryBody.innerHTML = `
-          <tr>
+          <tr class="mp-summary-empty">
             <td colspan="5" style="text-align: center; color: var(--text-muted); font-size: 0.82rem; padding: 14px; background: var(--bg-card);">
               No manpower assigned yet.
             </td>
@@ -6200,14 +6370,15 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
           colTotal += rTotal;
 
           const tr = document.createElement('tr');
+          tr.className = 'mp-summary-row';
           tr.style.borderBottom = '1px solid var(--border)';
           tr.style.background = 'var(--bg-card)';
           tr.innerHTML = `
-            <td style="padding: 10px 14px; font-size: 0.82rem; color: var(--text-main); background: var(--bg-card);">${escapeHtml(role)}</td>
-            <td style="padding: 10px 14px; font-size: 0.82rem; color: var(--text-main); text-align: center; background: var(--bg-card);">${fCount}</td>
-            <td style="padding: 10px 14px; font-size: 0.82rem; color: var(--text-main); text-align: center; background: var(--bg-card);">${sCount}</td>
-            <td style="padding: 10px 14px; font-size: 0.82rem; color: var(--text-main); text-align: center; background: var(--bg-card);">${stuCount}</td>
-            <td style="padding: 10px 14px; font-size: 0.82rem; color: var(--text-main); text-align: center; font-weight: 600; background: var(--bg-card);">${rTotal}</td>
+            <td class="mp-cell-role" style="padding: 10px 14px; font-size: 0.82rem; color: var(--text-main); background: var(--bg-card);">${escapeHtml(role)}</td>
+            <td class="mp-cell-fac" style="padding: 10px 14px; font-size: 0.82rem; color: var(--text-main); text-align: center; background: var(--bg-card);">${fCount}</td>
+            <td class="mp-cell-staff" style="padding: 10px 14px; font-size: 0.82rem; color: var(--text-main); text-align: center; background: var(--bg-card);">${sCount}</td>
+            <td class="mp-cell-students" style="padding: 10px 14px; font-size: 0.82rem; color: var(--text-main); text-align: center; background: var(--bg-card);">${stuCount}</td>
+            <td class="mp-cell-total" style="padding: 10px 14px; font-size: 0.82rem; color: var(--text-main); text-align: center; font-weight: 600; background: var(--bg-card);">${rTotal}</td>
           `;
           summaryBody.appendChild(tr);
         });
