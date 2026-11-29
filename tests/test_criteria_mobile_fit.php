@@ -1,8 +1,8 @@
 <?php
 // tests/test_criteria_mobile_fit.php
-// Verification suite for Combined Judging Criteria Mobile Fit Layout
+// Verification suite for Combined Judging Criteria Mobile Fit Layout with Textarea fields
 
-echo "=== Testing Combined Judging Criteria Mobile Fit Layout ===\n";
+echo "=== Testing Combined Judging Criteria Mobile Fit Layout with Textareas ===\n";
 
 $passed = 0;
 $failed = 0;
@@ -43,6 +43,9 @@ assert_check("proposal-edit.php has combined-criteria-list-body", strpos($editCo
 // 4. phase2-proposal-enhancements.php checks
 $phase2Content = file_get_contents(__DIR__ . '/../includes/phase2-proposal-enhancements.php');
 assert_check("phase2 has addCriteriaListRow", strpos($phase2Content, 'function addCriteriaListRow') !== false);
+assert_check("phase2 renders textarea for crit-item-name", strpos($phase2Content, '<textarea class="form-control crit-item-name"') !== false);
+assert_check("phase2 renders textarea for crit-item-score", strpos($phase2Content, '<textarea class="form-control crit-item-score"') !== false);
+assert_check("phase2 sets textarea values via value property", strpos($phase2Content, 'nameEl.value = criterion') !== false && strpos($phase2Content, 'scoreEl.value = weight') !== false);
 assert_check("phase2 has renumberCriteriaListRows", strpos($phase2Content, 'function renumberCriteriaListRows') !== false);
 assert_check("phase2 renders crit-mobile-num and crit-desktop-num", strpos($phase2Content, 'crit-mobile-num') !== false && strpos($phase2Content, 'crit-desktop-num') !== false);
 assert_check("phase2 renders crit-field-label for accessible in-card labels", strpos($phase2Content, 'crit-field-label') !== false);
@@ -54,7 +57,8 @@ assert_check("main.css has mobile breakpoint @media (max-width: 767.98px) for cr
 assert_check("main.css removes table min-width 580px blowout (min-width: 0)", strpos($cssContent, 'min-width: 0 !important;') !== false);
 assert_check("main.css has zero horizontal scroll blowout (overflow-x: hidden)", strpos($cssContent, 'overflow-x: hidden !important;') !== false);
 assert_check("main.css defines mobile grid card for #combined-criteria-list-body tr", strpos($cssContent, 'grid-template-areas:') !== false && strpos($cssContent, '"num action"') !== false);
-assert_check("main.css defines dark theme for mobile card", strpos($cssContent, '[data-theme="dark"] #combined-criteria-list-body tr') !== false);
+assert_check("main.css styles textareas with min-height 72px like Formatted Criteria List", strpos($cssContent, 'min-height: 72px !important;') !== false);
+assert_check("main.css defines dark theme for mobile card and textareas", strpos($cssContent, '[data-theme="dark"] #combined-criteria-list-body tr') !== false);
 
 echo "\nSummary: $passed passed, $failed failed.\n";
 exit($failed > 0 ? 1 : 0);

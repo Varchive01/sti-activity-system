@@ -1653,16 +1653,21 @@ function addCriteriaListRow(criterion = '', weight = '', skipSync = false) {
     </td>
     <td class="crit-cell-name">
       <label class="crit-field-label">Judging Criterion (List Item)</label>
-      <input type="text" class="form-control crit-item-name" placeholder="e.g. Creativity & Technical Execution" value="${criterion.replace(/"/g, '&quot;')}" oninput="syncCombinedCriteriaToTextareas()">
+      <textarea class="form-control crit-item-name" rows="2" placeholder="e.g. Creativity & Technical Execution" oninput="syncCombinedCriteriaToTextareas()"></textarea>
     </td>
     <td class="crit-cell-score" style="width:160px;">
       <label class="crit-field-label">Scoring Weight / Points</label>
-      <input type="text" class="form-control crit-item-score" placeholder="e.g. 40% or 40 pts" value="${weight.replace(/"/g, '&quot;')}" oninput="syncCombinedCriteriaToTextareas()">
+      <textarea class="form-control crit-item-score" rows="2" placeholder="e.g. 40% or 40 pts" oninput="syncCombinedCriteriaToTextareas()"></textarea>
     </td>
     <td class="crit-cell-action" style="width:44px; text-align:center;">
       <button type="button" class="btn btn-outline btn-sm btn-remove-crit" onclick="removeCriteriaListRow(this)" title="Remove criterion">✕</button>
     </td>
   `;
+  const nameEl = tr.querySelector('.crit-item-name');
+  if (nameEl) nameEl.value = criterion;
+  const scoreEl = tr.querySelector('.crit-item-score');
+  if (scoreEl) scoreEl.value = weight;
+
   container.appendChild(tr);
   renumberCriteriaListRows();
   if (!skipSync) {
@@ -1704,9 +1709,12 @@ function syncCombinedCriteriaToTextareas() {
   let numericSum = 0;
 
   rows.forEach((tr, idx) => {
-    const nameVal = (tr.querySelector('.crit-item-name')?.value || '').trim();
-    const scoreVal = (tr.querySelector('.crit-item-score')?.value || '').trim();
-    if (!nameVal && !scoreVal) return;
+    const rawName = (tr.querySelector('.crit-item-name')?.value || '').trim();
+    const rawScore = (tr.querySelector('.crit-item-score')?.value || '').trim();
+    if (!rawName && !rawScore) return;
+
+    const nameVal = rawName.replace(/\r?\n+/g, ' ');
+    const scoreVal = rawScore.replace(/\r?\n+/g, ' ');
 
     const num = idx + 1;
     const numMatch = scoreVal.match(/(\d+(?:\.\d+)?)/);

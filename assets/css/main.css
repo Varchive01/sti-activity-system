@@ -10340,6 +10340,17 @@ div[style*="max-width: 750px"] {
   display: inline;
 }
 
+.criteria-table-wrap textarea.crit-item-name,
+.criteria-table-wrap textarea.crit-item-score {
+  min-height: 38px;
+  height: 38px;
+  padding: 6px 10px;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  resize: vertical;
+  box-sizing: border-box;
+}
+
 @media (max-width: 767.98px) {
   .crit-desktop-num {
     display: none !important;
@@ -10488,12 +10499,35 @@ div[style*="max-width: 750px"] {
     max-width: 100% !important;
   }
 
+  #combined-criteria-list-body tr td textarea.crit-item-name,
+  #combined-criteria-list-body tr td textarea.crit-item-score,
+  #combined-criteria-list-body tr td textarea,
   #combined-criteria-list-body tr td input {
     width: 100% !important;
     max-width: 100% !important;
     box-sizing: border-box !important;
-    font-size: 0.85rem !important;
-    min-height: 38px !important;
+    font-size: 0.88rem !important;
+    line-height: 1.45 !important;
+    padding: 10px 12px !important;
+    min-height: 72px !important;
+    height: auto !important;
+    border: 1.5px solid var(--border, #cbd5e1) !important;
+    border-radius: var(--radius-sm, 8px) !important;
+    background: var(--bg-card, #ffffff) !important;
+    color: var(--text-main, #1e293b) !important;
+    resize: vertical !important;
+    white-space: pre-wrap !important;
+    word-break: break-word !important;
+    font-family: inherit !important;
+  }
+
+  [data-theme="dark"] #combined-criteria-list-body tr td textarea.crit-item-name,
+  [data-theme="dark"] #combined-criteria-list-body tr td textarea.crit-item-score,
+  [data-theme="dark"] #combined-criteria-list-body tr td textarea,
+  [data-theme="dark"] #combined-criteria-list-body tr td input {
+    background: var(--bg-base, #0F172A) !important;
+    border-color: var(--border, #334155) !important;
+    color: var(--text-main, #f1f5f9) !important;
   }
 }
 
