@@ -48,7 +48,68 @@ try {
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta charset="UTF-8">
 <title>Approved Activities – STI Activity System</title>
-<link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/main.css?v=1.2.1">
+<link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/main.css?v=<?= time() ?>">
+<style>
+  @media (max-width: 767.98px) {
+    .table-wrap {
+      overflow-x: hidden !important;
+      width: 100% !important;
+      border: none !important;
+    }
+    .table-wrap table {
+      display: block !important;
+      width: 100% !important;
+      min-width: 0 !important;
+      border: none !important;
+    }
+    .table-wrap table thead {
+      display: none !important;
+    }
+    .table-wrap table tbody {
+      display: flex !important;
+      flex-direction: column !important;
+      gap: 12px !important;
+      width: 100% !important;
+      padding: 10px 8px !important;
+      box-sizing: border-box !important;
+    }
+    .table-wrap table tbody tr {
+      display: flex !important;
+      flex-direction: column !important;
+      width: 100% !important;
+      box-sizing: border-box !important;
+      background: var(--bg-card, #ffffff) !important;
+      border: 1px solid var(--border, #e2e8f0) !important;
+      border-radius: 12px !important;
+      padding: 14px !important;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.05) !important;
+      gap: 8px !important;
+    }
+    [data-theme="dark"] .table-wrap table tbody tr {
+      background: #0f1b2e !important;
+      border-color: #1e2d45 !important;
+    }
+    .table-wrap table tbody tr td {
+      display: block !important;
+      width: 100% !important;
+      padding: 2px 0 !important;
+      border: none !important;
+      white-space: normal !important;
+      word-break: break-word !important;
+    }
+    .table-wrap table tbody tr td:last-child {
+      border-top: 1px solid var(--border, #e2e8f0) !important;
+      padding-top: 8px !important;
+      margin-top: 6px !important;
+    }
+    .table-wrap table tbody tr td:last-child .btn {
+      width: 100% !important;
+      justify-content: center !important;
+      height: 36px !important;
+      display: flex !important;
+    }
+  }
+</style>
 </head>
 <body class="theme-faculty">
 <?php include __DIR__ . '/../includes/sidebar.php'; ?>

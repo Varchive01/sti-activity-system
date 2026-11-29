@@ -2392,7 +2392,8 @@ textarea:disabled {
   .table-wrap > table,
   .table-responsive > table,
   .table-container > table {
-    min-width: 560px;
+    min-width: 0 !important;
+    width: 100% !important;
   }
 
   .card {
@@ -5974,7 +5975,8 @@ img, video, canvas, svg {
   .table-responsive > table,
   .table-container > table,
   .data-table {
-    min-width: 580px;
+    min-width: 0 !important;
+    width: 100% !important;
   }
 
   .stat-label,
@@ -8620,8 +8622,8 @@ html[data-theme="dark"] #aiProposalGuidanceModal .ai-applied-badge {
   html body .table-responsive > table,
   html body .table-container > table,
   html body .data-table {
-    min-width: 540px;
-    width: 100%;
+    min-width: 0 !important;
+    width: 100% !important;
   }
 
   /* Filter bars and action toolbars stack or wrap cleanly */
@@ -11686,11 +11688,77 @@ div[style*="max-width: 750px"] {
    Eliminates all horizontal sliding, overflowing tables, cut-off badges, and rigid column widths.
    ========================================================================== */
 @media (max-width: 767.98px) {
+  /* 0. Responsive Topbar Adaptation (Eliminates text truncation and squashed buttons) */
+  html body .topbar {
+    height: auto !important;
+    min-height: 52px !important;
+    max-height: none !important;
+    padding: 8px 12px !important;
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 8px !important;
+  }
+
+  html body .topbar .page-title {
+    font-size: 0.95rem !important;
+    max-width: none !important;
+    overflow: visible !important;
+    white-space: normal !important;
+    line-height: 1.25 !important;
+  }
+
+  html body .topbar-right {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    justify-content: flex-end !important;
+    gap: 6px !important;
+    width: auto !important;
+  }
+
+  html body .topbar-right .btn,
+  html body .topbar-right a.btn,
+  html body .topbar-right button.btn {
+    white-space: nowrap !important;
+    font-size: 0.78rem !important;
+    padding: 5px 10px !important;
+    height: 32px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    border-radius: 6px !important;
+  }
+
+  @media (max-width: 520px) {
+    html body .topbar-right {
+      width: 100% !important;
+      justify-content: flex-start !important;
+      padding-top: 6px !important;
+      border-top: 1px dashed var(--border, #e2e8f0) !important;
+    }
+    html body .topbar-right .btn,
+    html body .topbar-right a.btn,
+    html body .topbar-right button.btn {
+      flex: 1 1 auto !important;
+      font-size: 0.74rem !important;
+      padding: 4px 8px !important;
+      text-align: center !important;
+    }
+  }
+
   /* 1. Universal Table-to-Card Transformation */
+  html body table:not(.no-mobile-cards),
   html body .activity-table,
   html body .task-table,
+  html body .detail-table,
+  html body #responsesTable,
+  html body #tasksTable,
+  html body .table-wrap table,
   html body .table-wrap > table:not(.no-mobile-cards),
   html body .table-responsive > table:not(.no-mobile-cards),
+  html body .card-body table,
   html body .card-body > table:not(.no-mobile-cards) {
     display: block !important;
     width: 100% !important;
@@ -11703,20 +11771,32 @@ div[style*="max-width: 750px"] {
     box-sizing: border-box !important;
   }
 
+  html body table:not(.no-mobile-cards) > thead,
   html body .activity-table > thead,
   html body .task-table > thead,
+  html body .detail-table > thead,
+  html body #responsesTable > thead,
+  html body #tasksTable > thead,
+  html body .table-wrap table > thead,
   html body .table-wrap > table:not(.no-mobile-cards) > thead,
   html body .table-responsive > table:not(.no-mobile-cards) > thead,
+  html body .card-body table > thead,
   html body .card-body > table:not(.no-mobile-cards) > thead {
     display: none !important;
     visibility: hidden !important;
     height: 0 !important;
   }
 
+  html body table:not(.no-mobile-cards) > tbody,
   html body .activity-table > tbody,
   html body .task-table > tbody,
+  html body .detail-table > tbody,
+  html body #responsesTable > tbody,
+  html body #tasksTable > tbody,
+  html body .table-wrap table > tbody,
   html body .table-wrap > table:not(.no-mobile-cards) > tbody,
   html body .table-responsive > table:not(.no-mobile-cards) > tbody,
+  html body .card-body table > tbody,
   html body .card-body > table:not(.no-mobile-cards) > tbody {
     display: flex !important;
     flex-direction: column !important;
@@ -11727,10 +11807,16 @@ div[style*="max-width: 750px"] {
     box-sizing: border-box !important;
   }
 
+  html body table:not(.no-mobile-cards) > tbody > tr,
   html body .activity-table > tbody > tr,
   html body .task-table > tbody > tr,
+  html body .detail-table > tbody > tr,
+  html body #responsesTable > tbody > tr,
+  html body #tasksTable > tbody > tr,
+  html body .table-wrap table > tbody > tr,
   html body .table-wrap > table:not(.no-mobile-cards) > tbody > tr,
   html body .table-responsive > table:not(.no-mobile-cards) > tbody > tr,
+  html body .card-body table > tbody > tr,
   html body .card-body > table:not(.no-mobile-cards) > tbody > tr {
     display: flex !important;
     flex-direction: column !important;
@@ -11745,19 +11831,29 @@ div[style*="max-width: 750px"] {
     gap: 8px !important;
   }
 
+  [data-theme="dark"] html body table:not(.no-mobile-cards) > tbody > tr,
   [data-theme="dark"] html body .activity-table > tbody > tr,
   [data-theme="dark"] html body .task-table > tbody > tr,
+  [data-theme="dark"] html body .detail-table > tbody > tr,
+  [data-theme="dark"] html body #responsesTable > tbody > tr,
+  [data-theme="dark"] html body #tasksTable > tbody > tr,
+  [data-theme="dark"] html body .table-wrap table > tbody > tr,
   [data-theme="dark"] html body .table-wrap > table:not(.no-mobile-cards) > tbody > tr,
+  [data-theme="dark"] html body .card-body table > tbody > tr,
   [data-theme="dark"] html body .card-body > table:not(.no-mobile-cards) > tbody > tr {
     background: #0f1b2e !important;
     border-color: #1e2d45 !important;
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25) !important;
   }
 
+  html body table:not(.no-mobile-cards) > tbody > tr > td[colspan],
   html body .activity-table > tbody > tr > td[colspan],
   html body .task-table > tbody > tr > td[colspan],
-  html body .table-wrap > table > tbody > tr > td[colspan],
-  html body .card-body > table > tbody > tr > td[colspan] {
+  html body .detail-table > tbody > tr > td[colspan],
+  html body #responsesTable > tbody > tr > td[colspan],
+  html body #tasksTable > tbody > tr > td[colspan],
+  html body .table-wrap table > tbody > tr > td[colspan],
+  html body .card-body table > tbody > tr > td[colspan] {
     display: block !important;
     width: 100% !important;
     text-align: center !important;
@@ -11766,16 +11862,22 @@ div[style*="max-width: 750px"] {
     box-sizing: border-box !important;
   }
 
+  html body table:not(.no-mobile-cards) > tbody > tr > td:not([colspan]),
   html body .activity-table > tbody > tr > td:not([colspan]),
   html body .task-table > tbody > tr > td:not([colspan]),
+  html body .detail-table > tbody > tr > td:not([colspan]),
+  html body #responsesTable > tbody > tr > td:not([colspan]),
+  html body #tasksTable > tbody > tr > td:not([colspan]),
+  html body .table-wrap table > tbody > tr > td:not([colspan]),
   html body .table-wrap > table:not(.no-mobile-cards) > tbody > tr > td:not([colspan]),
   html body .table-responsive > table:not(.no-mobile-cards) > tbody > tr > td:not([colspan]),
+  html body .card-body table > tbody > tr > td:not([colspan]),
   html body .card-body > table:not(.no-mobile-cards) > tbody > tr > td:not([colspan]) {
     display: block !important;
     width: 100% !important;
     max-width: 100% !important;
     min-width: 0 !important;
-    padding: 0 !important;
+    padding: 2px 0 !important;
     border: none !important;
     box-sizing: border-box !important;
     text-align: left !important;

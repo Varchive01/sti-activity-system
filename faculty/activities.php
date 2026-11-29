@@ -133,9 +133,44 @@ try {
 <meta name="base-url" content="<?= BASE_URL ?>">
 <meta name="current-user" data-id="<?= (int)$user['id'] ?>" data-role="<?= htmlspecialchars($user['role']) ?>" data-dept="<?= htmlspecialchars($user['dept'] ?? '') ?>">
 <title><?= ($user['role'] === 'program_head') ? 'Department Activities' : 'My Activities' ?> – STI Activity System</title>
-<link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/main.css?v=1.2.1">
+<link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/main.css?v=<?= time() ?>">
 <style>
-  @media (max-width: 640px) {
+  @media (max-width: 767.98px) {
+    .topbar {
+      height: auto !important;
+      min-height: 52px !important;
+      max-height: none !important;
+      padding: 8px 12px !important;
+      display: flex !important;
+      flex-wrap: wrap !important;
+      align-items: center !important;
+      justify-content: space-between !important;
+      gap: 8px !important;
+    }
+    .topbar .page-title {
+      font-size: 0.95rem !important;
+      max-width: none !important;
+      white-space: normal !important;
+    }
+    .topbar-right {
+      display: flex !important;
+      flex-wrap: wrap !important;
+      align-items: center !important;
+      justify-content: flex-end !important;
+      gap: 6px !important;
+    }
+    .topbar-right .btn,
+    .topbar-right a.btn,
+    .topbar-right button.btn {
+      white-space: nowrap !important;
+      font-size: 0.78rem !important;
+      padding: 5px 10px !important;
+      height: 32px !important;
+      display: inline-flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+    }
+
     .filters {
       flex-direction: column !important;
       align-items: stretch !important;
@@ -148,8 +183,8 @@ try {
     .filters select.form-control,
     .filters .btn {
       width: 100% !important;
-      height: 42px;
-      min-height: 42px;
+      height: 40px;
+      min-height: 40px;
       box-sizing: border-box !important;
     }
     .filters-count {
@@ -157,17 +192,93 @@ try {
       text-align: center;
       padding-top: 4px;
     }
-    .activity-table {
-      min-width: 720px !important;
+    .activities-card .table-wrap {
+      overflow-x: hidden !important;
+      border: none !important;
+      width: 100% !important;
     }
-    .activity-table td .btn {
-      height: 38px;
-      min-height: 38px;
-      padding: 6px 14px;
-      font-size: 0.78rem;
+    .activity-table {
+      display: block !important;
+      width: 100% !important;
+      min-width: 0 !important;
+      max-width: 100% !important;
+      border: none !important;
+    }
+    .activity-table thead {
+      display: none !important;
+    }
+    .activity-table tbody {
+      display: flex !important;
+      flex-direction: column !important;
+      gap: 12px !important;
+      width: 100% !important;
+      padding: 10px 8px !important;
+      box-sizing: border-box !important;
+    }
+    .activity-table tbody tr {
+      display: flex !important;
+      flex-direction: column !important;
+      width: 100% !important;
+      box-sizing: border-box !important;
+      background: var(--bg-card, #ffffff) !important;
+      border: 1px solid var(--border, #e2e8f0) !important;
+      border-radius: 12px !important;
+      padding: 14px !important;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.05) !important;
+      gap: 8px !important;
+    }
+    [data-theme="dark"] .activity-table tbody tr {
+      background: #0f1b2e !important;
+      border-color: #1e2d45 !important;
+    }
+    .activity-table tbody tr td {
+      display: block !important;
+      width: 100% !important;
+      padding: 2px 0 !important;
+      border: none !important;
+      white-space: normal !important;
+      word-break: break-word !important;
+    }
+    .activity-table td.col-actions {
+      border-top: 1px solid var(--border, #e2e8f0) !important;
+      padding-top: 8px !important;
+      margin-top: 6px !important;
     }
     .act-actions {
-      gap: 8px;
+      display: flex !important;
+      flex-wrap: wrap !important;
+      width: 100% !important;
+      gap: 6px !important;
+      justify-content: flex-start !important;
+    }
+    .activity-table td .btn {
+      flex: 1 1 calc(50% - 6px) !important;
+      min-width: 100px !important;
+      height: 36px !important;
+      display: inline-flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+    }
+  }
+
+  @media (max-width: 520px) {
+    .topbar-right {
+      width: 100% !important;
+      justify-content: flex-start !important;
+      padding-top: 6px !important;
+      border-top: 1px dashed var(--border, #e2e8f0) !important;
+    }
+    .topbar-right .btn,
+    .topbar-right a.btn,
+    .topbar-right button.btn {
+      flex: 1 1 auto !important;
+      font-size: 0.74rem !important;
+      padding: 4px 8px !important;
+      text-align: center !important;
+    }
+    .activity-table td .btn {
+      flex: 1 1 100% !important;
+      width: 100% !important;
     }
   }
 

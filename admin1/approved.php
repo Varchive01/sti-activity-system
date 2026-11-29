@@ -39,7 +39,7 @@ $acts = $acts->fetchAll();
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/main.css?v=1.2.1">
+  <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/main.css?v=<?= time() ?>">
 </head>
 
 <body class="theme-arjay">

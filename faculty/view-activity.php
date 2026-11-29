@@ -94,7 +94,7 @@ $logs = $db->prepare("SELECT al.*,u.name FROM approval_logs al JOIN users u ON a
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title><?= htmlspecialchars($activity['title'] ?? 'View Activity') ?> – STI</title>
-<link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/main.css?v=1.2.1">
+<link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/main.css?v=<?= time() ?>">
 <script>
   (function() {
     try {
@@ -616,12 +616,68 @@ label, input, button, select, textarea {
     gap: 10px !important;
   }
   .detail-table,
-  #responsesTable {
-    min-width: 600px !important;
+  #responsesTable,
+  #tasksTable {
+    display: block !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    border: none !important;
+  }
+  .detail-table > thead,
+  #responsesTable > thead,
+  #tasksTable > thead {
+    display: none !important;
+    visibility: hidden !important;
+    height: 0 !important;
+  }
+  .detail-table > tbody,
+  #responsesTable > tbody,
+  #tasksTable > tbody {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 10px !important;
+    width: 100% !important;
+    padding: 10px 6px !important;
+    box-sizing: border-box !important;
+  }
+  .detail-table > tbody > tr,
+  #responsesTable > tbody > tr,
+  #tasksTable > tbody > tr {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 8px !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+    background: var(--bg-card, #ffffff) !important;
+    border: 1px solid var(--border, #e2e8f0) !important;
+    border-radius: 10px !important;
+    padding: 12px 14px !important;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.04) !important;
+  }
+  [data-theme="dark"] .detail-table > tbody > tr,
+  [data-theme="dark"] #responsesTable > tbody > tr,
+  [data-theme="dark"] #tasksTable > tbody > tr {
+    background: #0f1b2e !important;
+    border-color: #1e2d45 !important;
+  }
+  .detail-table > tbody > tr > td,
+  #responsesTable > tbody > tr > td,
+  #tasksTable > tbody > tr > td {
+    display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    padding: 2px 0 !important;
+    border: none !important;
+    white-space: normal !important;
+    word-break: break-word !important;
   }
   .table-wrap {
-    overflow-x: auto !important;
-    -webkit-overflow-scrolling: touch !important;
+    overflow-x: hidden !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    border: none !important;
   }
   .tabs-nav {
     display: flex !important;
@@ -635,12 +691,60 @@ label, input, button, select, textarea {
     flex: 1 1 auto !important;
     text-align: center !important;
   }
+
+  /* Responsive Topbar on Mobile */
+  .topbar {
+    height: auto !important;
+    min-height: 52px !important;
+    max-height: none !important;
+    padding: 8px 12px !important;
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 8px !important;
+  }
+  .topbar .page-title {
+    font-size: 0.95rem !important;
+    max-width: none !important;
+    overflow: visible !important;
+    white-space: normal !important;
+  }
+  .topbar-right {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    justify-content: flex-end !important;
+    gap: 6px !important;
+  }
+  .topbar-right .btn,
+  .topbar-right a.btn,
+  .topbar-right button.btn {
+    white-space: nowrap !important;
+    font-size: 0.78rem !important;
+    padding: 5px 10px !important;
+    height: 32px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+  }
 }
 
-@media (max-width: 599.98px) {
-  .topbar-right .btn-sm {
+@media (max-width: 520px) {
+  .topbar-right {
+    width: 100% !important;
+    justify-content: flex-start !important;
+    gap: 6px !important;
+    padding-top: 6px !important;
+    border-top: 1px dashed var(--border, #e2e8f0) !important;
+  }
+  .topbar-right .btn,
+  .topbar-right a.btn,
+  .topbar-right button.btn {
+    flex: 1 1 auto !important;
+    font-size: 0.74rem !important;
     padding: 4px 8px !important;
-    font-size: 0.72rem !important;
+    text-align: center !important;
   }
 }
 
