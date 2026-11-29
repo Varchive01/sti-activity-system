@@ -332,30 +332,34 @@ try {
     background: rgba(255, 255, 255, 0.03);
   }
 
-  /* Flexible Column Sizing:
+  /* Flexible Column Sizing (Desktop):
      The Activity Title column is flexible (width: auto) so it absorbs all available
      space when the sidebar is collapsed and compresses naturally when the sidebar is open.
      Non-title columns have defined widths tailored to their content.
      The Actions column is guaranteed enough room for both View and Post-Event buttons. */
-  .col-title   { width: auto; min-width: 170px; }
-  .col-date    { width: 110px; }
-  .col-venue   { width: 125px; }
-  .col-source  { width: 95px; }
-  .col-status  { width: 115px; }
-  .col-updated { width: 105px; }
-  .col-actions { width: 215px; min-width: 205px; text-align: right; }
+  @media (min-width: 768px) {
+    .filters input[name="q"] { max-width: 280px; }
+    .filters select[name="status"] { max-width: 180px; }
+    .col-title   { width: auto; min-width: 170px; }
+    .col-date    { width: 110px; }
+    .col-venue   { width: 125px; }
+    .col-source  { width: 95px; }
+    .col-status  { width: 115px; }
+    .col-updated { width: 105px; }
+    .col-actions { width: 215px; min-width: 205px; text-align: right; }
 
-  .activity-table th.col-actions,
-  .activity-table td.col-actions {
-    text-align: right;
-    padding-left: 4px;
-    padding-right: 14px;
-    overflow: visible;
+    .activity-table th.col-actions,
+    .activity-table td.col-actions {
+      text-align: right;
+      padding-left: 4px;
+      padding-right: 14px;
+      overflow: visible;
+    }
+
+    /* When sidebar is collapsed, distribute additional width gracefully */
+    body.sidebar-collapsed .col-venue { width: 145px; }
+    body.sidebar-collapsed .col-actions { width: 220px; }
   }
-
-  /* When sidebar is collapsed, distribute additional width gracefully */
-  body.sidebar-collapsed .col-venue { width: 145px; }
-  body.sidebar-collapsed .col-actions { width: 220px; }
 
   /* Content typography inside cells */
   .act-title {
@@ -547,6 +551,21 @@ try {
   textarea {
     font-family: 'Plus Jakarta Sans', sans-serif !important;
   }
+
+  @media (max-width: 767.98px) {
+    .activities-card .table-wrap {
+      overflow-x: hidden !important;
+    }
+    .activity-table td.col-title {
+      font-size: 0.95rem;
+      margin-bottom: 2px;
+    }
+    .activity-table td.col-actions {
+      border-top: 1px solid var(--border);
+      padding-top: 8px;
+      margin-top: 6px;
+    }
+  }
 </style>
 </head>
 <body class="theme-faculty">
@@ -565,8 +584,8 @@ try {
   <div class="content">
 
     <form method="GET" class="filters">
-      <input type="text" name="q" class="form-control" placeholder="Search activities…" value="<?= htmlspecialchars($search) ?>" style="max-width:280px;">
-      <select name="status" class="form-control" style="max-width:180px;">
+      <input type="text" name="q" class="form-control" placeholder="Search activities…" value="<?= htmlspecialchars($search) ?>">
+      <select name="status" class="form-control">
         <option value="">All Statuses</option>
         <option value="archived" <?= ($filterStat==='archived')?'selected':'' ?>>📦 Archived</option>
         <?php 

@@ -11678,5 +11678,453 @@ div[style*="max-width: 750px"] {
   }
 }
 
+/* ==========================================================================
+   UNIVERSAL MOBILE VIEWPORT ADAPTATION FOR CORE ACTIVITY MANAGEMENT PAGES
+   (My Activities, Pending Proposals, Approved Activities, Returned for Revision,
+    Rejected Proposals, and My Assigned Tasks)
+   Applicable globally across Faculty, Program Head, Admin 1, Admin 2, and Dean.
+   Eliminates all horizontal sliding, overflowing tables, cut-off badges, and rigid column widths.
+   ========================================================================== */
+@media (max-width: 767.98px) {
+  /* 1. Universal Table-to-Card Transformation */
+  html body .activity-table,
+  html body .task-table,
+  html body .table-wrap > table:not(.no-mobile-cards),
+  html body .table-responsive > table:not(.no-mobile-cards),
+  html body .card-body > table:not(.no-mobile-cards) {
+    display: block !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    border-collapse: separate !important;
+    border-spacing: 0 !important;
+    border: none !important;
+    background: transparent !important;
+    box-sizing: border-box !important;
+  }
+
+  html body .activity-table > thead,
+  html body .task-table > thead,
+  html body .table-wrap > table:not(.no-mobile-cards) > thead,
+  html body .table-responsive > table:not(.no-mobile-cards) > thead,
+  html body .card-body > table:not(.no-mobile-cards) > thead {
+    display: none !important;
+    visibility: hidden !important;
+    height: 0 !important;
+  }
+
+  html body .activity-table > tbody,
+  html body .task-table > tbody,
+  html body .table-wrap > table:not(.no-mobile-cards) > tbody,
+  html body .table-responsive > table:not(.no-mobile-cards) > tbody,
+  html body .card-body > table:not(.no-mobile-cards) > tbody {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 12px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    padding: 10px 8px !important;
+    box-sizing: border-box !important;
+  }
+
+  html body .activity-table > tbody > tr,
+  html body .task-table > tbody > tr,
+  html body .table-wrap > table:not(.no-mobile-cards) > tbody > tr,
+  html body .table-responsive > table:not(.no-mobile-cards) > tbody > tr,
+  html body .card-body > table:not(.no-mobile-cards) > tbody > tr {
+    display: flex !important;
+    flex-direction: column !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+    background: var(--bg-card, #ffffff) !important;
+    border: 1px solid var(--border, #e2e8f0) !important;
+    border-radius: 12px !important;
+    padding: 14px 14px !important;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05) !important;
+    gap: 8px !important;
+  }
+
+  [data-theme="dark"] html body .activity-table > tbody > tr,
+  [data-theme="dark"] html body .task-table > tbody > tr,
+  [data-theme="dark"] html body .table-wrap > table:not(.no-mobile-cards) > tbody > tr,
+  [data-theme="dark"] html body .card-body > table:not(.no-mobile-cards) > tbody > tr {
+    background: #0f1b2e !important;
+    border-color: #1e2d45 !important;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25) !important;
+  }
+
+  html body .activity-table > tbody > tr > td[colspan],
+  html body .task-table > tbody > tr > td[colspan],
+  html body .table-wrap > table > tbody > tr > td[colspan],
+  html body .card-body > table > tbody > tr > td[colspan] {
+    display: block !important;
+    width: 100% !important;
+    text-align: center !important;
+    padding: 30px 12px !important;
+    border: none !important;
+    box-sizing: border-box !important;
+  }
+
+  html body .activity-table > tbody > tr > td:not([colspan]),
+  html body .task-table > tbody > tr > td:not([colspan]),
+  html body .table-wrap > table:not(.no-mobile-cards) > tbody > tr > td:not([colspan]),
+  html body .table-responsive > table:not(.no-mobile-cards) > tbody > tr > td:not([colspan]),
+  html body .card-body > table:not(.no-mobile-cards) > tbody > tr > td:not([colspan]) {
+    display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    box-sizing: border-box !important;
+    text-align: left !important;
+    white-space: normal !important;
+    word-break: break-word !important;
+    overflow-wrap: break-word !important;
+  }
+
+  /* Reset column widths on mobile cards */
+  html body .col-title,
+  html body .col-date,
+  html body .col-venue,
+  html body .col-source,
+  html body .col-status,
+  html body .col-updated,
+  html body .col-actions {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    text-align: left !important;
+  }
+
+  /* Table wrap container stops horizontal sliding */
+  html body .activities-card .table-wrap,
+  html body .table-wrap:has(.activity-table),
+  html body .table-wrap:has(.task-table),
+  html body .card-body > .table-wrap {
+    overflow-x: hidden !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    border: none !important;
+    background: transparent !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  /* Actions column in mobile cards */
+  html body .activity-table td.col-actions,
+  html body .task-table td:last-child,
+  html body .table-wrap td:last-child,
+  html body .act-actions,
+  html body .task-action-btns {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    width: 100% !important;
+    gap: 8px !important;
+    margin-top: 6px !important;
+    padding-top: 8px !important;
+    border-top: 1px solid var(--border, #e2e8f0) !important;
+    justify-content: flex-start !important;
+    box-sizing: border-box !important;
+  }
+
+  [data-theme="dark"] html body .activity-table td.col-actions,
+  [data-theme="dark"] html body .task-table td:last-child,
+  [data-theme="dark"] html body .table-wrap td:last-child,
+  [data-theme="dark"] html body .act-actions,
+  [data-theme="dark"] html body .task-action-btns {
+    border-top-color: #1e2d45 !important;
+  }
+
+  html body .activity-table td .btn,
+  html body .task-table td .btn,
+  html body .table-wrap td .btn,
+  html body .act-actions .btn,
+  html body .task-action-btns .btn,
+  html body .table-wrap td:last-child > div > .btn {
+    flex: 1 1 calc(50% - 6px) !important;
+    min-width: 100px !important;
+    height: 36px !important;
+    font-size: 0.8rem !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    text-align: center !important;
+    box-sizing: border-box !important;
+    padding: 0 10px !important;
+  }
+
+  html body .table-wrap td:last-child > div {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    width: 100% !important;
+    gap: 8px !important;
+    box-sizing: border-box !important;
+    justify-content: flex-start !important;
+  }
+
+  /* 2. Proposal Rows (Pending Proposals across Admin 1, Admin 2, Dean) */
+  html body .proposal-row {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+    padding: 14px 14px !important;
+    gap: 12px !important;
+  }
+
+  html body .proposal-row > div:last-child {
+    width: 100% !important;
+    min-width: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 6px !important;
+    padding-top: 8px !important;
+    border-top: 1px solid var(--border, #e2e8f0) !important;
+  }
+
+  [data-theme="dark"] html body .proposal-row > div:last-child {
+    border-top-color: #1e2d45 !important;
+  }
+
+  html body .proposal-row .btn {
+    width: 100% !important;
+    justify-content: center !important;
+    height: 38px !important;
+    font-size: 0.85rem !important;
+    box-sizing: border-box !important;
+  }
+
+  html body .proposal-row .meta {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 6px 10px !important;
+    width: 100% !important;
+    font-size: 0.78rem !important;
+  }
+
+  html body .proposal-row .meta-pill {
+    word-break: break-word !important;
+  }
+
+  /* 3. Reviewer Remarks & Rejection Reason Boxes (Returned & Rejected pages) */
+  html body .reviewer-note-box,
+  html body .rejection-reason-box {
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+    word-break: break-word !important;
+    white-space: normal !important;
+    padding: 10px 12px !important;
+    margin: 6px 0 !important;
+    font-size: 0.82rem !important;
+  }
+
+  /* 4. Filter Bars & Search Forms */
+  html body form.filters,
+  html body .filters {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    gap: 8px !important;
+    box-sizing: border-box !important;
+  }
+
+  html body form.filters input,
+  html body form.filters select,
+  html body form.filters .form-control,
+  html body .filters input,
+  html body .filters select,
+  html body .filters .form-control {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    height: 40px !important;
+    box-sizing: border-box !important;
+    font-size: 0.85rem !important;
+  }
+
+  html body form.filters .btn,
+  html body .filters .btn {
+    width: 100% !important;
+    height: 40px !important;
+    justify-content: center !important;
+    font-size: 0.85rem !important;
+    box-sizing: border-box !important;
+  }
+
+  html body .filters-count {
+    margin-left: 0 !important;
+    width: 100% !important;
+    text-align: center !important;
+    padding: 4px 0 !important;
+    box-sizing: border-box !important;
+  }
+
+  /* 5. My Assigned Tasks Template Elements */
+  html body .task-metric-grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  html body .task-metric-card {
+    padding: 12px 12px !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  html body .task-metric-card .val {
+    font-size: 1.35rem !important;
+  }
+
+  html body .task-view-switcher {
+    width: 100% !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 6px !important;
+    box-sizing: border-box !important;
+  }
+
+  html body .task-view-switcher > a.btn {
+    width: 100% !important;
+    justify-content: center !important;
+    height: 36px !important;
+    box-sizing: border-box !important;
+  }
+
+  html body .filter-card {
+    padding: 14px 12px !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  html body .filter-grid {
+    display: flex !important;
+    flex-direction: column !important;
+    width: 100% !important;
+    gap: 10px !important;
+    box-sizing: border-box !important;
+  }
+
+  html body .filter-group {
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  html body .filter-group-search > div {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 8px !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  html body .filter-group-search input {
+    width: 100% !important;
+  }
+
+  html body .filter-group-search .btn {
+    width: 100% !important;
+    justify-content: center !important;
+    height: 38px !important;
+    box-sizing: border-box !important;
+  }
+
+  html body .task-status-select {
+    width: 100% !important;
+    height: 38px !important;
+    font-size: 0.84rem !important;
+    box-sizing: border-box !important;
+  }
+
+  html body .progress-bar-bg {
+    width: 100% !important;
+    max-width: 100% !important;
+    height: 8px !important;
+    margin: 6px 0 !important;
+    box-sizing: border-box !important;
+  }
+
+  html body .task-inspect-modal-body {
+    grid-template-columns: 1fr !important;
+    padding: 14px !important;
+    gap: 10px !important;
+  }
+
+  html body .task-inspect-modal-dialog {
+    max-width: 95vw !important;
+    margin: 10px !important;
+  }
+
+  /* 6. Pagination Controls on Mobile View */
+  html body .pagination {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 6px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    justify-content: center !important;
+    padding: 12px 0 !important;
+    box-sizing: border-box !important;
+  }
+
+  html body .pagination a,
+  html body .pagination span {
+    min-width: 34px !important;
+    height: 34px !important;
+    padding: 0 8px !important;
+    font-size: 0.8rem !important;
+    box-sizing: border-box !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+  }
+
+  /* 7. Card Headers and Topbar Action Rows */
+  html body .card-header {
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    gap: 8px !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  html body .card-header h2 {
+    font-size: 1.05rem !important;
+  }
+
+  html body .card-header .btn {
+    width: 100% !important;
+    justify-content: center !important;
+    box-sizing: border-box !important;
+  }
+}
+
+@media (max-width: 480px) {
+  html body .task-metric-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  html body .activity-table td .btn,
+  html body .task-table td .btn,
+  html body .table-wrap td .btn,
+  html body .act-actions .btn,
+  html body .task-action-btns .btn,
+  html body .table-wrap td:last-child > div > .btn {
+    flex: 1 1 100% !important;
+    width: 100% !important;
+  }
+}
+
+
 
 

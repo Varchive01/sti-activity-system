@@ -88,6 +88,11 @@ try {
       overflow-x: auto;
       -webkit-overflow-scrolling: touch;
     }
+    @media (max-width: 767.98px) {
+      .table-wrap {
+        overflow-x: hidden !important;
+      }
+    }
   </style>
 </head>
 <body class="theme-faculty">

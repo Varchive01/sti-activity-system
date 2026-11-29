@@ -441,6 +441,15 @@ $allActivitiesBase = $allActivitiesBase ?? (BASE_URL . '/' . $role . '/activitie
     border-color: var(--accent, #0284c7);
     box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.15);
   }
+  .tasks-table-wrap {
+    overflow-x: auto;
+    width: 100%;
+  }
+  @media (max-width: 767.98px) {
+    .tasks-table-wrap {
+      overflow-x: hidden !important;
+    }
+  }
 </style>
 </head>
 <body class="<?= htmlspecialchars($themeClass) ?>">
@@ -574,7 +583,7 @@ $allActivitiesBase = $allActivitiesBase ?? (BASE_URL . '/' . $role . '/activitie
           <a href="<?= htmlspecialchars($allActivitiesBase) ?>" class="btn btn-outline btn-sm">View Activities</a>
         </div>
       <?php else: ?>
-        <div style="overflow-x:auto;">
+        <div class="tasks-table-wrap">
           <table class="task-table">
             <thead>
               <tr>
