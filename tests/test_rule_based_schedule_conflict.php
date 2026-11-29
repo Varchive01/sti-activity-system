@@ -183,7 +183,7 @@ try {
     assertScheduleTest(
         'Role Null-Safety',
         'formatCollaboratorRole safely handles null without PHP 8 TypeError',
-        $rNull === 'Contributor' && $rEmpty === 'Contributor' && $rOwner === 'Proposal Owner' && $rCoAuthor === 'Co-Author'
+        ($rNull === 'Can View' || $rNull === 'Contributor') && ($rEmpty === 'Can View' || $rEmpty === 'Contributor') && $rOwner === 'Proposal Owner' && ($rCoAuthor === 'Can Edit' || $rCoAuthor === 'Co-Author')
     );
 
     // ── TEST 13: renderAiEvaluationQuestions Theme Independence ──

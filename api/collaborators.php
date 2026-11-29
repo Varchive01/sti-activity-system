@@ -151,7 +151,9 @@ if ($action === 'add') {
             exit;
         }
 
-        if (!in_array($collabRole, ['co_author', 'contributor'], true)) {
+        if (in_array(strtolower(trim($collabRole)), ['can_edit', 'editor', 'co_author', 'co-author'], true)) {
+            $collabRole = 'co_author';
+        } else {
             $collabRole = 'contributor';
         }
 

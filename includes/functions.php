@@ -2218,12 +2218,16 @@ if (!function_exists('formatCollaboratorRole')) {
         switch ($safeRole) {
             case 'owner':
                 return 'Proposal Owner';
+            case 'can_edit':
+            case 'editor':
             case 'co_author':
             case 'co-author':
-                return 'Co-Author';
+                return 'Can Edit';
+            case 'can_view':
+            case 'viewer':
             case 'contributor':
             default:
-                return 'Contributor';
+                return 'Can View';
         }
     }
 }
@@ -3022,9 +3026,13 @@ if (!function_exists('addProposalCollaborator')) {
             return ['success' => false, 'error' => 'The proposal owner is already the primary author of this activity.'];
         }
 
-        // Role normalization
-        $allowedRoles = ['co_author', 'contributor'];
-        $cleanRole = in_array(strtolower($role), $allowedRoles, true) ? strtolower($role) : 'contributor';
+        // Role normalization (Can Edit -> co_author, Can View -> contributor)
+        $roleNorm = strtolower(trim((string)$role));
+        if (in_array($roleNorm, ['can_edit', 'editor', 'co_author', 'co-author'], true)) {
+            $cleanRole = 'co_author';
+        } else {
+            $cleanRole = 'contributor';
+        }
 
         // 3. Prevent duplicate active collaborators (by ID or canonical name)
         $checkStmt = $db->prepare("SELECT id, status, role FROM proposal_collaborators WHERE activity_id = ? AND user_id = ? LIMIT 1");

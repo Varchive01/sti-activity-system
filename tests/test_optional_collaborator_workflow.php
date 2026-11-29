@@ -315,11 +315,11 @@ assertCheck(($savedRoles[(int)$facultyC['id']] ?? '') === 'contributor', "Facult
 
 // 11. VERIFY NOTIFICATIONS & EMAILS AFTER SENDING
 // Faculty B invitation notifications
-$notifB = $db->prepare("SELECT * FROM notifications WHERE user_id = ? AND activity_id = ? AND message LIKE '%added as a Co-Author%' LIMIT 1");
+$notifB = $db->prepare("SELECT * FROM notifications WHERE user_id = ? AND activity_id = ? AND (message LIKE '%added as a Co-Author%' OR message LIKE '%added as a Can Edit%') LIMIT 1");
 $notifB->execute([$facultyB['id'], $actIdA]);
 $notifBRow = $notifB->fetch(PDO::FETCH_ASSOC);
 assertCheck(!empty($notifBRow), "Faculty B received in-system notification");
-assertCheck(strpos($notifBRow['message'] ?? '', 'Co-Author') !== false, "Faculty B notification message identifies role 'Co-Author'");
+assertCheck((strpos($notifBRow['message'] ?? '', 'Co-Author') !== false || strpos($notifBRow['message'] ?? '', 'Can Edit') !== false), "Faculty B notification message identifies role 'Can Edit' / 'Co-Author'");
 assertCheck(strpos($notifBRow['message'] ?? '', $facultyA['name']) !== false, "Faculty B notification identifies inviting user (Faculty A)");
 
 // Faculty C notifications

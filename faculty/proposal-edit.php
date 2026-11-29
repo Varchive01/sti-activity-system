@@ -3263,9 +3263,11 @@ $s8SelectStyle = $s8Editable ? '' : 'style="pointer-events: none; background:var
               <strong style="font-size:0.95rem; color:var(--text-main);">Collaborative Proposal:</strong>
             </div>
             <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;" id="collaboratorsPillsContainer">
-              <?php foreach ($allCollaborators as $collab): ?>
-                <span class="badge" style="background:<?= $collab['role'] === 'owner' ? 'rgba(2, 132, 199, 0.12)' : ($collab['role'] === 'co_author' ? 'rgba(16, 185, 129, 0.12)' : 'rgba(107, 114, 128, 0.12)') ?>; color:<?= $collab['role'] === 'owner' ? '#0284C7' : ($collab['role'] === 'co_author' ? '#10B981' : 'var(--text-main)') ?>; border:1px solid <?= $collab['role'] === 'owner' ? '#38BDF8' : ($collab['role'] === 'co_author' ? '#6EE7B7' : 'var(--border)') ?>; font-size:0.82rem; padding:5px 10px; border-radius:14px; display:inline-flex; align-items:center; gap:5px;">
-                  <?= $collab['role'] === 'owner' ? '👑' : ($collab['role'] === 'co_author' ? '✍️' : '👤') ?>
+              <?php foreach ($allCollaborators as $collab): 
+                $isEd = in_array($collab['role'], ['co_author', 'can_edit'], true);
+              ?>
+                <span class="badge" style="background:<?= $collab['role'] === 'owner' ? 'rgba(2, 132, 199, 0.12)' : ($isEd ? 'rgba(16, 185, 129, 0.12)' : 'rgba(107, 114, 128, 0.12)') ?>; color:<?= $collab['role'] === 'owner' ? '#0284C7' : ($isEd ? '#10B981' : 'var(--text-main)') ?>; border:1px solid <?= $collab['role'] === 'owner' ? '#38BDF8' : ($isEd ? '#6EE7B7' : 'var(--border)') ?>; font-size:0.82rem; padding:5px 10px; border-radius:14px; display:inline-flex; align-items:center; gap:5px;">
+                  <?= $collab['role'] === 'owner' ? '👑' : ($isEd ? '✍️' : '👁️') ?>
                   <strong><?= htmlspecialchars($collab['name']) ?></strong> <span style="opacity:0.85;">(<?= htmlspecialchars(formatCollaboratorRole($collab['role'])) ?>)</span>
                 </span>
               <?php endforeach; ?>
@@ -9036,7 +9038,7 @@ $s8SelectStyle = $s8Editable ? '' : 'style="pointer-events: none; background:var
             <!-- Add Collaborator Section -->
             <div style="background:var(--bg-base, #f8fafc); border:1px solid var(--border, #e2e8f0); border-radius:8px; padding:16px; margin-bottom:20px;">
               <h6 style="font-weight:700; margin:0 0 10px 0; font-size:0.95rem; color:var(--text-main, #1e293b); display:flex; align-items:center; gap:6px;">
-                <span>➕</span> Add Faculty Contributor
+                <span>➕</span> Add Faculty Collaborator
               </h6>
               <div id="collabAlertContainer"></div>
               <form id="addCollaboratorForm" class="add-collaborator-form" onsubmit="submitAddCollaborator(event)" style="display:grid; grid-template-columns: 1fr 1fr auto; gap:10px; align-items:flex-end;">
@@ -9047,15 +9049,15 @@ $s8SelectStyle = $s8Editable ? '' : 'style="pointer-events: none; background:var
                   </select>
                 </div>
                 <div>
-                  <label style="display:block; font-size:0.8rem; font-weight:600; margin-bottom:4px; color:var(--text-muted, #64748b);">Contributor Role</label>
+                  <label style="display:block; font-size:0.8rem; font-weight:600; margin-bottom:4px; color:var(--text-muted, #64748b);">Role / Permission</label>
                   <select id="collabRoleSelect" class="form-control" style="width:100%; font-size:0.85rem; padding:8px 10px; border-radius:6px; border:1px solid var(--border, #cbd5e1);" required>
-                    <option value="co_author">Co-Author (Full section editing)</option>
-                    <option value="contributor">Contributor (Drafting &amp; Review)</option>
+                    <option value="can_view">Can View</option>
+                    <option value="can_edit">Can Edit</option>
                   </select>
                 </div>
                 <div>
                   <button type="submit" id="btnAddCollaborator" class="btn btn-primary" style="padding:8px 16px; font-size:0.85rem; font-weight:600; border-radius:6px; white-space:nowrap;">
-                    Add Contributor
+                    Add Collaborator
                   </button>
                 </div>
               </form>
@@ -9220,9 +9222,10 @@ $s8SelectStyle = $s8Editable ? '' : 'style="pointer-events: none; background:var
 
         let rowsHtml = '';
         data.collaborators.forEach(c => {
-          const roleBadgeColor = c.role === 'owner' ? '#0284C7' : (c.role === 'co_author' ? '#10B981' : '#64748B');
-          const roleBadgeBg = c.role === 'owner' ? 'rgba(2, 132, 199, 0.12)' : (c.role === 'co_author' ? 'rgba(16, 185, 129, 0.12)' : 'rgba(100, 116, 139, 0.12)');
-          const roleIcon = c.role === 'owner' ? '👑' : (c.role === 'co_author' ? '✍️' : '👤');
+          const isEditor = (c.role === 'co_author' || c.role === 'can_edit');
+          const roleBadgeColor = c.role === 'owner' ? '#0284C7' : (isEditor ? '#10B981' : '#64748B');
+          const roleBadgeBg = c.role === 'owner' ? 'rgba(2, 132, 199, 0.12)' : (isEditor ? 'rgba(16, 185, 129, 0.12)' : 'rgba(100, 116, 139, 0.12)');
+          const roleIcon = c.role === 'owner' ? '👑' : (isEditor ? '✍️' : '👁️');
 
           let actionCell = '<span class="collab-no-action" style="color:var(--text-muted);font-size:0.78rem;">—</span>';
           if (c.role !== 'owner' && isCurrentUserOwner) {
@@ -9262,10 +9265,11 @@ $s8SelectStyle = $s8Editable ? '' : 'style="pointer-events: none; background:var
 
       let pillsHtml = '';
       collaborators.forEach(c => {
-        const bg = c.role === 'owner' ? 'rgba(2, 132, 199, 0.12)' : (c.role === 'co_author' ? 'rgba(16, 185, 129, 0.12)' : 'rgba(107, 114, 128, 0.12)');
-        const color = c.role === 'owner' ? '#0284C7' : (c.role === 'co_author' ? '#10B981' : 'var(--text-main)');
-        const border = c.role === 'owner' ? '#38BDF8' : (c.role === 'co_author' ? '#6EE7B7' : 'var(--border)');
-        const icon = c.role === 'owner' ? '👑' : (c.role === 'co_author' ? '✍️' : '👤');
+        const isEditor = (c.role === 'co_author' || c.role === 'can_edit');
+        const bg = c.role === 'owner' ? 'rgba(2, 132, 199, 0.12)' : (isEditor ? 'rgba(16, 185, 129, 0.12)' : 'rgba(107, 114, 128, 0.12)');
+        const color = c.role === 'owner' ? '#0284C7' : (isEditor ? '#10B981' : 'var(--text-main)');
+        const border = c.role === 'owner' ? '#38BDF8' : (isEditor ? '#6EE7B7' : 'var(--border)');
+        const icon = c.role === 'owner' ? '👑' : (isEditor ? '✍️' : '👁️');
 
         pillsHtml += `
           <span class="badge" style="background:${bg}; color:${color}; border:1px solid ${border}; font-size:0.82rem; padding:5px 10px; border-radius:14px; display:inline-flex; align-items:center; gap:5px;">
@@ -9441,7 +9445,8 @@ $s8SelectStyle = $s8Editable ? '' : 'style="pointer-events: none; background:var
 
         let rowsHtml = '';
         data.contribution_logs.forEach(log => {
-          const roleBadgeColor = log.user_role === 'owner' ? '#0284C7' : (log.user_role === 'co_author' ? '#10B981' : '#64748B');
+          const isEd = (log.user_role === 'co_author' || log.user_role === 'can_edit');
+          const roleBadgeColor = log.user_role === 'owner' ? '#0284C7' : (isEd ? '#10B981' : '#64748B');
           const formattedDateTime = formatContributionDateTime(log.created_at);
           const actionText = (log.action || '').replace(/_/g, ' ');
           const sectionText = log.section || 'General';

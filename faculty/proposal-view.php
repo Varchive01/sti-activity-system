@@ -1423,9 +1423,10 @@ $proposalPdfData = [
         <div style="display:grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap:12px; margin-bottom:24px;">
           <?php foreach ($collaborators as $collab): ?>
             <?php
-              $bgCol = $collab['role'] === 'owner' ? 'rgba(2, 132, 199, 0.08)' : ($collab['role'] === 'co_author' ? 'rgba(16, 185, 129, 0.08)' : 'rgba(100, 116, 139, 0.08)');
-              $borderCol = $collab['role'] === 'owner' ? '#38BDF8' : ($collab['role'] === 'co_author' ? '#6EE7B7' : 'var(--border)');
-              $roleIcon = $collab['role'] === 'owner' ? '👑' : ($collab['role'] === 'co_author' ? '✍️' : '👤');
+              $isEd = in_array($collab['role'], ['co_author', 'can_edit'], true);
+              $bgCol = $collab['role'] === 'owner' ? 'rgba(2, 132, 199, 0.08)' : ($isEd ? 'rgba(16, 185, 129, 0.08)' : 'rgba(100, 116, 139, 0.08)');
+              $borderCol = $collab['role'] === 'owner' ? '#38BDF8' : ($isEd ? '#6EE7B7' : 'var(--border)');
+              $roleIcon = $collab['role'] === 'owner' ? '👑' : ($isEd ? '✍️' : '👁️');
             ?>
             <div style="border:1px solid <?= $borderCol ?>; background:<?= $bgCol ?>; padding:12px 14px; border-radius:8px;">
               <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">

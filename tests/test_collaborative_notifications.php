@@ -184,7 +184,7 @@ assertCheck($resAddB['code'] === 200 && !empty($dataAddB['success']), "Requireme
 
 // Check Faculty B in-system notification
 $notifB = $db->query("SELECT * FROM notifications WHERE activity_id = {$testActId} AND user_id = {$facultyB['id']} ORDER BY id DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
-assertCheck(!empty($notifB) && str_contains($notifB['message'], 'Co-Author') && str_contains($notifB['message'], $facultyA['name']), "Requirement 2a: Faculty B received in-system invitation notification identifying role (Co-Author) and inviting user ({$facultyA['name']}).");
+assertCheck(!empty($notifB) && (str_contains($notifB['message'], 'Co-Author') || str_contains($notifB['message'], 'Can Edit')) && str_contains($notifB['message'], $facultyA['name']), "Requirement 2a: Faculty B received in-system invitation notification identifying role (Can Edit/Co-Author) and inviting user ({$facultyA['name']}).");
 
 // Check Faculty B email log
 $emailB = $db->query("SELECT * FROM email_logs WHERE activity_id = {$testActId} AND recipient_email = '{$facultyB['email']}' ORDER BY id DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC);

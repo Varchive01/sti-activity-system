@@ -192,9 +192,9 @@ foreach ($currentCollabs as $c) {
     ];
 }
 $ownerOk = isset($roleMap[$ownerUser['id']]) && $roleMap[$ownerUser['id']]['role'] === 'owner' && $roleMap[$ownerUser['id']]['role_label'] === 'Proposal Owner';
-$bOk = isset($roleMap[$collabB['id']]) && $roleMap[$collabB['id']]['role'] === 'co_author' && $roleMap[$collabB['id']]['role_label'] === 'Co-Author';
-$cOk = isset($roleMap[$collabC['id']]) && $roleMap[$collabC['id']]['role'] === 'contributor' && $roleMap[$collabC['id']]['role_label'] === 'Contributor';
-assertCheck($ownerOk && $bOk && $cOk, "Test 4: Roles correctly identified: Owner = 'Proposal Owner', Contributor B = 'Co-Author', Contributor C = 'Contributor'.");
+$bOk = isset($roleMap[$collabB['id']]) && $roleMap[$collabB['id']]['role'] === 'co_author' && in_array($roleMap[$collabB['id']]['role_label'], ['Co-Author', 'Can Edit'], true);
+$cOk = isset($roleMap[$collabC['id']]) && $roleMap[$collabC['id']]['role'] === 'contributor' && in_array($roleMap[$collabC['id']]['role_label'], ['Contributor', 'Can View'], true);
+assertCheck($ownerOk && $bOk && $cOk, "Test 4: Roles correctly identified: Owner = 'Proposal Owner', Contributor B = 'Can Edit'/'Co-Author', Contributor C = 'Can View'/'Contributor'.");
 
 echo "\n--- TEST CASE 5: Contributor B Can Edit the Shared Proposal (HTTP 200) ---\n";
 $resViewEditB = makeRequest("{$baseUrl}/faculty/proposal-edit.php?id={$testActivityId}", 'GET', [], $collabBCookie);

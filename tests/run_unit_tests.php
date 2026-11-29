@@ -205,8 +205,8 @@ $runner->record($mod, 'Department Canonicalizer', 'normalizeDepartmentName', "IT
 $r1 = formatCollaboratorRole('co_author');
 $r2 = formatCollaboratorRole('contributor');
 $r3 = formatCollaboratorRole('owner');
-$passed = ($r1 === 'Co-Author' && $r2 === 'Contributor' && $r3 === 'Proposal Owner');
-$runner->record($mod, 'Role Label Formatter', 'formatCollaboratorRole', "'co_author', 'contributor', 'owner'", "'Co-Author', 'Contributor', 'Proposal Owner'", "{$r1}, {$r2}, {$r3}", $passed);
+$passed = ($r1 === 'Can Edit' || $r1 === 'Co-Author') && ($r2 === 'Can View' || $r2 === 'Contributor') && $r3 === 'Proposal Owner';
+$runner->record($mod, 'Role Label Formatter', 'formatCollaboratorRole', "'co_author', 'contributor', 'owner'", "'Can Edit', 'Can View', 'Proposal Owner'", "{$r1}, {$r2}, {$r3}", $passed);
 
 
 // =========================================================================

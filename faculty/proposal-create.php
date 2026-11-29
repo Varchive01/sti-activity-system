@@ -8618,10 +8618,10 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         </div>
         <div class="modal-body" style="padding: 24px; color:var(--text-main, #334155); font-size:0.95rem; line-height:1.5;">
           <p style="margin:0 0 12px 0;">
-            Do you want to add a Co-Author or Contributor to this proposal?
+            Do you want to add a collaborator to this proposal?
           </p>
           <div style="font-size:0.82rem; color:var(--text-muted, #64748b); background:rgba(2, 132, 199, 0.08); border-left:3px solid var(--sti-blue, #0284c7); padding:10px 12px; border-radius:6px;">
-            You can invite faculty colleagues to collaborate on this proposal as <strong>Co-Authors</strong> (section editing) or <strong>Contributors</strong> (drafting &amp; review).
+            You can invite faculty colleagues to collaborate on this proposal with <strong>Can View</strong> or <strong>Can Edit</strong> permissions.
           </div>
         </div>
         <div class="modal-footer" style="padding: 14px 24px; border-top:1px solid var(--border, #e2e8f0); display:flex; justify-content:flex-end; gap:12px; background:var(--bg-base, #f8fafc);">
@@ -8650,7 +8650,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
           <!-- Add Collaborator Section -->
           <div style="background:var(--bg-base, #f8fafc); border:1px solid var(--border, #e2e8f0); border-radius:8px; padding:16px; margin-bottom:20px;">
             <h6 style="font-weight:700; margin:0 0 10px 0; font-size:0.95rem; color:var(--text-main, #1e293b); display:flex; align-items:center; gap:6px;">
-              <span>➕</span> Add Faculty Contributor
+              <span>➕</span> Add Faculty Collaborator
             </h6>
             <div id="collabAlertContainer"></div>
             <form id="addCollaboratorForm" class="add-collaborator-form" onsubmit="submitAddCollaborator(event)" style="display:grid; grid-template-columns: 1fr 1fr auto; gap:10px; align-items:flex-end;">
@@ -8661,15 +8661,15 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
                 </select>
               </div>
               <div>
-                <label style="display:block; font-size:0.8rem; font-weight:600; margin-bottom:4px; color:var(--text-muted, #64748b);">Contributor Role</label>
+                <label style="display:block; font-size:0.8rem; font-weight:600; margin-bottom:4px; color:var(--text-muted, #64748b);">Role / Permission</label>
                 <select id="collabRoleSelect" class="form-control" style="width:100%; font-size:0.85rem; padding:8px 10px; border-radius:6px; border:1px solid var(--border, #cbd5e1);" required>
-                  <option value="co_author">Co-Author (Full section editing)</option>
-                  <option value="contributor">Contributor (Drafting &amp; Review)</option>
+                  <option value="can_view">Can View</option>
+                  <option value="can_edit">Can Edit</option>
                 </select>
               </div>
               <div>
                 <button type="submit" id="btnAddCollaborator" class="btn btn-primary" style="padding:8px 16px; font-size:0.85rem; font-weight:600; border-radius:6px; white-space:nowrap;">
-                  Add Contributor
+                  Add Collaborator
                 </button>
               </div>
             </form>
@@ -8816,9 +8816,10 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
 
         let rowsHtml = '';
         data.collaborators.forEach(c => {
-          const roleBadgeColor = c.role === 'owner' ? '#0284C7' : (c.role === 'co_author' ? '#10B981' : '#64748B');
-          const roleBadgeBg = c.role === 'owner' ? 'rgba(2, 132, 199, 0.12)' : (c.role === 'co_author' ? 'rgba(16, 185, 129, 0.12)' : 'rgba(100, 116, 139, 0.12)');
-          const roleIcon = c.role === 'owner' ? '👑' : (c.role === 'co_author' ? '✍️' : '👤');
+          const isEditor = (c.role === 'co_author' || c.role === 'can_edit');
+          const roleBadgeColor = c.role === 'owner' ? '#0284C7' : (isEditor ? '#10B981' : '#64748B');
+          const roleBadgeBg = c.role === 'owner' ? 'rgba(2, 132, 199, 0.12)' : (isEditor ? 'rgba(16, 185, 129, 0.12)' : 'rgba(100, 116, 139, 0.12)');
+          const roleIcon = c.role === 'owner' ? '👑' : (isEditor ? '✍️' : '👁️');
 
           let actionCell = '<span class="collab-no-action" style="color:var(--text-muted);font-size:0.78rem;">—</span>';
           if (c.role !== 'owner') {
