@@ -251,6 +251,57 @@ $success = isset($_GET['saved']);
       gap: 8px;
       flex-wrap: wrap;
     }
+
+    @media (max-width: 768px) {
+      .post-event-hub-container {
+        gap: 16px;
+      }
+      .card-header-responsive {
+        padding: 14px 16px !important;
+      }
+      .card-body-responsive {
+        padding: 16px 14px !important;
+      }
+      .activity-row-card {
+        flex-direction: column !important;
+        align-items: stretch !important;
+        padding: 14px 14px !important;
+        gap: 12px !important;
+      }
+      .activity-row-card > div:first-child {
+        width: 100% !important;
+        min-width: 0 !important;
+      }
+      .activity-row-card .activity-title {
+        font-size: 0.95rem !important;
+        word-break: break-word !important;
+        overflow-wrap: anywhere !important;
+      }
+      .activity-row-card .activity-meta {
+        font-size: 0.78rem !important;
+        gap: 6px 10px !important;
+      }
+      .activity-row-card .btn {
+        width: 100% !important;
+        justify-content: center !important;
+        padding: 10px 16px !important;
+      }
+      .table-wrap {
+        width: 100% !important;
+        max-width: 100% !important;
+        overflow-x: auto !important;
+        -webkit-overflow-scrolling: touch !important;
+        box-sizing: border-box !important;
+      }
+      .submitted-reports-table {
+        min-width: 580px !important;
+      }
+      .submitted-reports-table th,
+      .submitted-reports-table td {
+        padding: 10px 10px !important;
+        font-size: 0.8rem !important;
+      }
+    }
   </style>
 </head>
 
@@ -276,7 +327,7 @@ $success = isset($_GET['saved']);
 
         <!-- CARD 1: Select Approved Activity (Full Width) -->
         <div class="card" style="box-shadow: 0 1px 3px rgba(0,0,0,0.05); border-radius: 12px; overflow: hidden;">
-          <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; padding: 18px 24px; background: #003876; color: #ffffff;">
+          <div class="card-header card-header-responsive" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; padding: 18px 24px; background: #003876; color: #ffffff;">
             <h2 style="margin:0; font-size:1.05rem; display:flex; align-items:center; gap:8px; color:#ffffff;">
               📋 Select Approved Activity
             </h2>
@@ -284,7 +335,7 @@ $success = isset($_GET['saved']);
               <?= count($eligibleActivities) ?> Pending Upload
             </span>
           </div>
-          <div class="card-body" style="padding: 24px;">
+          <div class="card-body card-body-responsive" style="padding: 24px;">
             <?php if (empty($eligibleActivities)): ?>
               <div style="text-align:center; padding:36px 20px; color:var(--text-muted);">
                 <div style="font-size:2.5rem; margin-bottom:10px;">🎉</div>
@@ -319,7 +370,7 @@ $success = isset($_GET['saved']);
 
         <!-- CARD 2: Submitted Reports (Full Width Table) -->
         <div class="card" style="box-shadow: 0 1px 3px rgba(0,0,0,0.05); border-radius: 12px; overflow: hidden;">
-          <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; padding: 18px 24px; border-bottom: 1px solid var(--border);">
+          <div class="card-header card-header-responsive" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; padding: 18px 24px; border-bottom: 1px solid var(--border);">
             <h2 style="margin:0; font-size:1.05rem; display:flex; align-items:center; gap:8px;">
               📑 Submitted Post-Event Reports
             </h2>

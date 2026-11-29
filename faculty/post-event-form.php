@@ -80,6 +80,7 @@ $errorCode = $_GET['error'] ?? null;
       display: flex;
       flex-direction: column;
       gap: 18px;
+      box-sizing: border-box;
     }
 
     .info-box {
@@ -92,6 +93,7 @@ $errorCode = $_GET['error'] ?? null;
       min-width: 0;
       max-width: 100%;
       box-sizing: border-box;
+      overflow: hidden;
     }
 
     .info-box h3 {
@@ -103,6 +105,49 @@ $errorCode = $_GET['error'] ?? null;
       gap: 8px;
       flex-wrap: wrap;
       color: var(--text-main, #0f172a);
+      word-break: break-word;
+    }
+
+    .info-box .badge {
+      white-space: normal !important;
+      word-break: break-word !important;
+      overflow-wrap: anywhere !important;
+      max-width: 100% !important;
+      line-height: 1.35 !important;
+    }
+
+    .activity-stat-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+      gap: 10px;
+    }
+
+    .attendance-inputs-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+      gap: 18px;
+      align-items: start;
+    }
+
+    .budget-inputs-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+      gap: 14px;
+      margin-bottom: 12px;
+    }
+
+    .photo-inputs-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+      gap: 16px;
+    }
+
+    .table-wrap {
+      width: 100% !important;
+      max-width: 100% !important;
+      overflow-x: auto !important;
+      -webkit-overflow-scrolling: touch !important;
+      box-sizing: border-box !important;
     }
 
     .stat-tile {
@@ -221,7 +266,7 @@ $errorCode = $_GET['error'] ?? null;
 
     .responsive-form-grid-2 {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
       gap: 18px;
     }
 
@@ -230,20 +275,83 @@ $errorCode = $_GET['error'] ?? null;
         grid-template-columns: 1fr;
       }
       .post-event-container .info-box table {
-        min-width: 580px !important;
+        min-width: 540px !important;
       }
     }
 
     @media (max-width: 640px) {
+      .post-event-container {
+        gap: 14px;
+      }
+      .info-box {
+        padding: 14px 12px !important;
+      }
+      .info-box h3 {
+        font-size: 0.9rem !important;
+      }
+      .activity-details-header {
+        flex-direction: column !important;
+        align-items: stretch !important;
+        gap: 10px !important;
+      }
+      .activity-details-header h1 {
+        font-size: 1.1rem !important;
+        word-break: break-word !important;
+      }
+      .activity-details-header .btn {
+        width: 100% !important;
+        justify-content: center !important;
+      }
+      .activity-stat-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 8px !important;
+      }
+      .attendance-inputs-grid,
+      .budget-inputs-grid,
+      .photo-inputs-grid {
+        grid-template-columns: 1fr !important;
+        gap: 12px !important;
+      }
+      .attendance-input-wrap {
+        flex-direction: column !important;
+        align-items: stretch !important;
+        gap: 6px !important;
+      }
+      .attendance-input-wrap .badge {
+        width: 100% !important;
+        text-align: center !important;
+        justify-content: center !important;
+        padding: 6px 10px !important;
+      }
+      .ai-section-header {
+        flex-direction: column !important;
+        align-items: stretch !important;
+        gap: 8px !important;
+      }
+      .ai-section-header .btn {
+        width: 100% !important;
+        justify-content: center !important;
+      }
       .post-event-action-bar {
         flex-direction: column-reverse !important;
         align-items: stretch !important;
         gap: 10px !important;
+        padding-bottom: 24px !important;
       }
-      .post-event-action-bar .btn {
+      .post-event-action-bar .btn,
+      .post-event-action-bar a {
         width: 100% !important;
         min-width: 0 !important;
+        max-width: 100% !important;
         justify-content: center !important;
+        box-sizing: border-box !important;
+        text-align: center !important;
+      }
+    }
+
+    @media (max-width: 380px) {
+      .activity-stat-grid {
+        grid-template-columns: 1fr !important;
       }
     }
   </style>
@@ -306,7 +414,7 @@ $errorCode = $_GET['error'] ?? null;
         <!-- Activity Overview Banner Card (Compact, Full-Width Stat Grid) -->
         <div class="card" style="border-top: 4px solid #003876;">
           <div class="card-body" style="padding: 18px 20px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:14px;">
+            <div class="activity-details-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:14px;">
               <div>
                 <span style="font-size:0.72rem; font-weight:700; color:#0284c7; text-transform:uppercase; letter-spacing:0.5px;">Activity Details</span>
                 <h1 style="font-size:1.25rem; font-weight:700; margin:2px 0 0 0; color:var(--text-main, #0f172a); line-height:1.3;">
@@ -318,7 +426,7 @@ $errorCode = $_GET['error'] ?? null;
               </a>
             </div>
 
-            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:10px;">
+            <div class="activity-stat-grid">
               <div class="stat-tile">
                 <span class="stat-label">📅 Date of Event</span>
                 <span class="stat-value"><?= $selectedActivity['event_date'] ? date('F j, Y', strtotime($selectedActivity['event_date'])) : '—' ?></span>
@@ -355,7 +463,7 @@ $errorCode = $_GET['error'] ?? null;
               Select how attendance was tracked for this activity (paper sign-in sheet, online survey responses, or both).
             </p>
 
-            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:18px; align-items:start;">
+            <div class="attendance-inputs-grid">
               <div class="form-group" style="margin-bottom:0;">
                 <label class="form-label" for="attendance_method">
                   <strong>Attendance Recording Method</strong> <span class="text-danger">*</span>
@@ -374,7 +482,7 @@ $errorCode = $_GET['error'] ?? null;
                 <label class="form-label" for="manual_attendance">
                   <strong id="paperAttendanceLabel">Total Participants (Paper Headcount)</strong> <span class="text-danger" id="manualAttendanceReqAsterisk">*</span>
                 </label>
-                <div style="display:flex; align-items:center; gap:10px;">
+                <div class="attendance-input-wrap" style="display:flex; align-items:center; gap:10px;">
                   <input type="number" id="manual_attendance" name="manual_attendance" class="form-control" style="flex:1;" min="0" step="1"
                          placeholder="e.g. <?= (int)$selectedActivity['target_participants'] ?>" value="<?= htmlspecialchars((string)($existingPostEvent['manual_attendance'] ?? ($existingPostEvent['actual_attendance'] ?? ''))) ?>">
                   <span class="badge" style="background:#f1f5f9; color:#475569; border:1px solid #cbd5e1; font-size:0.82rem; padding:8px 12px; white-space:nowrap;">
@@ -485,7 +593,7 @@ $errorCode = $_GET['error'] ?? null;
               Encode the actual expenditure and attach your itemized liquidation breakdown to determine budget variance.
             </p>
 
-            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:14px; margin-bottom:12px;">
+            <div class="budget-inputs-grid">
               <div class="form-group" style="margin-bottom:0;">
                 <label class="form-label" for="approved_budget_input">
                   <strong>Approved Budget (₱)</strong>
@@ -702,7 +810,7 @@ $errorCode = $_GET['error'] ?? null;
               </div>
             <?php endif; ?>
 
-            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:16px;">
+            <div class="photo-inputs-grid">
               <div class="form-group" style="margin-bottom:0;">
                 <label class="form-label" for="post_event_files_input">
                   <strong>Select Event Photos (Minimum 5 Pictures) &amp; Documents</strong>
@@ -730,7 +838,7 @@ $errorCode = $_GET['error'] ?? null;
 
           <!-- 8. Comments & Suggestions Summary + AI-Assisted Assessment & Recommendations -->
           <div class="info-box" id="aiAssessmentAndRecommendationsSection" style="border:1.5px solid rgba(2,132,199,0.35);">
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+            <div class="ai-section-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
               <h3 style="margin:0;">🤖 Comments Summary &amp; AI-Assisted Assessment / Recommendations</h3>
               <button type="button" id="btnGeneratePostEventAi" class="btn btn-primary btn-xs" onclick="generatePostEventAiAssessment(true)" style="padding:5px 12px; font-size:0.78rem;">
                 ✨ Auto-Generate AI Assessment &amp; Recommendations

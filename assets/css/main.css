@@ -8764,6 +8764,84 @@ html[data-theme="dark"] #aiProposalGuidanceModal .ai-applied-badge {
     grid-template-columns: 1fr !important;
   }
 
+  /* Universal Upload Report & Post-Event Mobile Responsiveness */
+  html body .activity-row-card {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    padding: 14px 14px !important;
+    gap: 12px !important;
+  }
+  html body .activity-row-card > div:first-child {
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+  html body .activity-row-card .activity-title {
+    font-size: 0.95rem !important;
+    word-break: break-word !important;
+    overflow-wrap: anywhere !important;
+  }
+  html body .activity-row-card .activity-meta {
+    font-size: 0.78rem !important;
+    gap: 6px 10px !important;
+  }
+  html body .activity-row-card .btn {
+    width: 100% !important;
+    justify-content: center !important;
+    padding: 10px 16px !important;
+  }
+  html body .post-event-container .info-box {
+    padding: 14px 12px !important;
+    overflow: hidden !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+  }
+  html body .post-event-container .info-box .badge {
+    white-space: normal !important;
+    word-break: break-word !important;
+    overflow-wrap: anywhere !important;
+    max-width: 100% !important;
+    line-height: 1.35 !important;
+  }
+  html body .attendance-inputs-grid,
+  html body .budget-inputs-grid,
+  html body .photo-inputs-grid {
+    grid-template-columns: 1fr !important;
+    gap: 12px !important;
+  }
+  html body .activity-stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+  }
+  html body .activity-details-header {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 10px !important;
+  }
+  html body .activity-details-header h1 {
+    font-size: 1.1rem !important;
+    word-break: break-word !important;
+  }
+  html body .activity-details-header .btn {
+    width: 100% !important;
+    justify-content: center !important;
+  }
+  html body .post-event-action-bar {
+    flex-direction: column-reverse !important;
+    align-items: stretch !important;
+    gap: 10px !important;
+    padding-bottom: 24px !important;
+  }
+  html body .post-event-action-bar .btn,
+  html body .post-event-action-bar a {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    justify-content: center !important;
+    box-sizing: border-box !important;
+    text-align: center !important;
+  }
+
   /* Universal Modal Viewport Enclosure */
   html body .modal-dialog,
   html body .modal-content,
