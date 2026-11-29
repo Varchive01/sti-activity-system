@@ -363,6 +363,11 @@ $todayYear  = (int)date('Y');
     </header>
     <div class="content">
 
+      <!-- Mobile Page Action Toolbar (Rendered cleanly below topbar on mobile) -->
+      <div class="mobile-page-actions">
+        <a href="<?= BASE_URL ?>/faculty/proposal-create.php" class="btn btn-primary btn-sm">+ New Proposal</a>
+      </div>
+
       <div class="cal-layout">
 
         <!-- Main Calendar -->

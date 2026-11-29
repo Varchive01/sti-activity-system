@@ -18,7 +18,7 @@ echo "=== Verifying Mobile Topbar Parity (Screenshot 2 Standard) ===\n\n";
 
 // 1. Verify assets/css/main.css
 assertRule(strpos($mainCss, 'Universal Clean Single-Line Topbar (Matches Screenshot 2 Exactly)') !== false, "main.css contains Clean Single-Line Topbar section");
-assertRule(strpos($mainCss, 'html body .topbar-right > .btn,') !== false, "main.css hides topbar-right action buttons on mobile to prevent wrapping");
+assertRule(strpos($mainCss, 'html body .topbar-right .btn,') !== false, "main.css hides topbar-right action buttons on mobile to prevent wrapping");
 assertRule(strpos($mainCss, 'html body .mobile-page-actions') !== false, "main.css defines universal mobile-page-actions toolbar");
 
 // 2. Verify no dashed border in topbar
@@ -37,6 +37,7 @@ $targetFiles = [
     'faculty/proposal-view.php',
     'faculty/proposal-create.php',
     'faculty/proposal-edit.php',
+    'faculty/calendar.php',
     'admin1/dashboard.php',
     'admin2/dashboard.php',
     'dean/dashboard.php',

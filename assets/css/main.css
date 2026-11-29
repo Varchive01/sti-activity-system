@@ -11669,7 +11669,8 @@ div[style*="max-width: 750px"] {
    ========================================================================== */
 @media (max-width: 767.98px) {
   /* 0. Universal Clean Single-Line Topbar (Matches Screenshot 2 Exactly) */
-  html body .topbar {
+  html body .topbar,
+  html body header.topbar {
     height: 54px !important;
     min-height: 54px !important;
     max-height: 54px !important;
@@ -11681,6 +11682,9 @@ div[style*="max-width: 750px"] {
     justify-content: space-between !important;
     gap: 8px !important;
     background: var(--bg-topbar, var(--bg-card, #ffffff)) !important;
+    border-top: none !important;
+    border-left: none !important;
+    border-right: none !important;
     border-bottom: 1px solid var(--border, #e2e8f0) !important;
     box-shadow: var(--shadow-sm, 0 1px 2px rgba(0,0,0,0.05)) !important;
     position: sticky !important;
@@ -11703,7 +11707,8 @@ div[style*="max-width: 750px"] {
     text-align: left !important;
   }
 
-  html body .topbar-right {
+  html body .topbar-right,
+  html body header.topbar .topbar-right {
     display: inline-flex !important;
     flex-direction: row !important;
     flex-wrap: nowrap !important;
@@ -11716,12 +11721,17 @@ div[style*="max-width: 750px"] {
     margin: 0 !important;
     border: none !important;
     border-top: none !important;
+    border-bottom: none !important;
+    border-left: none !important;
+    border-right: none !important;
   }
 
   /* Prevent action buttons, badges, and filter forms from breaking topbar into multi-line on mobile (<768px) */
-  html body .topbar-right > .btn,
-  html body .topbar-right > a.btn,
-  html body .topbar-right > button.btn,
+  html body .topbar-right .btn,
+  html body .topbar-right a.btn,
+  html body .topbar-right button.btn,
+  html body .topbar-right .badge,
+  html body .topbar-right > .badge,
   html body .topbar-actions,
   html body .topbar .topbar-filter-form,
   html body .topbar #offlineSyncBadge {

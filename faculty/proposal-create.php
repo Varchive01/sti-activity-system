@@ -1090,10 +1090,6 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       .topbar .page-title {
         font-size: 0.90rem;
       }
-      .topbar-right .btn-sm {
-        padding: 4px 8px;
-        font-size: 0.72rem;
-      }
       .card-header {
         flex-direction: column !important;
         align-items: flex-start !important;
