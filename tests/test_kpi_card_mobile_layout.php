@@ -21,15 +21,22 @@ echo "\n2. Verifying markup classes in faculty/kpi.php...\n";
 $kpiSrc = file_get_contents('faculty/kpi.php');
 
 $requiredClasses = [
-    'kpi-card'          => 'Container card class',
-    'kpi-card-header'   => 'Card header flex container',
-    'kpi-metrics'       => '4-metric stat grid container',
-    'kpi-metric'        => 'Individual metric item',
-    'kpi-badges-row'    => 'Status badge flex row',
-    'kpi-item-card'     => 'Proposal KPI card item',
-    'kpi-item-row'      => 'Proposal KPI flex row',
-    'kpi-item-title-col'=> 'Proposal KPI title column',
-    'kpi-item-meta-col' => 'Proposal KPI target/actual and status column'
+    'kpi-card'              => 'Container card class',
+    'kpi-card-header'       => 'Card header flex container',
+    'kpi-metrics'           => '4-metric stat grid container',
+    'kpi-metric'            => 'Individual metric item',
+    'kpi-badges-row'        => 'Status badge flex row',
+    'kpi-item-card'         => 'Proposal KPI card item (New Reports)',
+    'kpi-item-row'          => 'Proposal KPI flex row',
+    'kpi-item-title-col'    => 'Proposal KPI title column',
+    'kpi-item-meta-col'     => 'Proposal KPI target/actual and status column',
+    'criteria-grid'         => 'Survey question criteria grid (Old & New Reports)',
+    'criteria-item'         => 'Survey question criteria item',
+    'criteria-text'         => 'Survey question text element',
+    'criteria-stars'        => 'Survey star rating container',
+    'kpi-observations-wrap' => 'Observations narrative wrap',
+    'ph-kpi-header'         => 'Program Head header responsive container',
+    'ph-kpi-actions'        => 'Program Head action buttons wrapper'
 ];
 
 foreach ($requiredClasses as $cls => $desc) {

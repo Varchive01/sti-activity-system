@@ -327,15 +327,71 @@ body, body *, h1, h2, h3, h4, h5, h6, .page-title, .card-header h2, .btn, .badge
   border-radius: 6px;
   padding: 8px 12px;
   font-size: .78rem;
+  gap: 8px;
+  box-sizing: border-box;
+}
+.criteria-text {
+  flex: 1;
+  word-break: break-word;
+  overflow-wrap: break-word;
+}
+.criteria-stars {
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
 }
 .star-rating {
   color: var(--sti-gold);
   font-size: .9rem;
 }
+.ph-kpi-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.ph-kpi-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.kpi-observations-wrap {
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.kpi-observations-text {
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
 
 @media (max-width: 640px) {
+  .ph-kpi-header {
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    gap: 10px !important;
+  }
+  .ph-kpi-actions {
+    width: 100% !important;
+    flex-direction: column !important;
+  }
+  .ph-kpi-actions .btn {
+    width: 100% !important;
+    justify-content: center !important;
+  }
+  .month-bar-wrap {
+    min-width: 440px !important;
+  }
   .kpi-card {
     padding: 16px 12px !important;
+    overflow: hidden !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
   }
   .kpi-card-header {
     flex-direction: column !important;
@@ -352,15 +408,20 @@ body, body *, h1, h2, h3, h4, h5, h6, .page-title, .card-header h2, .btn, .badge
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     gap: 8px !important;
     margin: 12px 0 !important;
+    width: 100% !important;
   }
   .kpi-metric {
     padding: 10px 8px !important;
+    min-width: 0 !important;
+    overflow: hidden !important;
   }
   .kpi-metric .val {
     font-size: 1.2rem !important;
+    word-break: break-word !important;
   }
   .kpi-metric .lbl {
     font-size: 0.65rem !important;
+    word-break: break-word !important;
   }
   .kpi-badges-row {
     gap: 6px !important;
@@ -372,9 +433,13 @@ body, body *, h1, h2, h3, h4, h5, h6, .page-title, .card-header h2, .btn, .badge
     white-space: normal !important;
     line-height: 1.3 !important;
     text-align: center !important;
+    max-width: 100% !important;
+    word-break: break-word !important;
   }
   .kpi-item-card {
     padding: 10px 10px !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
   }
   .kpi-item-row {
     flex-direction: column !important;
@@ -408,6 +473,20 @@ body, body *, h1, h2, h3, h4, h5, h6, .page-title, .card-header h2, .btn, .badge
   }
   .criteria-grid {
     grid-template-columns: 1fr !important;
+    gap: 8px !important;
+  }
+  .criteria-item {
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    gap: 6px !important;
+    padding: 10px 12px !important;
+    word-break: break-word !important;
+  }
+  .criteria-item .criteria-stars {
+    width: 100% !important;
+    padding-top: 4px !important;
+    border-top: 1px dashed var(--border) !important;
+    justify-content: flex-start !important;
   }
 }
 </style>
@@ -428,14 +507,14 @@ body, body *, h1, h2, h3, h4, h5, h6, .page-title, .card-header h2, .btn, .badge
 
     <?php if ($isProgramHead): ?>
       <!-- ── PROGRAM HEAD DEDICATED KPI OVERVIEW ── -->
-      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:16px;">
+      <div class="ph-kpi-header">
         <div>
-          <h2 style="font-size:1.25rem; font-weight:800; margin:0; color:var(--text-main);">
+          <h2 style="font-size:1.25rem; font-weight:800; margin:0; color:var(--text-main); word-break:break-word;">
             Department KPI & Performance Overview — <?= htmlspecialchars($dept) ?>
           </h2>
           <div class="text-sm text-muted">Institutional metrics and evaluation benchmarks scoped to <?= htmlspecialchars($dept) ?></div>
         </div>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <div class="ph-kpi-actions">
           <a href="<?= BASE_URL ?>/faculty/generate-report.php" class="btn btn-primary btn-sm" style="display:inline-flex; align-items:center; gap:6px;">
             📄 Generate Department Report
           </a>
@@ -716,8 +795,8 @@ body, body *, h1, h2, h3, h4, h5, h6, .page-title, .card-header h2, .btn, .badge
       <div class="criteria-grid">
         <?php foreach ($kpiDetails as $kd): $stars = round($kd['avg']); ?>
         <div class="criteria-item">
-          <span><?= htmlspecialchars($kd['criteria']) ?></span>
-          <div>
+          <span class="criteria-text"><?= htmlspecialchars($kd['criteria']) ?></span>
+          <div class="criteria-stars">
             <span class="star-rating"><?= str_repeat('★', $stars).str_repeat('☆', 4-$stars) ?></span>
             <strong style="margin-left:4px;font-size:.75rem;"><?= number_format($kd['avg'],1) ?></strong>
           </div>
@@ -728,9 +807,9 @@ body, body *, h1, h2, h3, h4, h5, h6, .page-title, .card-header h2, .btn, .badge
 
       <!-- Narrative -->
       <?php if (!empty($r['observations'])): ?>
-      <div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border);">
+      <div class="kpi-observations-wrap" style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border);">
         <div class="text-sm fw-bold" style="margin-bottom:6px;">Observations</div>
-        <div class="text-sm text-muted"><?= nl2br(htmlspecialchars($r['observations'])) ?></div>
+        <div class="text-sm text-muted kpi-observations-text"><?= nl2br(htmlspecialchars($r['observations'])) ?></div>
       </div>
       <?php endif; ?>
     </div>
