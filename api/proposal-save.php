@@ -329,8 +329,8 @@ if ($action === 'submit') {
 $saveEventDate = ($eventDate !== '') ? $eventDate : null;
 $rawEndDate    = trim((string)($_POST['end_date'] ?? ''));
 $saveEndDate   = ($rawEndDate !== '') ? $rawEndDate : $saveEventDate;
-$saveStartTime = ($startTime !== '') ? $startTime : null;
-$saveEndTime   = ($endTime !== '') ? $endTime : null;
+$saveStartTime = ($startTime !== '') ? (function_exists('to24HourTime') ? to24HourTime($startTime) : $startTime) : null;
+$saveEndTime   = ($endTime !== '') ? (function_exists('to24HourTime') ? to24HourTime($endTime) : $endTime) : null;
 
 // Server-side validation of floor plan requirement choice
 $rawFpReq = $_POST['floor_plan_required'] ?? 'yes';
@@ -624,7 +624,9 @@ $db->beginTransaction();
             if (!trim($seg)) continue;
             $rawPic = $_POST['prog_pic'][$i] ?? '';
             $pic = function_exists('autoCapitalizeText') ? autoCapitalizeText($rawPic) : $rawPic;
-            $ps->execute([$actId, $_POST['prog_time'][$i]??null, sanitize(function_exists('autoCapitalizeText') ? autoCapitalizeText($seg) : $seg),
+            $rawProgTime = trim((string)($_POST['prog_time'][$i] ?? ''));
+            $cleanProgTime = ($rawProgTime !== '') ? (function_exists('to24HourTime') ? to24HourTime($rawProgTime) : $rawProgTime) : null;
+            $ps->execute([$actId, $cleanProgTime, sanitize(function_exists('autoCapitalizeText') ? autoCapitalizeText($seg) : $seg),
                 sanitize(function_exists('autoCapitalizeText') ? autoCapitalizeText($_POST['prog_desc'][$i]??'') : ($_POST['prog_desc'][$i]??'')), sanitize($pic), $i]);
         }
     }

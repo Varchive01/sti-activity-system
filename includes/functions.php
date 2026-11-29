@@ -4589,4 +4589,79 @@ function formatStandardTimeSlot(?string $timeSlot): string {
     return formatStandardTime($clean);
 }
 
+/**
+ * Converts any time string (12-hour AM/PM or 24-hour) into MySQL TIME format (HH:MM:SS).
+ * Returns null if empty or invalid.
+ */
+function to24HourTime(?string $timeStr): ?string {
+    $minutes = parseTimeToMinutes($timeStr);
+    if ($minutes === null) {
+        return null;
+    }
+    $h = intdiv($minutes, 60);
+    $m = $minutes % 60;
+    return sprintf('%02d:%02d:00', $h, $m);
+}
+
+/**
+ * Renders HTML <option> tags for a 12-hour AM/PM standard time dropdown.
+ * The option value is formatted in HH:MM (for easy MySQL storage & time comparisons),
+ * while the visible label is always standard 12-hour AM/PM (e.g. "1:00 PM", "12:00 PM").
+ */
+function renderStandardTimeOptions(?string $selectedValue = null, int $stepMinutes = 30, string $placeholder = '-- Select Time --'): string {
+    $options = [];
+    if ($placeholder !== '') {
+        $options[] = '<option value="">' . htmlspecialchars($placeholder) . '</option>';
+    }
+
+    $selectedMinutes = parseTimeToMinutes($selectedValue);
+    $selectedNormalized = ($selectedMinutes !== null) ? sprintf('%02d:%02d', intdiv($selectedMinutes, 60), $selectedMinutes % 60) : null;
+
+    $hasCustomSelected = false;
+    if ($selectedMinutes !== null && ($selectedMinutes % $stepMinutes) !== 0) {
+        $hasCustomSelected = true;
+    }
+
+    $customInserted = false;
+    for ($m = 0; $m < 1440; $m += $stepMinutes) {
+        if ($hasCustomSelected && !$customInserted && $selectedMinutes < $m) {
+            $hCustom = intdiv($selectedMinutes, 60);
+            $minCustom = $selectedMinutes % 60;
+            $merCustom = ($hCustom >= 12) ? 'PM' : 'AM';
+            $h12Custom = $hCustom % 12;
+            if ($h12Custom === 0) $h12Custom = 12;
+            $valCustom = sprintf('%02d:%02d', $hCustom, $minCustom);
+            $lblCustom = sprintf('%d:%02d %s', $h12Custom, $minCustom, $merCustom);
+            $options[] = '<option value="' . $valCustom . '" selected>' . $lblCustom . '</option>';
+            $customInserted = true;
+        }
+
+        $h = intdiv($m, 60);
+        $min = $m % 60;
+        $meridiem = ($h >= 12) ? 'PM' : 'AM';
+        $h12 = $h % 12;
+        if ($h12 === 0) {
+            $h12 = 12;
+        }
+        $val = sprintf('%02d:%02d', $h, $min);
+        $label = sprintf('%d:%02d %s', $h12, $min, $meridiem);
+        $isSelected = ($selectedNormalized !== null && $selectedNormalized === $val);
+        $options[] = '<option value="' . $val . '"' . ($isSelected ? ' selected' : '') . '>' . $label . '</option>';
+    }
+
+    if ($hasCustomSelected && !$customInserted && $selectedMinutes !== null) {
+        $hCustom = intdiv($selectedMinutes, 60);
+        $minCustom = $selectedMinutes % 60;
+        $merCustom = ($hCustom >= 12) ? 'PM' : 'AM';
+        $h12Custom = $hCustom % 12;
+        if ($h12Custom === 0) $h12Custom = 12;
+        $valCustom = sprintf('%02d:%02d', $hCustom, $minCustom);
+        $lblCustom = sprintf('%d:%02d %s', $h12Custom, $minCustom, $merCustom);
+        $options[] = '<option value="' . $valCustom . '" selected>' . $lblCustom . '</option>';
+    }
+
+    return implode("\n", $options);
+}
+
+
 

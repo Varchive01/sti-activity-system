@@ -2933,12 +2933,16 @@ $s8SelectStyle = $s8Editable ? '' : 'style="pointer-events: none; background:var
                 </div>
                 <div class="form-group">
                   <label class="form-label">Start Time <span class="text-danger">*</span></label>
-                  <input type="time" name="start_time" id="f1_start_time" class="form-control" value="<?= $activity['start_time'] ?? '' ?>" <?= $s1Attr ?>>
+                  <select name="start_time" id="f1_start_time" class="form-control" <?= $s1Attr ?>>
+                    <?= renderStandardTimeOptions($activity['start_time'] ?? '', 30, '-- Select Start Time --') ?>
+                  </select>
                   <span class="field-error" id="e_start_time">Start time is required.</span>
                 </div>
                 <div class="form-group">
                   <label class="form-label">End Time <span class="text-danger">*</span></label>
-                  <input type="time" name="end_time" id="f1_end_time" class="form-control" value="<?= $activity['end_time'] ?? '' ?>" <?= $s1Attr ?>>
+                  <select name="end_time" id="f1_end_time" class="form-control" <?= $s1Attr ?>>
+                    <?= renderStandardTimeOptions($activity['end_time'] ?? '', 30, '-- Select End Time --') ?>
+                  </select>
                   <span class="field-error" id="e_end_time">End time is required.</span>
                   <span class="field-error" id="e_end_time_order">End time must be later than the start time.</span>
                 </div>
@@ -3729,7 +3733,7 @@ $s8SelectStyle = $s8Editable ? '' : 'style="pointer-events: none; background:var
                     <tbody id="program-body">
                       <?php if (empty($program)): ?>
                         <tr>
-                          <td><input type="time" name="prog_time[]" class="form-control prog-field" <?= $s6Attr ?>></td>
+                          <td><select name="prog_time[]" class="form-control prog-field" <?= $s6Attr ?>><?= renderStandardTimeOptions('', 30, '-- Select Time --') ?></select></td>
                           <td><input type="text" name="prog_segment[]" class="form-control prog-field" <?= $s6Attr ?>></td>
                           <td><input type="text" name="prog_desc[]" class="form-control prog-field" <?= $s6Attr ?>></td>
                           <td><input type="text" name="prog_pic[]" class="form-control prog-field" <?= $s6Attr ?>></td>
@@ -3741,7 +3745,7 @@ $s8SelectStyle = $s8Editable ? '' : 'style="pointer-events: none; background:var
                         </tr>
                         <?php else: foreach ($program as $p): ?>
                           <tr>
-                            <td><input type="time" name="prog_time[]" class="form-control prog-field" value="<?= $p['time_slot'] ?>" <?= $s6Attr ?>></td>
+                            <td><select name="prog_time[]" class="form-control prog-field" <?= $s6Attr ?>><?= renderStandardTimeOptions($p['time_slot'] ?? '', 30, '-- Select Time --') ?></select></td>
                             <td><input type="text" name="prog_segment[]" class="form-control prog-field" value="<?= htmlspecialchars($p['segment']) ?>" <?= $s6Attr ?>></td>
                             <td><input type="text" name="prog_desc[]" class="form-control prog-field" value="<?= htmlspecialchars($p['description'] ?? '') ?>" <?= $s6Attr ?>></td>
                             <td><input type="text" name="prog_pic[]" class="form-control prog-field" value="<?= htmlspecialchars($p['person_ic'] ?? '') ?>" <?= $s6Attr ?>></td>
@@ -5421,6 +5425,7 @@ $s8SelectStyle = $s8Editable ? '' : 'style="pointer-events: none; background:var
 
     // ── Dynamic row management ────────────────────────────────────────
     const facultyOptionsHtml = `<?= addslashes(renderFacultyTaskOptgroups($facultyDepartmentGroups, $facultyUsers)) ?>`;
+    const standardTimeOptionsHtml = `<?= addslashes(renderStandardTimeOptions('', 30, '-- Select Time --')) ?>`;
 
     function syncFtName(sel) {
       const tr = sel.closest('tr');
@@ -5468,7 +5473,7 @@ $s8SelectStyle = $s8Editable ? '' : 'style="pointer-events: none; background:var
         </tr>`,
       program: `
         <tr>
-          <td><input type="time" name="prog_time[]" class="form-control prog-field"></td>
+          <td><select name="prog_time[]" class="form-control prog-field">${standardTimeOptionsHtml}</select></td>
           <td><input type="text" name="prog_segment[]" class="form-control prog-field" placeholder="e.g. Invocation"></td>
           <td><input type="text" name="prog_desc[]" class="form-control prog-field" placeholder="Description"></td>
           <td><input type="text" name="prog_pic[]" class="form-control prog-field" placeholder="Name"></td>

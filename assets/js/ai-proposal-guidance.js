@@ -166,6 +166,30 @@ const AIProposalGuidance = (function () {
     return `${String(hours).padStart(2, '0')}:${minutes}`;
   }
 
+  function renderStandardTimeSelectOptions(selectedTime) {
+    const rawVal = convertTo24h(selectedTime) || '';
+    let selectedNormalized = '';
+    if (rawVal) {
+      const parts = rawVal.split(':');
+      if (parts.length >= 2) {
+        selectedNormalized = String(parts[0]).padStart(2, '0') + ':' + String(parts[1]).padStart(2, '0');
+      }
+    }
+    let options = '<option value="">-- Select Time --</option>';
+    for (let m = 0; m < 1440; m += 30) {
+      const h = Math.floor(m / 60);
+      const min = m % 60;
+      const meridiem = (h >= 12) ? 'PM' : 'AM';
+      let h12 = h % 12;
+      if (h12 === 0) h12 = 12;
+      const val = String(h).padStart(2, '0') + ':' + String(min).padStart(2, '0');
+      const label = `${h12}:${String(min).padStart(2, '0')} ${meridiem}`;
+      const isSel = (selectedNormalized && selectedNormalized === val) ? ' selected' : '';
+      options += `<option value="${val}"${isSel}>${label}</option>`;
+    }
+    return options;
+  }
+
   function ensureModalDom() {
     if (_modalEl) return;
 
@@ -2737,7 +2761,7 @@ const AIProposalGuidance = (function () {
               data.forEach((s) => {
                 const tr = document.createElement('tr');
                 tr.innerHTML = `
-                  <td><input type="time" name="prog_time[]" class="form-control prog-field" value="${escapeHtml(convertTo24h(s.time) || '09:00')}"></td>
+                  <td><select name="prog_time[]" class="form-control prog-field">${renderStandardTimeSelectOptions(s.time)}</select></td>
                   <td><input type="text" name="prog_segment[]" class="form-control prog-field" placeholder="Segment" value="${escapeHtml(s.segment || '')}"></td>
                   <td><input type="text" name="prog_desc[]" class="form-control prog-field" placeholder="Description" value="${escapeHtml(s.desc || '')}"></td>
                   <td><input type="text" name="prog_pic[]" class="form-control prog-field" placeholder="Name" value="${escapeHtml(s.pic || '')}"></td>

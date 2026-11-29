@@ -2797,13 +2797,17 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
 
                 <div class="form-group">
                   <label class="form-label">Start Time <span class="text-danger">*</span></label>
-                  <input type="time" name="start_time" id="f1_start_time" class="form-control">
+                  <select name="start_time" id="f1_start_time" class="form-control">
+                    <?= renderStandardTimeOptions('', 30, '-- Select Start Time --') ?>
+                  </select>
                   <span class="field-error" id="e_start_time">Start time is required.</span>
                 </div>
 
                 <div class="form-group">
                   <label class="form-label">End Time <span class="text-danger">*</span></label>
-                  <input type="time" name="end_time" id="f1_end_time" class="form-control">
+                  <select name="end_time" id="f1_end_time" class="form-control">
+                    <?= renderStandardTimeOptions('', 30, '-- Select End Time --') ?>
+                  </select>
                   <span class="field-error" id="e_end_time">End time is required.</span>
                   <span class="field-error" id="e_end_time_order">End time must be later than the start time.</span>
                 </div>
@@ -3395,7 +3399,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
                     </thead>
                     <tbody id="program-body">
                       <tr>
-                        <td><input type="time" name="prog_time[]" class="form-control prog-field"></td>
+                        <td><select name="prog_time[]" class="form-control prog-field"><?= renderStandardTimeOptions('', 30, '-- Select Time --') ?></select></td>
                         <td><input type="text" name="prog_segment[]" class="form-control prog-field" placeholder="e.g. Invocation"></td>
                         <td><input type="text" name="prog_desc[]" class="form-control prog-field" placeholder="Description"></td>
                         <td><input type="text" name="prog_pic[]" class="form-control prog-field" placeholder="Name"></td>
@@ -5940,6 +5944,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
 
     // ── Dynamic row management ────────────────────────────────────────
     const facultyOptionsHtml = `<?= addslashes(renderFacultyTaskOptgroups($facultyDepartmentGroups, $facultyUsers)) ?>`;
+    const standardTimeOptionsHtml = `<?= addslashes(renderStandardTimeOptions('', 30, '-- Select Time --')) ?>`;
 
     function syncFtName(sel) {
       const tr = sel.closest('tr');
@@ -5987,7 +5992,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         </tr>`,
       program: `
         <tr>
-          <td><input type="time" name="prog_time[]" class="form-control prog-field"></td>
+          <td><select name="prog_time[]" class="form-control prog-field">${standardTimeOptionsHtml}</select></td>
           <td><input type="text" name="prog_segment[]" class="form-control prog-field" placeholder="e.g. Invocation"></td>
           <td><input type="text" name="prog_desc[]" class="form-control prog-field" placeholder="Description"></td>
           <td><input type="text" name="prog_pic[]" class="form-control prog-field" placeholder="Name"></td>
@@ -6231,10 +6236,9 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       const s = document.getElementById('f1_start_time')?.value || '';
       const e = document.getElementById('f1_end_time')?.value || '';
       if (!s || !e) return 1;
-      const sParts = s.split(':');
-      const eParts = e.split(':');
-      const sMin = parseInt(sParts[0], 10) * 60 + parseInt(sParts[1], 10);
-      const eMin = parseInt(eParts[0], 10) * 60 + parseInt(eParts[1], 10);
+      const sMin = typeof parseTimeToMinutes === 'function' ? parseTimeToMinutes(s) : ((parseInt(s.split(':')[0], 10) || 0) * 60 + (parseInt(s.split(':')[1], 10) || 0));
+      const eMin = typeof parseTimeToMinutes === 'function' ? parseTimeToMinutes(e) : ((parseInt(e.split(':')[0], 10) || 0) * 60 + (parseInt(e.split(':')[1], 10) || 0));
+      if (sMin === null || eMin === null) return 1;
       let diff = (eMin - sMin) / 60;
       if (diff <= 0) diff = 1;
       return Math.max(1, diff);

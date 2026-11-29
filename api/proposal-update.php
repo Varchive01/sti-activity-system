@@ -260,8 +260,8 @@ if ($s1Editable) {
             $timeCheck = validateScheduleTimeRange($startTime, $endTime, false);
         }
     }
-    $saveStartTime = $startTime ?: null;
-    $saveEndTime   = $endTime ?: null;
+    $saveStartTime = $startTime ? (function_exists('to24HourTime') ? to24HourTime($startTime) : $startTime) : null;
+    $saveEndTime   = $endTime ? (function_exists('to24HourTime') ? to24HourTime($endTime) : $endTime) : null;
 } else {
     // When Section 1 is locked, preserve existing event_date and times
     $saveEventDate = $activity['event_date'];
@@ -924,7 +924,9 @@ $db->beginTransaction();
                 if (!trim($seg)) continue;
                 $rawPic = $_POST['prog_pic'][$i] ?? '';
                 $pic = function_exists('autoCapitalizeText') ? autoCapitalizeText($rawPic) : $rawPic;
-                $ps->execute([$id,$_POST['prog_time'][$i]??null,sanitize(function_exists('autoCapitalizeText') ? autoCapitalizeText($seg) : $seg),sanitize(function_exists('autoCapitalizeText') ? autoCapitalizeText($_POST['prog_desc'][$i]??'') : ($_POST['prog_desc'][$i]??'')),sanitize($pic),$i]);
+                $rawProgTime = trim((string)($_POST['prog_time'][$i] ?? ''));
+                $cleanProgTime = ($rawProgTime !== '') ? (function_exists('to24HourTime') ? to24HourTime($rawProgTime) : $rawProgTime) : null;
+                $ps->execute([$id,$cleanProgTime,sanitize(function_exists('autoCapitalizeText') ? autoCapitalizeText($seg) : $seg),sanitize(function_exists('autoCapitalizeText') ? autoCapitalizeText($_POST['prog_desc'][$i]??'') : ($_POST['prog_desc'][$i]??'')),sanitize($pic),$i]);
             }
         }
 

@@ -23,6 +23,10 @@ function assertCondition(string $desc, bool $condition): void {
 echo "=== 1. PHP Syntax Validation for Modified Files ===\n";
 $filesToCheck = [
     __DIR__ . '/../includes/functions.php',
+    __DIR__ . '/../faculty/proposal-create.php',
+    __DIR__ . '/../faculty/proposal-edit.php',
+    __DIR__ . '/../api/proposal-save.php',
+    __DIR__ . '/../api/proposal-update.php',
     __DIR__ . '/../faculty/proposal-view.php',
     __DIR__ . '/../faculty/view-activity.php',
     __DIR__ . '/../admin1/view-activity.php',
@@ -76,7 +80,42 @@ assertCondition("Single 09:00:00 converts to 9:00 AM", formatStandardTimeSlot('0
 assertCondition("Empty slot returns —", formatStandardTimeSlot('') === '—');
 assertCondition("null slot returns —", formatStandardTimeSlot(null) === '—');
 
-echo "\n=== 5. GeminiProposalGuidanceService Schedule Output Tests ===\n";
+echo "\n=== 5. to24HourTime() Unit Tests ===\n";
+assertCondition("to24HourTime('1:00 PM') === '13:00:00'", to24HourTime('1:00 PM') === '13:00:00');
+assertCondition("to24HourTime('13:00') === '13:00:00'", to24HourTime('13:00') === '13:00:00');
+assertCondition("to24HourTime('08:30 AM') === '08:30:00'", to24HourTime('08:30 AM') === '08:30:00');
+assertCondition("to24HourTime('12:00 PM') === '12:00:00'", to24HourTime('12:00 PM') === '12:00:00');
+assertCondition("to24HourTime('12:00 AM') === '00:00:00'", to24HourTime('12:00 AM') === '00:00:00');
+assertCondition("to24HourTime('') === null", to24HourTime('') === null);
+assertCondition("to24HourTime(null) === null", to24HourTime(null) === null);
+
+echo "\n=== 6. renderStandardTimeOptions() Unit Tests ===\n";
+$htmlDefault = renderStandardTimeOptions();
+assertCondition("Options contain 1:00 PM label", str_contains($htmlDefault, '<option value="13:00">1:00 PM</option>'));
+assertCondition("Options contain 12:00 PM label", str_contains($htmlDefault, '<option value="12:00">12:00 PM</option>'));
+assertCondition("Options contain 12:00 AM label", str_contains($htmlDefault, '<option value="00:00">12:00 AM</option>'));
+assertCondition("Options contain placeholder", str_contains($htmlDefault, '<option value="">-- Select Time --</option>'));
+
+$htmlSelected = renderStandardTimeOptions('13:00');
+assertCondition("13:00 option is marked selected", str_contains($htmlSelected, '<option value="13:00" selected>1:00 PM</option>'));
+
+$htmlCustom = renderStandardTimeOptions('08:45:00');
+assertCondition("Non-standard 08:45:00 is preserved and selected", str_contains($htmlCustom, '<option value="08:45" selected>8:45 AM</option>'));
+
+echo "\n=== 7. Form Time Dropdown Parity Verification ===\n";
+$createCode = file_get_contents(__DIR__ . '/../faculty/proposal-create.php');
+assertCondition("proposal-create.php has select name='start_time'", str_contains($createCode, '<select name="start_time" id="f1_start_time"'));
+assertCondition("proposal-create.php has select name='end_time'", str_contains($createCode, '<select name="end_time" id="f1_end_time"'));
+assertCondition("proposal-create.php has select name='prog_time[]'", str_contains($createCode, '<select name="prog_time[]"'));
+assertCondition("proposal-create.php dynamic row has select name='prog_time[]'", str_contains($createCode, '<select name="prog_time[]" class="form-control prog-field">${standardTimeOptionsHtml}</select>'));
+
+$editCode = file_get_contents(__DIR__ . '/../faculty/proposal-edit.php');
+assertCondition("proposal-edit.php has select name='start_time'", str_contains($editCode, '<select name="start_time" id="f1_start_time"'));
+assertCondition("proposal-edit.php has select name='end_time'", str_contains($editCode, '<select name="end_time" id="f1_end_time"'));
+assertCondition("proposal-edit.php has select name='prog_time[]'", str_contains($editCode, '<select name="prog_time[]"'));
+assertCondition("proposal-edit.php dynamic row has select name='prog_time[]'", str_contains($editCode, '<select name="prog_time[]" class="form-control prog-field">${standardTimeOptionsHtml}</select>'));
+
+echo "\n=== 8. GeminiProposalGuidanceService Schedule Output Tests ===\n";
 require_once __DIR__ . '/../services/GeminiProposalGuidanceService.php';
 $svc = new GeminiProposalGuidanceService('DUMMY_KEY');
 $fallback = $svc->getFallbackSectionSuggestions([

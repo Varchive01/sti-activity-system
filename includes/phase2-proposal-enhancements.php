@@ -1590,7 +1590,7 @@ function openDigitalInvitationPreview() {
 
   let progRowsHtml = '';
   document.querySelectorAll('#program-body tr').forEach(tr => {
-    const t = (tr.querySelector('input[name="prog_time[]"]')?.value || '').trim();
+    const t = (tr.querySelector('[name="prog_time[]"]')?.value || '').trim();
     const s = (tr.querySelector('input[name="prog_segment[]"]')?.value || '').trim();
     const d = (tr.querySelector('input[name="prog_desc[]"]')?.value || '').trim();
     const p = (tr.querySelector('[name="prog_pic[]"]')?.value || '').trim();
