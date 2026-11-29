@@ -252,6 +252,85 @@ $success = isset($_GET['saved']);
       flex-wrap: wrap;
     }
 
+    /* Mobile Cards for Submitted Reports (Hidden on Desktop) */
+    .submitted-reports-mobile-cards {
+      display: none;
+    }
+    .submitted-report-mobile-card {
+      background: var(--bg-card, #ffffff);
+      border: 1px solid var(--border, #e2e8f0);
+      border-radius: 8px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.02);
+      min-width: 0;
+      max-width: 100%;
+      box-sizing: border-box;
+    }
+    .submitted-report-card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+    }
+    .submitted-report-title {
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: var(--text-main, #0f172a);
+      line-height: 1.35;
+      word-break: break-word;
+      overflow-wrap: anywhere;
+    }
+    .submitted-report-meta {
+      font-size: 0.8rem;
+      color: var(--text-muted, #64748b);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .submitted-report-stats {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      background: var(--bg-base, #f8fafc);
+      padding: 8px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border, #e2e8f0);
+    }
+    .submitted-report-stat-item {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+    .submitted-report-stat-item .stat-lbl {
+      font-size: 0.68rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      color: var(--text-muted, #64748b);
+    }
+    .submitted-report-stat-item .stat-val {
+      font-size: 0.84rem;
+      font-weight: 600;
+      word-break: break-word;
+    }
+    .submitted-report-card-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 2px;
+    }
+    .submitted-report-card-actions .btn {
+      flex: 1;
+      justify-content: center;
+      padding: 8px 12px;
+      font-size: 0.8rem;
+    }
+
     @media (max-width: 768px) {
       .post-event-hub-container {
         gap: 16px;
@@ -286,20 +365,26 @@ $success = isset($_GET['saved']);
         justify-content: center !important;
         padding: 10px 16px !important;
       }
-      .table-wrap {
+      .submitted-reports-table-wrap {
+        display: none !important;
+      }
+      .submitted-reports-mobile-cards {
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 10px !important;
+        padding: 12px !important;
+      }
+    }
+
+    @media (max-width: 380px) {
+      .submitted-report-stats {
+        grid-template-columns: 1fr !important;
+      }
+      .submitted-report-card-actions {
+        flex-direction: column !important;
+      }
+      .submitted-report-card-actions .btn {
         width: 100% !important;
-        max-width: 100% !important;
-        overflow-x: auto !important;
-        -webkit-overflow-scrolling: touch !important;
-        box-sizing: border-box !important;
-      }
-      .submitted-reports-table {
-        min-width: 580px !important;
-      }
-      .submitted-reports-table th,
-      .submitted-reports-table td {
-        padding: 10px 10px !important;
-        font-size: 0.8rem !important;
       }
     }
   </style>
@@ -385,7 +470,8 @@ $success = isset($_GET['saved']);
                 <div class="text-sm">No post-event reports have been submitted yet.</div>
               </div>
             <?php else: ?>
-              <div class="table-wrap">
+              <!-- Desktop / Tablet Table View (Visible > 768px) -->
+              <div class="table-wrap submitted-reports-table-wrap">
                 <table class="submitted-reports-table">
                   <thead>
                     <tr>
@@ -439,6 +525,52 @@ $success = isset($_GET['saved']);
                     <?php endforeach; ?>
                   </tbody>
                 </table>
+              </div>
+
+              <!-- Mobile View: Clean Responsive Cards (Eliminating Horizontal Scrolling on Mobile) -->
+              <div class="submitted-reports-mobile-cards">
+                <?php foreach ($reports as $r): ?>
+                  <div class="submitted-report-mobile-card">
+                    <div class="submitted-report-card-header">
+                      <strong class="submitted-report-title"><?= htmlspecialchars($r['title']) ?></strong>
+                      <span class="badge badge-success" style="font-size:0.75rem; padding:3px 8px; flex-shrink:0;">
+                        ★ <?= isset($r['satisfaction_score']) && $r['satisfaction_score'] !== null ? number_format($r['satisfaction_score'], 1) : '—' ?><?= isset($r['satisfaction_score']) && $r['satisfaction_score'] !== null ? '/5' : '' ?>
+                      </span>
+                    </div>
+                    <div class="submitted-report-meta">
+                      <span>📅 <?= $r['event_date'] ? date('M j, Y', strtotime($r['event_date'])) : '—' ?></span>
+                      <?php if (!empty($r['venue'])): ?>
+                        <span>· 📍 <?= htmlspecialchars($r['venue']) ?></span>
+                      <?php endif; ?>
+                    </div>
+                    <div class="submitted-report-stats">
+                      <div class="submitted-report-stat-item">
+                        <span class="stat-lbl">Attendance</span>
+                        <span class="stat-val">
+                          <strong style="color:#0284c7;"><?= isset($r['actual_attendance']) ? htmlspecialchars($r['actual_attendance']) : '0' ?></strong>
+                          <span style="color:var(--text-muted); font-size:0.78rem;">/ <?= isset($r['target_attendance']) ? htmlspecialchars($r['target_attendance']) : '0' ?></span>
+                          <?php if (!empty($r['manual_attendance'])): ?>
+                            <span style="color:var(--text-muted); font-size:0.72rem;">(Paper: <?= (int)$r['manual_attendance'] ?>)</span>
+                          <?php endif; ?>
+                        </span>
+                      </div>
+                      <div class="submitted-report-stat-item">
+                        <span class="stat-lbl">Submitted On</span>
+                        <span class="stat-val text-muted" style="font-size:0.78rem;">
+                          <?= !empty($r['submitted_at']) ? date('M j, Y g:i A', strtotime($r['submitted_at'])) : '—' ?>
+                        </span>
+                      </div>
+                    </div>
+                    <div class="submitted-report-card-actions">
+                      <a href="<?= BASE_URL ?>/faculty/post-event-form.php?activity_id=<?= (int)$r['activity_id'] ?>" class="btn btn-outline btn-sm">
+                        ✏️ Edit Report
+                      </a>
+                      <a href="<?= BASE_URL ?>/faculty/view-activity.php?id=<?= (int)$r['activity_id'] ?>" class="btn btn-secondary btn-sm" target="_blank">
+                        👁️ View Proposal
+                      </a>
+                    </div>
+                  </div>
+                <?php endforeach; ?>
               </div>
             <?php endif; ?>
           </div>

@@ -27,11 +27,14 @@ foreach ($files as $f) {
 echo "\n2. Verifying responsive markup in faculty/post-event.php...\n";
 $peSrc = file_get_contents('faculty/post-event.php');
 $peClasses = [
-    'activity-row-card'       => 'Activity pending row card',
-    'card-header-responsive'  => 'Responsive card header padding',
-    'card-body-responsive'    => 'Responsive card body padding',
-    'submitted-reports-table' => 'Submitted reports table',
-    'table-wrap'              => 'Horizontal scroll wrapper'
+    'activity-row-card'              => 'Activity pending row card',
+    'card-header-responsive'         => 'Responsive card header padding',
+    'card-body-responsive'           => 'Responsive card body padding',
+    'submitted-reports-table'        => 'Submitted reports table',
+    'submitted-reports-table-wrap'   => 'Submitted reports desktop table wrapper',
+    'submitted-reports-mobile-cards' => 'Submitted reports mobile responsive card list',
+    'submitted-report-mobile-card'   => 'Individual submitted report mobile card',
+    'table-wrap'                     => 'Horizontal scroll wrapper'
 ];
 
 foreach ($peClasses as $cls => $desc) {
@@ -91,11 +94,13 @@ if (!$foundBadGrid) {
 echo "\n4. Verifying universal global mobile rules in assets/css/main.css...\n";
 $cssSrc = file_get_contents('assets/css/main.css');
 $globalRules = [
-    'html body .activity-row-card'           => 'Global activity row card stacking',
-    'html body .post-event-container'        => 'Global post event container boundary enclosure',
-    'html body .attendance-inputs-grid'      => 'Global attendance inputs mobile grid',
-    'html body .activity-stat-grid'          => 'Global stat tiles mobile grid',
-    'html body .post-event-action-bar'       => 'Global action bar mobile full-width'
+    'html body .activity-row-card'              => 'Global activity row card stacking',
+    'html body .post-event-container'           => 'Global post event container boundary enclosure',
+    'html body .attendance-inputs-grid'         => 'Global attendance inputs mobile grid',
+    'html body .activity-stat-grid'             => 'Global stat tiles mobile grid',
+    'html body .post-event-action-bar'          => 'Global action bar mobile full-width',
+    'html body .submitted-reports-mobile-cards' => 'Global submitted reports mobile cards flex display',
+    'html body .submitted-report-mobile-card'   => 'Global individual submitted report card container'
 ];
 
 foreach ($globalRules as $rule => $desc) {

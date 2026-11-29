@@ -1220,6 +1220,9 @@ body:not(.sidebar-collapsed) .sidebar-bottom .sidebar-tooltip {
     gap: 20px;
   }
 }
+.submitted-reports-mobile-cards {
+  display: none;
+}
 .modal-grid-2col,
 .form-grid-2col {
   display: grid;
@@ -8765,6 +8768,89 @@ html[data-theme="dark"] #aiProposalGuidanceModal .ai-applied-badge {
   }
 
   /* Universal Upload Report & Post-Event Mobile Responsiveness */
+  html body .submitted-reports-table-wrap {
+    display: none !important;
+  }
+  html body .submitted-reports-mobile-cards {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 10px !important;
+    padding: 12px !important;
+  }
+  html body .submitted-report-mobile-card {
+    background: var(--bg-card, #ffffff);
+    border: 1px solid var(--border, #e2e8f0);
+    border-radius: 8px;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.02);
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+  html body .submitted-report-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  html body .submitted-report-title {
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: var(--text-main, #0f172a);
+    line-height: 1.35;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+  }
+  html body .submitted-report-meta {
+    font-size: 0.8rem;
+    color: var(--text-muted, #64748b);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  html body .submitted-report-stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    background: var(--bg-base, #f8fafc);
+    padding: 8px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--border, #e2e8f0);
+  }
+  html body .submitted-report-stat-item {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  html body .submitted-report-stat-item .stat-lbl {
+    font-size: 0.68rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    color: var(--text-muted, #64748b);
+  }
+  html body .submitted-report-stat-item .stat-val {
+    font-size: 0.84rem;
+    font-weight: 600;
+    word-break: break-word;
+  }
+  html body .submitted-report-card-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 2px;
+  }
+  html body .submitted-report-card-actions .btn {
+    flex: 1;
+    justify-content: center;
+    padding: 8px 12px;
+    font-size: 0.8rem;
+  }
   html body .activity-row-card {
     flex-direction: column !important;
     align-items: stretch !important;
