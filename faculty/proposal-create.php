@@ -1116,6 +1116,12 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       }
     }
 
+    .kpi-pagination-wrap,
+    .kpi-mobile-lbl,
+    .kpi-cell-num {
+      display: none;
+    }
+
     /* ── Mobile Responsive Refinements ── */
     @media (max-width: 767.98px) {
       #target-participants-scroll-box {
@@ -2395,6 +2401,283 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         padding: 16px 12px !important;
         font-size: 0.84rem !important;
         color: var(--text-muted, #64748b) !important;
+      }
+
+      /* ── Key Performance Indicators Mobile Pagination & Card Layout ── */
+      .kpi-pagination-wrap {
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 8px !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        box-sizing: border-box !important;
+        margin-bottom: 12px !important;
+      }
+      .kpi-pag-row {
+        display: flex !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        gap: 8px !important;
+        padding: 6px 12px !important;
+        background: var(--bg-card, #ffffff) !important;
+        border: 1px solid var(--border, #cbd5e1) !important;
+        border-radius: 8px !important;
+        box-sizing: border-box !important;
+        width: 100% !important;
+      }
+      [data-theme="dark"] .kpi-pag-row {
+        background: var(--bg-card, #1E293B) !important;
+        border-color: var(--border, #334155) !important;
+      }
+      .kpi-pag-prev,
+      .kpi-pag-next {
+        padding: 6px 14px !important;
+        font-size: 0.82rem !important;
+        font-weight: 600 !important;
+        border-radius: 6px !important;
+        min-height: 34px !important;
+        line-height: 1.2 !important;
+        background: transparent !important;
+        border: 1px solid var(--border, #cbd5e1) !important;
+        color: var(--text-main, #1e293b) !important;
+        cursor: pointer !important;
+      }
+      [data-theme="dark"] .kpi-pag-prev,
+      [data-theme="dark"] .kpi-pag-next {
+        border-color: var(--border, #334155) !important;
+        color: #f1f5f9 !important;
+      }
+      .kpi-pag-prev:disabled,
+      .kpi-pag-next:disabled {
+        opacity: 0.45 !important;
+        cursor: not-allowed !important;
+      }
+      .kpi-pag-indicator {
+        font-size: 0.88rem !important;
+        font-weight: 700 !important;
+        color: var(--text-main, #1e293b) !important;
+        text-align: center !important;
+      }
+      [data-theme="dark"] .kpi-pag-indicator {
+        color: #f1f5f9 !important;
+      }
+      .kpi-pag-pills {
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        flex-wrap: wrap !important;
+        gap: 8px !important;
+        width: 100% !important;
+        box-sizing: border-box !important;
+        padding: 2px 0 !important;
+      }
+      .kpi-pag-pills-label {
+        font-size: 0.78rem !important;
+        font-weight: 600 !important;
+        color: var(--text-muted, #64748b) !important;
+        margin-right: 2px !important;
+      }
+      [data-theme="dark"] .kpi-pag-pills-label {
+        color: #94a3b8 !important;
+      }
+      .kpi-pag-dot {
+        width: 30px !important;
+        height: 30px !important;
+        border-radius: 50% !important;
+        border: 1px solid var(--border, #cbd5e1) !important;
+        background: var(--bg-card, #ffffff) !important;
+        color: var(--text-main, #475569) !important;
+        font-size: 0.8rem !important;
+        font-weight: 700 !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        cursor: pointer !important;
+        transition: all 0.15s ease !important;
+        padding: 0 !important;
+      }
+      .kpi-pag-dot.active {
+        background: var(--sti-blue, #0284c7) !important;
+        color: #ffffff !important;
+        border-color: var(--sti-blue, #0284c7) !important;
+        box-shadow: 0 1px 4px rgba(2, 132, 199, 0.4) !important;
+      }
+      [data-theme="dark"] .kpi-pag-dot {
+        background: var(--bg-card, #1E293B) !important;
+        border-color: var(--border, #334155) !important;
+        color: #cbd5e1 !important;
+      }
+      [data-theme="dark"] .kpi-pag-dot.active {
+        background: #38bdf8 !important;
+        color: #0f172a !important;
+        border-color: #38bdf8 !important;
+      }
+      .kpi-pag-add-pill {
+        padding: 4px 10px !important;
+        border-radius: 20px !important;
+        border: 1px dashed var(--sti-blue, #0284c7) !important;
+        background: rgba(2, 132, 199, 0.05) !important;
+        color: var(--sti-blue, #0284c7) !important;
+        font-size: 0.78rem !important;
+        font-weight: 700 !important;
+        cursor: pointer !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 4px !important;
+      }
+      [data-theme="dark"] .kpi-pag-add-pill {
+        border-color: #38bdf8 !important;
+        color: #38bdf8 !important;
+        background: rgba(56, 189, 248, 0.1) !important;
+      }
+
+      /* Table Container on mobile */
+      #kpi-table-card .dynamic-table,
+      .dynamic-table:has(#kpi-body) {
+        border: none !important;
+        background: transparent !important;
+        box-shadow: none !important;
+        overflow: visible !important;
+        width: 100% !important;
+      }
+      #kpi-table-card table,
+      .dynamic-table:has(#kpi-body) table {
+        display: block !important;
+        width: 100% !important;
+        min-width: 0 !important;
+        border: none !important;
+        background: transparent !important;
+      }
+      #kpi-table-card thead,
+      .dynamic-table:has(#kpi-body) thead {
+        display: none !important;
+      }
+      #kpi-body {
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 12px !important;
+        width: 100% !important;
+        background: transparent !important;
+      }
+
+      /* KPI Card Grid */
+      #kpi-body tr {
+        display: grid !important;
+        grid-template-columns: 1fr auto !important;
+        grid-template-areas:
+          "num action"
+          "ind ind"
+          "target target"
+          "method method" !important;
+        gap: 12px 8px !important;
+        padding: 16px !important;
+        background: var(--bg-card, #ffffff) !important;
+        border: 1px solid var(--border, #cbd5e1) !important;
+        border-radius: 12px !important;
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04) !important;
+        box-sizing: border-box !important;
+        width: 100% !important;
+        max-width: 100% !important;
+      }
+      [data-theme="dark"] #kpi-body tr {
+        background: var(--bg-card, #1E293B) !important;
+        border-color: var(--border, #334155) !important;
+      }
+
+      /* Pagination visibility for cards */
+      #kpi-body tr.kpi-card-hidden {
+        display: none !important;
+      }
+      #kpi-body tr.kpi-card-active {
+        display: grid !important;
+      }
+
+      #kpi-body tr td {
+        display: block !important;
+        padding: 0 !important;
+        border: none !important;
+        background: transparent !important;
+        box-sizing: border-box !important;
+        width: 100% !important;
+      }
+
+      .kpi-cell-num {
+        grid-area: num !important;
+        display: flex !important;
+        align-items: center !important;
+        width: auto !important;
+      }
+      .kpi-mobile-num {
+        display: inline-flex !important;
+        align-items: center !important;
+        padding: 4px 12px !important;
+        background: rgba(2, 132, 199, 0.1) !important;
+        color: var(--sti-blue, #0284c7) !important;
+        border-radius: 9999px !important;
+        font-size: 0.82rem !important;
+        font-weight: 700 !important;
+        letter-spacing: 0.3px !important;
+      }
+      [data-theme="dark"] .kpi-mobile-num {
+        background: rgba(56, 189, 248, 0.15) !important;
+        color: #38bdf8 !important;
+      }
+
+      .kpi-cell-action {
+        grid-area: action !important;
+        display: flex !important;
+        justify-content: flex-end !important;
+        align-items: center !important;
+        width: auto !important;
+      }
+      .kpi-cell-action .btn-delete-kpi {
+        padding: 4px 10px !important;
+        font-size: 0.85rem !important;
+        color: #ef4444 !important;
+        border-color: #fca5a5 !important;
+        border-radius: 6px !important;
+        background: transparent !important;
+        min-height: 32px !important;
+        min-width: 32px !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        cursor: pointer !important;
+      }
+      [data-theme="dark"] .kpi-cell-action .btn-delete-kpi {
+        color: #f87171 !important;
+        border-color: #7f1d1d !important;
+      }
+
+      .kpi-cell-indicator {
+        grid-area: ind !important;
+      }
+      .kpi-cell-target {
+        grid-area: target !important;
+      }
+      .kpi-cell-method {
+        grid-area: method !important;
+      }
+
+      .kpi-mobile-lbl {
+        display: block !important;
+        font-size: 0.78rem !important;
+        font-weight: 600 !important;
+        color: var(--text-muted, #64748b) !important;
+        margin-bottom: 5px !important;
+        line-height: 1.2 !important;
+      }
+      [data-theme="dark"] .kpi-mobile-lbl {
+        color: #94a3b8 !important;
+      }
+
+      #kpi-body input.kpi-field {
+        width: 100% !important;
+        min-height: 42px !important;
+        font-size: 0.88rem !important;
+        border-radius: 8px !important;
+        box-sizing: border-box !important;
+        padding: 8px 12px !important;
       }
       .topbar-right {
         gap: 6px !important;
@@ -3714,10 +3997,23 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
               <button type="button" class="btn btn-outline btn-sm" id="btn-add-kpi" onclick="addKpiRow()">+ Add KPI</button>
             </div>
             <div class="card-body" style="padding: 20px;">
+              <!-- Mobile Pagination Bar for KPI -->
+              <div id="kpi-pagination" class="kpi-pagination-wrap" style="display: none;">
+                <div class="kpi-pag-row">
+                  <button type="button" class="btn btn-outline btn-sm kpi-pag-prev" onclick="changeKpiPage(-1)" disabled>← Prev</button>
+                  <div class="kpi-pag-info">
+                    <span id="kpi-pag-indicator" class="kpi-pag-indicator">KPI 1 of 1</span>
+                  </div>
+                  <button type="button" class="btn btn-outline btn-sm kpi-pag-next" onclick="changeKpiPage(1)" disabled>Next →</button>
+                </div>
+                <div id="kpi-pag-pills" class="kpi-pag-pills"></div>
+              </div>
+
               <div class="dynamic-table" style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px; overflow-x: auto;">
                 <table class="table" style="margin: 0; width: 100%; border-collapse: collapse; background: #ffffff;">
                   <thead>
                     <tr style="border-bottom: 1px solid #e2e8f0; background: #f8fafc;">
+                      <th class="kpi-th-num" style="display:none; width: 0; padding: 0;"></th>
                       <th style="padding: 10px 12px; font-size: 0.8rem; font-weight: 600; color: #475569;">Criteria / Indicator</th>
                       <th style="padding: 10px 12px; font-size: 0.8rem; font-weight: 600; color: #475569;">Target Metric</th>
                       <th style="padding: 10px 12px; font-size: 0.8rem; font-weight: 600; color: #475569;">Evaluation Method</th>
@@ -3726,10 +4022,20 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
                   </thead>
                   <tbody id="kpi-body">
                     <tr>
-                      <td style="padding: 10px 12px;"><input type="text" name="kpi_indicator[]" class="form-control kpi-field" placeholder="e.g. Number of Attendees"></td>
-                      <td style="padding: 10px 12px;"><input type="text" name="kpi_target[]" class="form-control kpi-field" placeholder="e.g. 500 Participants"></td>
-                      <td style="padding: 10px 12px;"><input type="text" name="kpi_method[]" class="form-control kpi-field" placeholder="e.g. Attendance Sheet"></td>
-                      <td style="text-align: center; padding: 10px 12px; vertical-align: middle;">
+                      <td class="kpi-cell-num"><span class="kpi-mobile-num">KPI #1</span></td>
+                      <td class="kpi-cell-indicator" style="padding: 10px 12px;">
+                        <label class="kpi-mobile-lbl">Criteria / Indicator</label>
+                        <input type="text" name="kpi_indicator[]" class="form-control kpi-field" placeholder="e.g. Number of Attendees">
+                      </td>
+                      <td class="kpi-cell-target" style="padding: 10px 12px;">
+                        <label class="kpi-mobile-lbl">Target Metric</label>
+                        <input type="text" name="kpi_target[]" class="form-control kpi-field" placeholder="e.g. 500 Participants">
+                      </td>
+                      <td class="kpi-cell-method" style="padding: 10px 12px;">
+                        <label class="kpi-mobile-lbl">Evaluation Method</label>
+                        <input type="text" name="kpi_method[]" class="form-control kpi-field" placeholder="e.g. Attendance Sheet">
+                      </td>
+                      <td class="kpi-cell-action" style="text-align: center; padding: 10px 12px; vertical-align: middle;">
                         <button type="button" class="btn btn-outline btn-sm btn-delete-kpi" onclick="removeKpiRow(this)" title="Delete KPI" disabled style="padding: 4px 8px; color: #ef4444; border-color: #fca5a5; line-height: 1; opacity: 0.4; cursor: not-allowed;">✕</button>
                       </td>
                     </tr>
@@ -6938,20 +7244,134 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       });
     }
 
+    // ── KPI Mobile Pagination & Dynamic Management ───────────────────
+    let currentKpiPage = 0;
+
+    function renumberKpiRows() {
+      const rows = document.querySelectorAll('#kpi-body tr');
+      rows.forEach((tr, idx) => {
+        const num = idx + 1;
+        const numEl = tr.querySelector('.kpi-mobile-num');
+        if (numEl) numEl.textContent = 'KPI #' + num;
+      });
+    }
+
+    function renderKpiPagination() {
+      const pagWrap = document.getElementById('kpi-pagination');
+      if (!pagWrap) return;
+
+      const rows = document.querySelectorAll('#kpi-body tr');
+      const total = rows.length;
+
+      if (total === 0) {
+        pagWrap.style.display = 'none';
+        currentKpiPage = 0;
+        return;
+      }
+
+      if (currentKpiPage >= total) {
+        currentKpiPage = total - 1;
+      }
+      if (currentKpiPage < 0) {
+        currentKpiPage = 0;
+      }
+
+      pagWrap.style.display = '';
+
+      const indicator = document.getElementById('kpi-pag-indicator');
+      if (indicator) {
+        indicator.textContent = `KPI ${currentKpiPage + 1} of ${total}`;
+      }
+
+      const btnPrev = pagWrap.querySelector('.kpi-pag-prev');
+      const btnNext = pagWrap.querySelector('.kpi-pag-next');
+      if (btnPrev) btnPrev.disabled = currentKpiPage === 0;
+      if (btnNext) btnNext.disabled = currentKpiPage === total - 1;
+
+      const pillsContainer = document.getElementById('kpi-pag-pills');
+      if (pillsContainer) {
+        let pillsHtml = '<span class="kpi-pag-pills-label">Pills:</span>';
+        for (let i = 0; i < total; i++) {
+          const activeClass = (i === currentKpiPage) ? ' active' : '';
+          pillsHtml += `<button type="button" class="kpi-pag-dot${activeClass}" onclick="goToKpiPage(${i})">${i + 1}</button>`;
+        }
+        pillsHtml += `<button type="button" class="kpi-pag-add-pill" onclick="addKpiRow();">+ Add</button>`;
+        pillsContainer.innerHTML = pillsHtml;
+      }
+
+      updateKpiCardVisibility();
+    }
+
+    function changeKpiPage(delta) {
+      const rows = document.querySelectorAll('#kpi-body tr');
+      const total = rows.length;
+      if (total <= 1) return;
+      const newPage = currentKpiPage + delta;
+      if (newPage >= 0 && newPage < total) {
+        currentKpiPage = newPage;
+        renderKpiPagination();
+      }
+    }
+
+    function goToKpiPage(index) {
+      const rows = document.querySelectorAll('#kpi-body tr');
+      const total = rows.length;
+      if (index >= 0 && index < total) {
+        currentKpiPage = index;
+        renderKpiPagination();
+      }
+    }
+
+    function updateKpiCardVisibility() {
+      const isMobile = window.innerWidth <= 767.98;
+      const rows = document.querySelectorAll('#kpi-body tr');
+      rows.forEach((row, idx) => {
+        if (isMobile) {
+          if (idx === currentKpiPage) {
+            row.classList.add('kpi-card-active');
+            row.classList.remove('kpi-card-hidden');
+          } else {
+            row.classList.remove('kpi-card-active');
+            row.classList.add('kpi-card-hidden');
+          }
+        } else {
+          row.classList.remove('kpi-card-hidden');
+          row.classList.remove('kpi-card-active');
+        }
+      });
+    }
+
     function addKpiRow(ind = '', target = '', method = '') {
       const tbody = document.getElementById('kpi-body');
       if (!tbody) return;
       const tr = document.createElement('tr');
       tr.innerHTML = `
-        <td style="padding: 10px 12px;"><input type="text" name="kpi_indicator[]" class="form-control kpi-field" placeholder="e.g. Number of Attendees" value="${escapeHtml(ind)}"></td>
-        <td style="padding: 10px 12px;"><input type="text" name="kpi_target[]" class="form-control kpi-field" placeholder="e.g. 500 Participants" value="${escapeHtml(target)}"></td>
-        <td style="padding: 10px 12px;"><input type="text" name="kpi_method[]" class="form-control kpi-field" placeholder="e.g. Attendance Sheet" value="${escapeHtml(method)}"></td>
-        <td style="text-align: center; padding: 10px 12px; vertical-align: middle;">
+        <td class="kpi-cell-num"><span class="kpi-mobile-num">KPI #</span></td>
+        <td class="kpi-cell-indicator" style="padding: 10px 12px;">
+          <label class="kpi-mobile-lbl">Criteria / Indicator</label>
+          <input type="text" name="kpi_indicator[]" class="form-control kpi-field" placeholder="e.g. Number of Attendees" value="${escapeHtml(ind)}">
+        </td>
+        <td class="kpi-cell-target" style="padding: 10px 12px;">
+          <label class="kpi-mobile-lbl">Target Metric</label>
+          <input type="text" name="kpi_target[]" class="form-control kpi-field" placeholder="e.g. 500 Participants" value="${escapeHtml(target)}">
+        </td>
+        <td class="kpi-cell-method" style="padding: 10px 12px;">
+          <label class="kpi-mobile-lbl">Evaluation Method</label>
+          <input type="text" name="kpi_method[]" class="form-control kpi-field" placeholder="e.g. Attendance Sheet" value="${escapeHtml(method)}">
+        </td>
+        <td class="kpi-cell-action" style="text-align: center; padding: 10px 12px; vertical-align: middle;">
           <button type="button" class="btn btn-outline btn-sm btn-delete-kpi" onclick="removeKpiRow(this)" title="Delete KPI" style="padding: 4px 8px; color: #ef4444; border-color: #fca5a5; line-height: 1;">✕</button>
         </td>
       `;
       tbody.appendChild(tr);
       checkKpiDeleteButtons();
+      renumberKpiRows();
+      const allRows = tbody.querySelectorAll('tr');
+      currentKpiPage = allRows.length - 1;
+      renderKpiPagination();
+      if (!ind && !target && !method) {
+        tr.querySelector('input[name="kpi_indicator[]"]')?.focus();
+      }
     }
 
     function removeKpiRow(btn) {
@@ -6962,11 +7382,41 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       const tr = btn.closest('tr');
       if (tr) tr.remove();
       checkKpiDeleteButtons();
+      renumberKpiRows();
+      const remainingRows = tbody.querySelectorAll('tr');
+      if (currentKpiPage >= remainingRows.length) {
+        currentKpiPage = remainingRows.length - 1;
+      }
+      renderKpiPagination();
     }
 
     function addKPI() {
       addKpiRow();
     }
+
+    window.addEventListener('resize', updateKpiCardVisibility);
+
+    document.addEventListener('DOMContentLoaded', function() {
+      const kpiBody = document.getElementById('kpi-body');
+      if (kpiBody) {
+        let touchStartX = 0;
+        let touchEndX = 0;
+        kpiBody.addEventListener('touchstart', function(e) {
+          if (e.changedTouches && e.changedTouches[0]) {
+            touchStartX = e.changedTouches[0].screenX;
+          }
+        }, { passive: true });
+        kpiBody.addEventListener('touchend', function(e) {
+          if (e.changedTouches && e.changedTouches[0]) {
+            touchEndX = e.changedTouches[0].screenX;
+            if (touchStartX - touchEndX > 45) changeKpiPage(1);
+            else if (touchEndX - touchStartX > 45) changeKpiPage(-1);
+          }
+        }, { passive: true });
+      }
+      renumberKpiRows();
+      renderKpiPagination();
+    });
 
     // ── Evaluation Tool ──────────────────────────────────────────────
     let questionsList = []; // Array of { question: "...", type: "rating"|"open_ended", category: "..." }
