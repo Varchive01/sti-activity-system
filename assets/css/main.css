@@ -10327,5 +10327,303 @@ div[style*="max-width: 750px"] {
   }
 }
 
+/* ── Combined Judging Criteria Mobile Pagination & Responsive Card ── */
+.criteria-mobile-pagination-wrap,
+#combined-criteria-pagination-ctrls {
+  display: none;
+}
+
+.crit-mobile-label {
+  display: none;
+}
+
+.crit-mobile-num-badge {
+  display: none;
+}
+
+.crit-desktop-num {
+  display: inline;
+}
+
+@media (max-width: 767.98px) {
+  .crit-desktop-num {
+    display: none !important;
+  }
+
+  .crit-mobile-num-badge {
+    display: inline-block !important;
+  }
+
+  .crit-mobile-label {
+    display: block !important;
+    font-size: 0.76rem !important;
+    font-weight: 600 !important;
+    color: var(--text-muted, #64748b) !important;
+    margin-bottom: 4px !important;
+  }
+
+  [data-theme="dark"] .crit-mobile-label {
+    color: #94a3b8 !important;
+  }
+
+  .criteria-dynamic-table,
+  #combined-criteria-table-wrap,
+  .dynamic-table:has(#combined-criteria-list-body) {
+    overflow: visible !important;
+    overflow-x: hidden !important;
+    border: none !important;
+    background: transparent !important;
+    margin-bottom: 6px !important;
+    padding: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  .criteria-dynamic-table table,
+  #combined-criteria-table-wrap table,
+  .dynamic-table:has(#combined-criteria-list-body) table {
+    display: block !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    border: none !important;
+  }
+
+  .criteria-dynamic-table thead,
+  #combined-criteria-table-wrap thead,
+  .dynamic-table:has(#combined-criteria-list-body) thead {
+    display: none !important;
+  }
+
+  #combined-criteria-list-body {
+    display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+
+  /* Non-active rows hidden on mobile so only 1 criterion is visible per page */
+  #combined-criteria-list-body tr {
+    display: none !important;
+  }
+
+  /* Active criterion card */
+  #combined-criteria-list-body tr.active-mobile-crit-page {
+    display: grid !important;
+    grid-template-columns: 1fr auto !important;
+    grid-template-areas:
+      "header action"
+      "name   name"
+      "score  score" !important;
+    gap: 10px 8px !important;
+    padding: 14px !important;
+    background: var(--bg-card, #ffffff) !important;
+    border: 1px solid var(--border, #cbd5e1) !important;
+    border-radius: 10px !important;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.04) !important;
+    box-sizing: border-box !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin-bottom: 8px !important;
+  }
+
+  [data-theme="dark"] #combined-criteria-list-body tr.active-mobile-crit-page {
+    background: var(--bg-card, #1E293B) !important;
+    border-color: var(--border, #334155) !important;
+  }
+
+  #combined-criteria-list-body tr td {
+    display: block !important;
+    padding: 0 !important;
+    border: none !important;
+    background: transparent !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
+  }
+
+  #combined-criteria-list-body tr td.crit-row-num {
+    grid-area: header !important;
+    width: auto !important;
+    text-align: left !important;
+    align-self: center !important;
+  }
+
+  #combined-criteria-list-body tr td.crit-row-num .crit-mobile-num-badge {
+    font-size: 0.8rem !important;
+    font-weight: 700 !important;
+    color: var(--primary, #0284c7) !important;
+    background: rgba(2, 132, 199, 0.1) !important;
+    padding: 3px 10px !important;
+    border-radius: 999px !important;
+  }
+
+  [data-theme="dark"] #combined-criteria-list-body tr td.crit-row-num .crit-mobile-num-badge {
+    color: #38bdf8 !important;
+    background: rgba(56, 189, 248, 0.15) !important;
+  }
+
+  #combined-criteria-list-body tr td.crit-cell-action {
+    grid-area: action !important;
+    width: auto !important;
+    text-align: right !important;
+    align-self: center !important;
+  }
+
+  #combined-criteria-list-body tr td.crit-cell-action .btn-remove-crit {
+    padding: 4px 10px !important;
+    font-size: 0.8rem !important;
+    color: #ef4444 !important;
+    border-color: #fca5a5 !important;
+    border-radius: 6px !important;
+    background: transparent !important;
+  }
+
+  [data-theme="dark"] #combined-criteria-list-body tr td.crit-cell-action .btn-remove-crit {
+    color: #f87171 !important;
+    border-color: #7f1d1d !important;
+  }
+
+  #combined-criteria-list-body tr td.crit-cell-name {
+    grid-area: name !important;
+    width: 100% !important;
+  }
+
+  #combined-criteria-list-body tr td.crit-cell-score {
+    grid-area: score !important;
+    width: 100% !important;
+  }
+
+  #combined-criteria-list-body tr td input {
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+    font-size: 0.85rem !important;
+  }
+
+  /* Pagination Bar Controls */
+  .criteria-mobile-pagination-wrap,
+  #combined-criteria-pagination-ctrls {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 8px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+    margin-bottom: 12px !important;
+  }
+
+  .crit-pag-row {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 8px !important;
+    padding: 6px 10px !important;
+    background: var(--bg-base, #f8fafc) !important;
+    border: 1px solid var(--border, #e2e8f0) !important;
+    border-radius: 8px !important;
+    box-sizing: border-box !important;
+    width: 100% !important;
+  }
+
+  [data-theme="dark"] .crit-pag-row {
+    background: var(--bg-base, #0F172A) !important;
+    border-color: var(--border, #334155) !important;
+  }
+
+  .crit-pag-nav-btn {
+    padding: 5px 12px !important;
+    font-size: 0.78rem !important;
+    font-weight: 600 !important;
+    border-radius: 6px !important;
+    white-space: nowrap !important;
+    min-height: 32px !important;
+  }
+
+  .crit-pag-indicator {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    text-align: center !important;
+    flex: 1 !important;
+  }
+
+  .crit-pag-badge {
+    font-size: 0.8rem !important;
+    font-weight: 600 !important;
+    color: var(--text-base, #1e293b) !important;
+  }
+
+  [data-theme="dark"] .crit-pag-badge {
+    color: var(--text-base, #f1f5f9) !important;
+  }
+
+  .crit-pag-quick-pills {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    flex-wrap: wrap !important;
+    gap: 6px !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+    padding: 2px 0 !important;
+  }
+
+  .crit-pag-dot {
+    width: 28px !important;
+    height: 28px !important;
+    border-radius: 50% !important;
+    border: 1px solid var(--border, #cbd5e1) !important;
+    background: var(--bg-card, #ffffff) !important;
+    color: var(--text-base, #475569) !important;
+    font-size: 0.76rem !important;
+    font-weight: 700 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    cursor: pointer !important;
+    transition: all 0.15s ease !important;
+    padding: 0 !important;
+  }
+
+  .crit-pag-dot.active {
+    background: var(--primary, #0284c7) !important;
+    color: #ffffff !important;
+    border-color: var(--primary, #0284c7) !important;
+    box-shadow: 0 1px 3px rgba(2, 132, 199, 0.4) !important;
+  }
+
+  [data-theme="dark"] .crit-pag-dot {
+    background: var(--bg-card, #1E293B) !important;
+    border-color: var(--border, #334155) !important;
+    color: #cbd5e1 !important;
+  }
+
+  [data-theme="dark"] .crit-pag-dot.active {
+    background: #38bdf8 !important;
+    color: #0f172a !important;
+    border-color: #38bdf8 !important;
+  }
+
+  .crit-pag-add-inline {
+    height: 28px !important;
+    padding: 2px 10px !important;
+    font-size: 0.74rem !important;
+    font-weight: 700 !important;
+    border-radius: 999px !important;
+    border: 1px dashed var(--primary, #0284c7) !important;
+    color: var(--primary, #0284c7) !important;
+    background: transparent !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    cursor: pointer !important;
+  }
+
+  [data-theme="dark"] .crit-pag-add-inline {
+    border-color: #38bdf8 !important;
+    color: #38bdf8 !important;
+  }
+}
+
 
 

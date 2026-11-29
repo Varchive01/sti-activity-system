@@ -1639,22 +1639,112 @@ function closeDigitalInvitationPreview() {
   if (modal) modal.style.display = 'none';
 }
 
-// ── 5. Combined Judging Criteria & Scoring System (List Format) ────────────
+// ── 5. Combined Judging Criteria & Scoring System (List Format & Mobile Pagination) ──
+let currentCriteriaMobilePage = 1;
+
+function getCriteriaRows() {
+  const container = document.getElementById('combined-criteria-list-body');
+  return container ? Array.from(container.querySelectorAll('tr')) : [];
+}
+
+function setCriteriaMobilePage(pageNum) {
+  const rows = getCriteriaRows();
+  if (!rows.length) return;
+  currentCriteriaMobilePage = Math.max(1, Math.min(pageNum, rows.length));
+  updateCriteriaMobilePagination();
+}
+
+function changeCriteriaMobilePage(delta) {
+  setCriteriaMobilePage(currentCriteriaMobilePage + delta);
+}
+
+function updateCriteriaMobilePagination() {
+  const container = document.getElementById('combined-criteria-list-body');
+  if (!container) return;
+
+  const rows = Array.from(container.querySelectorAll('tr'));
+  const total = rows.length || 1;
+
+  if (currentCriteriaMobilePage > total) {
+    currentCriteriaMobilePage = total;
+  }
+  if (currentCriteriaMobilePage < 1) {
+    currentCriteriaMobilePage = 1;
+  }
+
+  // Toggle active class on rows for mobile pagination
+  rows.forEach((row, idx) => {
+    if (idx + 1 === currentCriteriaMobilePage) {
+      row.classList.add('active-mobile-crit-page');
+    } else {
+      row.classList.remove('active-mobile-crit-page');
+    }
+  });
+
+  // Locate or dynamically create pagination controls container
+  let pagContainer = document.getElementById('combined-criteria-pagination-ctrls');
+  if (!pagContainer) {
+    const tableWrap = container.closest('.dynamic-table');
+    if (tableWrap && tableWrap.parentNode) {
+      pagContainer = document.createElement('div');
+      pagContainer.id = 'combined-criteria-pagination-ctrls';
+      pagContainer.className = 'criteria-mobile-pagination-wrap';
+      tableWrap.parentNode.insertBefore(pagContainer, tableWrap.nextSibling);
+    }
+  }
+
+  if (!pagContainer) return;
+
+  const isFirst = currentCriteriaMobilePage <= 1;
+  const isLast = currentCriteriaMobilePage >= total;
+
+  let dotsHtml = '';
+  for (let i = 1; i <= total; i++) {
+    const isActive = (i === currentCriteriaMobilePage);
+    dotsHtml += `<button type="button" class="crit-pag-dot ${isActive ? 'active' : ''}" onclick="setCriteriaMobilePage(${i})" title="Go to Criterion ${i}">${i}</button>`;
+  }
+
+  pagContainer.innerHTML = `
+    <div class="crit-pag-row">
+      <button type="button" class="btn btn-outline btn-sm crit-pag-nav-btn" onclick="changeCriteriaMobilePage(-1)" ${isFirst ? 'disabled' : ''} aria-label="Previous Criterion">
+        ← Prev
+      </button>
+      <div class="crit-pag-indicator">
+        <span class="crit-pag-badge">Criterion <strong>${currentCriteriaMobilePage}</strong> of <strong>${total}</strong></span>
+      </div>
+      <button type="button" class="btn btn-outline btn-sm crit-pag-nav-btn" onclick="changeCriteriaMobilePage(1)" ${isLast ? 'disabled' : ''} aria-label="Next Criterion">
+        Next →
+      </button>
+    </div>
+    <div class="crit-pag-quick-pills">
+      <span class="crit-pag-pills-label" style="font-size:0.74rem; font-weight:600; color:var(--text-muted, #64748b);">Pills:</span>
+      ${dotsHtml}
+      <button type="button" class="crit-pag-add-inline" onclick="addCriteriaListRow('', '')" title="Add another criterion">+ Add</button>
+    </div>
+  `;
+}
+
 function addCriteriaListRow(criterion = '', weight = '', skipSync = false) {
   const container = document.getElementById('combined-criteria-list-body');
   if (!container) return;
 
   const tr = document.createElement('tr');
+  tr.className = 'criteria-list-row';
   tr.innerHTML = `
-    <td style="width:44px; text-align:center; font-weight:700; color:var(--text-muted, #64748b);" class="crit-row-num">#</td>
-    <td>
+    <td style="width:44px; text-align:center; font-weight:700; color:var(--text-muted, #64748b);" class="crit-row-num">
+      <span class="crit-desktop-num">#</span>
+      <span class="crit-mobile-num-badge">Criterion #</span>
+    </td>
+    <td class="crit-cell-name">
+      <label class="crit-mobile-label">Judging Criterion (List Item)</label>
       <input type="text" class="form-control crit-item-name" placeholder="e.g. Creativity & Technical Execution" value="${criterion.replace(/"/g, '&quot;')}" oninput="syncCombinedCriteriaToTextareas()">
     </td>
-    <td style="width:160px;">
+    <td class="crit-cell-score" style="width:160px;">
+      <label class="crit-mobile-label">Scoring Weight / Points</label>
       <input type="text" class="form-control crit-item-score" placeholder="e.g. 40% or 40 pts" value="${weight.replace(/"/g, '&quot;')}" oninput="syncCombinedCriteriaToTextareas()">
     </td>
-    <td style="width:44px; text-align:center;">
-      <button type="button" class="btn btn-outline btn-sm" onclick="removeCriteriaListRow(this)">✕</button>
+    <td class="crit-cell-action" style="width:44px; text-align:center;">
+      <button type="button" class="btn btn-outline btn-sm btn-remove-crit" onclick="removeCriteriaListRow(this)" title="Remove criterion">✕</button>
     </td>
   `;
   container.appendChild(tr);
@@ -1662,23 +1752,46 @@ function addCriteriaListRow(criterion = '', weight = '', skipSync = false) {
   if (!skipSync) {
     syncCombinedCriteriaToTextareas();
   }
+
+  // Automatically switch to the newly created criterion on mobile
+  const rows = container.querySelectorAll('tr');
+  currentCriteriaMobilePage = rows.length;
+  updateCriteriaMobilePagination();
 }
 
 function removeCriteriaListRow(btn) {
   const container = document.getElementById('combined-criteria-list-body');
   if (!container) return;
-  if (container.querySelectorAll('tr').length > 1) {
-    btn.closest('tr')?.remove();
+  const rows = container.querySelectorAll('tr');
+  if (rows.length > 1) {
+    const tr = btn.closest('tr');
+    const rowIdx = Array.from(rows).indexOf(tr);
+    tr?.remove();
     renumberCriteriaListRows();
     syncCombinedCriteriaToTextareas();
+
+    const remainingRows = container.querySelectorAll('tr');
+    if (currentCriteriaMobilePage > remainingRows.length) {
+      currentCriteriaMobilePage = remainingRows.length;
+    } else if (currentCriteriaMobilePage > rowIdx + 1) {
+      currentCriteriaMobilePage = Math.max(1, currentCriteriaMobilePage - 1);
+    }
+    updateCriteriaMobilePagination();
   }
 }
 
 function renumberCriteriaListRows() {
   const rows = document.querySelectorAll('#combined-criteria-list-body tr');
   rows.forEach((tr, idx) => {
-    const numCell = tr.querySelector('.crit-row-num');
-    if (numCell) numCell.textContent = (idx + 1) + '.';
+    const num = idx + 1;
+    const desktopNum = tr.querySelector('.crit-desktop-num');
+    const mobileBadge = tr.querySelector('.crit-mobile-num-badge');
+    if (desktopNum) desktopNum.textContent = num + '.';
+    if (mobileBadge) mobileBadge.textContent = 'Criterion #' + num;
+    if (!desktopNum && !mobileBadge) {
+      const numCell = tr.querySelector('.crit-row-num');
+      if (numCell) numCell.textContent = num + '.';
+    }
   });
 }
 
@@ -1744,7 +1857,10 @@ function hydrateCombinedCriteriaListFromTextareas() {
     !(currentRows[0].querySelector('.crit-item-name')?.value || '').trim() &&
     !(currentRows[0].querySelector('.crit-item-score')?.value || '').trim());
 
-  if (currentRows.length > 0 && !isOnlyBlankRow) return;
+  if (currentRows.length > 0 && !isOnlyBlankRow) {
+    updateCriteriaMobilePagination();
+    return;
+  }
 
   const critVal = (document.getElementById('f7_criteria')?.value || '').trim();
   const scoreVal = (document.getElementById('f7_scoring')?.value || '').trim();
@@ -1752,6 +1868,8 @@ function hydrateCombinedCriteriaListFromTextareas() {
   if (!critVal && !scoreVal) {
     if (currentRows.length === 0) {
       addCriteriaListRow('', '', true);
+    } else {
+      updateCriteriaMobilePagination();
     }
     return;
   }
@@ -1777,8 +1895,12 @@ function hydrateCombinedCriteriaListFromTextareas() {
       }
     });
     renumberCriteriaListRows();
+    currentCriteriaMobilePage = 1;
+    updateCriteriaMobilePagination();
   } else if (currentRows.length === 0) {
     addCriteriaListRow('', '', true);
+  } else {
+    updateCriteriaMobilePagination();
   }
 }
 
@@ -1788,6 +1910,9 @@ window.removeCriteriaListRow = removeCriteriaListRow;
 window.renumberCriteriaListRows = renumberCriteriaListRows;
 window.syncCombinedCriteriaToTextareas = syncCombinedCriteriaToTextareas;
 window.hydrateCombinedCriteriaListFromTextareas = hydrateCombinedCriteriaListFromTextareas;
+window.setCriteriaMobilePage = setCriteriaMobilePage;
+window.changeCriteriaMobilePage = changeCriteriaMobilePage;
+window.updateCriteriaMobilePagination = updateCriteriaMobilePagination;
 
 // Initialize Phase 2 & Phase 3 listeners on DOMContentLoaded
 function injectStakeholderEvaluationSelector() {
@@ -1926,6 +2051,7 @@ function initPhase2ProposalEnhancements() {
   injectStakeholderEvaluationSelector();
   refreshEncodedOrganizerDropdowns();
   hydrateCombinedCriteriaListFromTextareas();
+  updateCriteriaMobilePagination();
   renderScheduleTimelineCalendar();
 
   // Keep organizer dropdowns and schedule calendar synced when inputs change

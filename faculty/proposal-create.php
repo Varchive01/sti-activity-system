@@ -3465,7 +3465,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
                     <button type="button" class="btn btn-outline btn-sm" onclick="addCriteriaListRow('', '')">+ Add Criterion</button>
                   </div>
                 </div>
-                <div class="dynamic-table" style="margin-bottom:10px;">
+                <div class="dynamic-table criteria-dynamic-table" id="combined-criteria-table-wrap" style="margin-bottom:10px;">
                   <table>
                     <thead>
                       <tr>
@@ -3478,6 +3478,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
                     <tbody id="combined-criteria-list-body"></tbody>
                   </table>
                 </div>
+                <div id="combined-criteria-pagination-ctrls" class="criteria-mobile-pagination-wrap"></div>
                 <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:12px;">
                   <div>
                     <label class="form-label" style="font-size:0.78rem;">Formatted Criteria List <span class="text-danger">*</span></label>
