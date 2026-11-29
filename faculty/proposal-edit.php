@@ -3820,7 +3820,7 @@ $s8SelectStyle = $s8Editable ? '' : 'style="pointer-events: none; background:var
                     <?php endif; ?>
                   </div>
                 </div>
-                <div class="dynamic-table criteria-dynamic-table" id="combined-criteria-table-wrap" style="margin-bottom:10px;">
+                <div class="dynamic-table" style="margin-bottom:10px;">
                   <table>
                     <thead>
                       <tr>
@@ -3833,7 +3833,6 @@ $s8SelectStyle = $s8Editable ? '' : 'style="pointer-events: none; background:var
                     <tbody id="combined-criteria-list-body"></tbody>
                   </table>
                 </div>
-                <div id="combined-criteria-pagination-ctrls" class="criteria-mobile-pagination-wrap"></div>
                 <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:12px;">
                   <div>
                     <label class="form-label" style="font-size:0.78rem;">Formatted Criteria List <span class="text-danger">*</span></label>
