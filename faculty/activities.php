@@ -136,41 +136,6 @@ try {
 <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/main.css?v=<?= time() ?>">
 <style>
   @media (max-width: 767.98px) {
-    .topbar {
-      height: auto !important;
-      min-height: 52px !important;
-      max-height: none !important;
-      padding: 8px 12px !important;
-      display: flex !important;
-      flex-wrap: wrap !important;
-      align-items: center !important;
-      justify-content: space-between !important;
-      gap: 8px !important;
-    }
-    .topbar .page-title {
-      font-size: 0.95rem !important;
-      max-width: none !important;
-      white-space: normal !important;
-    }
-    .topbar-right {
-      display: flex !important;
-      flex-wrap: wrap !important;
-      align-items: center !important;
-      justify-content: flex-end !important;
-      gap: 6px !important;
-    }
-    .topbar-right .btn,
-    .topbar-right a.btn,
-    .topbar-right button.btn {
-      white-space: nowrap !important;
-      font-size: 0.78rem !important;
-      padding: 5px 10px !important;
-      height: 32px !important;
-      display: inline-flex !important;
-      align-items: center !important;
-      justify-content: center !important;
-    }
-
     .filters {
       flex-direction: column !important;
       align-items: stretch !important;
@@ -262,20 +227,6 @@ try {
   }
 
   @media (max-width: 520px) {
-    .topbar-right {
-      width: 100% !important;
-      justify-content: flex-start !important;
-      padding-top: 6px !important;
-      border-top: 1px dashed var(--border, #e2e8f0) !important;
-    }
-    .topbar-right .btn,
-    .topbar-right a.btn,
-    .topbar-right button.btn {
-      flex: 1 1 auto !important;
-      font-size: 0.74rem !important;
-      padding: 4px 8px !important;
-      text-align: center !important;
-    }
     .activity-table td .btn {
       flex: 1 1 100% !important;
       width: 100% !important;
@@ -693,6 +644,12 @@ try {
     </div>
   </header>
   <div class="content">
+
+    <!-- Mobile Page Action Toolbar (Rendered cleanly below topbar on mobile) -->
+    <div class="mobile-page-actions">
+      <button type="button" class="btn btn-outline btn-sm" onclick="openUniversalArchiveModal()" title="Archive completed activities by month or overall"><span>📦</span> Universal Archive</button>
+      <a href="<?= BASE_URL ?>/faculty/proposal-create.php" class="btn btn-primary btn-sm">+ New Proposal</a>
+    </div>
 
     <form method="GET" class="filters">
       <input type="text" name="q" class="form-control" placeholder="Search activities…" value="<?= htmlspecialchars($search) ?>">

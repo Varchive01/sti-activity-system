@@ -792,46 +792,6 @@ $history = $logs->fetchAll();
         text-align: center !important;
       }
 
-      /* Responsive Topbar on Mobile */
-      .topbar {
-        height: auto !important;
-        min-height: 52px !important;
-        max-height: none !important;
-        padding: 8px 12px !important;
-        display: flex !important;
-        flex-wrap: wrap !important;
-        align-items: center !important;
-        justify-content: space-between !important;
-        gap: 8px !important;
-      }
-
-      .topbar .page-title {
-        font-size: 0.95rem !important;
-        max-width: none !important;
-        overflow: visible !important;
-        white-space: normal !important;
-      }
-
-      .topbar-right {
-        display: flex !important;
-        flex-wrap: wrap !important;
-        align-items: center !important;
-        justify-content: flex-end !important;
-        gap: 6px !important;
-      }
-
-      .topbar-right .btn,
-      .topbar-right a.btn,
-      .topbar-right button.btn {
-        white-space: nowrap !important;
-        font-size: 0.78rem !important;
-        padding: 5px 10px !important;
-        height: 32px !important;
-        display: inline-flex !important;
-        align-items: center !important;
-        justify-content: center !important;
-      }
-
       /* Card Header & Evaluation Actions on Mobile */
       .card-header {
         display: flex !important;
@@ -873,25 +833,6 @@ $history = $logs->fetchAll();
       #ratingFilter {
         width: 100% !important;
         max-width: 100% !important;
-      }
-    }
-
-    @media (max-width: 520px) {
-      .topbar-right {
-        width: 100% !important;
-        justify-content: flex-start !important;
-        gap: 6px !important;
-        padding-top: 6px !important;
-        border-top: 1px dashed var(--border, #e2e8f0) !important;
-      }
-
-      .topbar-right .btn,
-      .topbar-right a.btn,
-      .topbar-right button.btn {
-        flex: 1 1 auto !important;
-        font-size: 0.74rem !important;
-        padding: 4px 8px !important;
-        text-align: center !important;
       }
     }
 
@@ -944,6 +885,18 @@ $history = $logs->fetchAll();
       </div>
     </header>
     <div class="content">
+
+      <!-- Mobile Page Action Toolbar (Rendered cleanly below topbar on mobile) -->
+      <div class="mobile-page-actions">
+        <a href="<?= BASE_URL ?>/faculty/activities.php" class="btn btn-outline btn-sm">← Back</a>
+        <?php if ($activity['status'] === 'completed'): ?>
+          <a href="<?= BASE_URL ?>/faculty/generate-report.php?activity_id=<?= $id ?>" class="btn btn-outline btn-sm">📊 KPI Report</a>
+        <?php endif; ?>
+        <button type="button" class="btn btn-outline btn-sm" onclick="exportProposalPdf()" title="Download formal PDF document">📄 Export PDF</button>
+        <?php if (in_array($activity['status'] ?? '', ['draft', 'submitted', 'returned_for_revision'], true) && canUserAccessActivity((int)$id, 'modify', (int)$user['id'], $user['role'], $user['dept'] ?? '')): ?>
+          <a href="<?= BASE_URL ?>/faculty/proposal-edit.php?id=<?= $id ?>" class="btn btn-primary btn-sm">Edit Proposal</a>
+        <?php endif; ?>
+      </div>
 
       <!-- Tabs Navigation -->
       <?php

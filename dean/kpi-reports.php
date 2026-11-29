@@ -192,34 +192,6 @@ $monthly = $monthlyStmt->fetchAll(PDO::FETCH_ASSOC);
       }
     }
     @media (max-width: 640px) {
-      .topbar {
-        height: auto !important;
-        min-height: 56px !important;
-        max-height: none !important;
-        padding: 10px 14px !important;
-        flex-wrap: wrap !important;
-        gap: 8px !important;
-      }
-      .topbar-right {
-        width: 100%;
-        justify-content: flex-end;
-      }
-      .topbar-filter-form {
-        width: 100% !important;
-        order: 10;
-        margin-top: 4px;
-        padding-top: 8px;
-        border-top: 1px solid var(--border);
-        display: flex;
-        gap: 6px;
-      }
-      .topbar-filter-form select[name="year"] {
-        flex: 1;
-        min-width: 75px;
-      }
-      .topbar-filter-form .btn {
-        flex-shrink: 0;
-      }
       .month-bar-wrap {
         min-width: 480px;
       }
@@ -254,6 +226,23 @@ $monthly = $monthlyStmt->fetchAll(PDO::FETCH_ASSOC);
     </div>
     </header>
     <div class="content">
+
+      <!-- Mobile Filter Toolbar (Rendered cleanly below topbar on mobile) -->
+      <form method="GET" class="mobile-page-actions" style="margin-bottom:14px;">
+        <select name="department" class="form-control" style="flex:2;min-width:140px;height:36px;font-size:0.82rem;">
+          <option value="all" <?= ($deptFilter === 'all' || empty($deptFilter)) ? 'selected' : '' ?>>All Departments</option>
+          <option value="IT Department" <?= ($deptFilter === 'IT Department' || $deptFilter === 'IT') ? 'selected' : '' ?>>IT Department</option>
+          <option value="G.E. Department" <?= ($deptFilter === 'G.E. Department' || $deptFilter === 'GE') ? 'selected' : '' ?>>G.E. Department</option>
+          <option value="THM Department" <?= ($deptFilter === 'THM Department' || $deptFilter === 'THM') ? 'selected' : '' ?>>THM Department</option>
+        </select>
+        <select name="year" class="form-control" style="flex:1;min-width:70px;height:36px;font-size:0.82rem;">
+          <option value="2026" selected>2026</option>
+        </select>
+        <button type="submit" class="btn btn-primary btn-sm" style="flex:0 0 auto;height:36px;padding:0 14px;">Apply</button>
+        <?php if ($deptFilter !== 'all'): ?>
+          <a href="kpi-reports.php" class="btn btn-outline btn-sm" style="flex:0 0 auto;height:36px;display:inline-flex;align-items:center;padding:0 12px;">Reset</a>
+        <?php endif; ?>
+      </form>
       <?php include __DIR__ . '/../includes/phase4-statistical-dashboard.php'; ?>
 
       <!-- Individual Activity KPI Report & AI Insights -->

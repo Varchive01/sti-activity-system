@@ -1330,6 +1330,19 @@ try {
 
   <div class="content">
 
+    <!-- Mobile Filter Toolbar (Rendered cleanly below topbar on mobile) -->
+    <form method="GET" class="mobile-page-actions" style="margin-bottom:14px;">
+      <select name="year" class="form-control" style="flex:1;min-width:85px;height:36px;font-size:0.82rem;">
+        <option value="all" <?= $selectedYear === 'all' ? 'selected' : '' ?>>All Years</option><?php foreach ($availableYears as $yr): ?><option value="<?= $yr ?>" <?= (string)$selectedYear === (string)$yr ? 'selected' : '' ?>><?= $yr ?></option><?php endforeach; ?>
+      </select>
+      <select name="period" class="form-control" style="flex:2;min-width:130px;height:36px;font-size:0.82rem;">
+        <option value="all" <?= $selectedPeriod === 'all' ? 'selected' : '' ?>>Whole Year</option>
+        <option value="1st_sem" <?= $selectedPeriod === '1st_sem' ? 'selected' : '' ?>>1st Sem (Jun–Oct)</option>
+        <option value="2nd_sem" <?= $selectedPeriod === '2nd_sem' ? 'selected' : '' ?>>2nd Sem (Nov–Mar)</option>
+      </select>
+      <button type="submit" class="btn btn-primary btn-sm" style="flex:0 0 auto;height:36px;padding:0 14px;">Apply</button>
+    </form>
+
     <!-- Role-Specific Dashboard Welcome Banner -->
     <?php include __DIR__ . '/../includes/dashboard-welcome-banner.php'; ?>
 

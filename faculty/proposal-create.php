@@ -3061,6 +3061,11 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       </div>
     </header>
     <div class="content">
+
+      <!-- Mobile Page Action Toolbar (Rendered cleanly below topbar on mobile) -->
+      <div class="mobile-page-actions">
+        <a href="<?= BASE_URL ?>/faculty/dashboard.php" class="btn btn-outline btn-sm">← Back to Dashboard</a>
+      </div>
       <?php if (isset($_GET['error']) && $_GET['error'] === 'past_date'): ?>
         <div class="alert alert-danger" style="margin-bottom:20px; border-left:6px solid #dc3545; background:#fff5f5; color:#742a2a; border-radius:8px; padding:16px 20px; border:1px solid #feb2b2;">
           <strong>⚠️ Invalid Date:</strong> Event date must be tomorrow or a future date. Today and past dates are not permitted.

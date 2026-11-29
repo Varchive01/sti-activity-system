@@ -691,6 +691,18 @@ $proposalPdfData = [
   </header>
 
   <div class="content">
+
+    <!-- Mobile Page Action Toolbar (Rendered cleanly below topbar on mobile) -->
+    <div class="mobile-page-actions">
+      <a href="<?= $backUrl ?>" class="btn btn-outline btn-sm">← Back</a>
+      <button type="button" class="btn btn-outline btn-sm" onclick="exportProposalPdf()">📄 Export PDF</button>
+      <?php if ($canEditProposal): ?>
+      <a href="<?= BASE_URL ?>/faculty/proposal-edit.php?id=<?= $id ?>" class="btn btn-primary btn-sm">Edit Proposal</a>
+      <?php endif; ?>
+      <?php if ($activity['status'] === 'draft' && $canEditProposal): ?>
+      <button type="button" class="btn btn-danger btn-sm" onclick="confirmDeleteDraft(<?= (int)$id ?>, '<?= htmlspecialchars(addslashes($activity['title']), ENT_QUOTES) ?>')">Delete Draft</button>
+      <?php endif; ?>
+    </div>
     <?php if (!empty($activity['revision_notes'])): ?>
       <?php
         $isRejected = ($activity['status'] === 'rejected');

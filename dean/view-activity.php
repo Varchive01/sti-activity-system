@@ -141,6 +141,15 @@ body, body *, h1, h2, h3, h4, h5, h6, .page-title, .card-header h2, .card-header
   </header>
   <div class="content">
 
+    <!-- Mobile Page Action Toolbar (Rendered cleanly below topbar on mobile) -->
+    <div class="mobile-page-actions">
+      <a href="<?= BASE_URL ?>/dean/activities.php" class="btn btn-outline btn-sm">← Back</a>
+      <?php if ($activity['status'] === 'pending_final_approval'): ?>
+        <a href="<?= BASE_URL ?>/dean/review.php?id=<?= $activity['id'] ?>" class="btn btn-primary btn-sm">Review Proposal</a>
+      <?php endif; ?>
+      <button type="button" class="btn btn-outline btn-sm" onclick="exportProposalPdf()" title="Download formal PDF document">📄 Export PDF</button>
+    </div>
+
     <!-- Tabs Navigation -->
     <?php
     $showTabs = ($activity['status'] === 'completed' || $postEvent);

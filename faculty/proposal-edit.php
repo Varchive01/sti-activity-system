@@ -3134,6 +3134,11 @@ $s8SelectStyle = $s8Editable ? '' : 'style="pointer-events: none; background:var
     </header>
     <div class="content">
 
+      <!-- Mobile Page Action Toolbar (Rendered cleanly below topbar on mobile) -->
+      <div class="mobile-page-actions">
+        <a href="<?= BASE_URL ?>/faculty/proposal-view.php?id=<?= $id ?>" class="btn btn-outline btn-sm">← Cancel</a>
+      </div>
+
       <?php if (isset($_GET['shared']) && $_GET['shared'] === '1'): ?>
         <div class="alert alert-success" style="margin-bottom:20px; border-left:6px solid #10b981; background:#ecfdf5; color:#065f46; border-radius:8px; padding:16px 20px; border:1px solid #a7f3d0; display:flex; align-items:center; gap:10px;">
           <span style="font-size:1.4rem;">🎉</span>

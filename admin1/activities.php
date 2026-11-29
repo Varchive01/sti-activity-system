@@ -95,6 +95,11 @@ $activities = $acts->fetchAll();
     </header>
     <div class="content">
 
+      <!-- Mobile Page Action Toolbar (Rendered cleanly below topbar on mobile) -->
+      <div class="mobile-page-actions">
+        <button type="button" class="btn btn-outline btn-sm" onclick="openUniversalArchiveModal()" title="Archive completed activities by month or overall"><span>📦</span> Universal Archive</button>
+      </div>
+
       <!-- Search & Filters -->
       <form method="GET" class="filters">
         <input type="text" name="q" class="form-control" placeholder="Search activities…" value="<?= htmlspecialchars($search) ?>" style="max-width:280px;">

@@ -557,13 +557,13 @@ if ($activityId > 0) {
           align-items: center !important;
           justify-content: space-between !important;
           gap: 12px;
-          flex-wrap: wrap;
+          flex-wrap: nowrap;
         }
         header.topbar .topbar-right {
           display: flex !important;
           align-items: center !important;
           gap: 10px;
-          flex-wrap: wrap;
+          flex-wrap: nowrap;
           margin-left: auto;
         }
         .main-wrap,
@@ -696,6 +696,13 @@ if ($activityId > 0) {
           </div>
         </header>
         <div class="content">
+
+          <!-- Mobile Page Action Toolbar (Rendered cleanly below topbar on mobile) -->
+          <div class="mobile-page-actions">
+            <button class="btn btn-primary btn-sm" onclick="exportReportToPdf()">📄 Export PDF</button>
+            <a href="?activity_id=<?= $activityId ?>&export=csv" class="btn btn-outline btn-sm">📥 Export CSV</a>
+            <a href="<?= htmlspecialchars($backFallbackUrl) ?>" onclick="if (window.opener) { window.close(); return false; } else if (document.referrer && document.referrer.indexOf(window.location.host) !== -1 && window.history.length > 1) { history.back(); return false; }" class="btn btn-outline btn-sm">← Back</a>
+          </div>
           <div class="report-header">
             <div style="font-family:'Plus Jakarta Sans',sans-serif; font-size:1.35rem; font-weight:800;">STI College Marikina</div>
             <div style="font-size:1.1rem; font-weight:700; color:var(--accent); margin-top:4px;">Academic Activity KPI Report</div>
@@ -1973,6 +1980,12 @@ $bodyTheme = $themeMap[$user['role']] ?? 'theme-dean';
     </div>
   </header>
   <div class="content">
+
+    <!-- Mobile Page Action Toolbar (Rendered cleanly below topbar on mobile) -->
+    <div class="mobile-page-actions">
+      <button class="btn btn-primary btn-sm" onclick="exportReportToPdf()">📄 Export PDF</button>
+      <a href="?year=<?= $filterYear ?>&department=<?= urlencode($filterDept) ?>&status=<?= urlencode($filterStatus) ?>&source=<?= urlencode($filterSource) ?>&export=csv" class="btn btn-outline btn-sm">📊 Export CSV</a>
+    </div>
 
     <!-- Filters -->
     <form method="GET" class="filter-bar">

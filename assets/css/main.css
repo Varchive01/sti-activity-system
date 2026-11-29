@@ -2343,13 +2343,6 @@ textarea:disabled {
     align-items: center !important;
     justify-content: space-between !important;
   }
-  .topbar:has(.topbar-filter-form) {
-    height: auto !important;
-    max-height: none !important;
-    flex-wrap: wrap !important;
-    padding-top: 8px !important;
-    padding-bottom: 8px !important;
-  }
   .topbar .page-title {
     font-size: 1.05rem !important;
     gap: 8px !important;
@@ -2500,12 +2493,6 @@ textarea:disabled {
     flex-wrap: nowrap !important;
     align-items: center !important;
     justify-content: space-between !important;
-  }
-  .topbar:has(.topbar-filter-form) {
-    height: auto !important;
-    max-height: none !important;
-    flex-wrap: wrap !important;
-    padding: 6px 10px !important;
   }
   .mobile-nav-toggle {
     width: 34px !important;
@@ -6007,13 +5994,6 @@ img, video, canvas, svg {
     top: 0 !important;
     z-index: 1020 !important;
     overflow: visible !important;
-  }
-
-  .topbar:has(.topbar-filter-form) {
-    height: auto !important;
-    max-height: none !important;
-    flex-wrap: wrap !important;
-    padding: 8px 12px !important;
   }
 
   .mobile-nav-toggle {
@@ -11688,64 +11668,90 @@ div[style*="max-width: 750px"] {
    Eliminates all horizontal sliding, overflowing tables, cut-off badges, and rigid column widths.
    ========================================================================== */
 @media (max-width: 767.98px) {
-  /* 0. Responsive Topbar Adaptation (Eliminates text truncation and squashed buttons) */
+  /* 0. Universal Clean Single-Line Topbar (Matches Screenshot 2 Exactly) */
   html body .topbar {
-    height: auto !important;
-    min-height: 52px !important;
-    max-height: none !important;
-    padding: 8px 12px !important;
+    height: 54px !important;
+    min-height: 54px !important;
+    max-height: 54px !important;
+    padding: 0 12px !important;
     display: flex !important;
-    flex-wrap: wrap !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
     align-items: center !important;
     justify-content: space-between !important;
     gap: 8px !important;
+    background: var(--bg-topbar, var(--bg-card, #ffffff)) !important;
+    border-bottom: 1px solid var(--border, #e2e8f0) !important;
+    box-shadow: var(--shadow-sm, 0 1px 2px rgba(0,0,0,0.05)) !important;
+    position: sticky !important;
+    top: 0 !important;
+    z-index: 100 !important;
+    box-sizing: border-box !important;
+    overflow: visible !important;
   }
 
   html body .topbar .page-title {
     font-size: 0.95rem !important;
-    max-width: none !important;
-    overflow: visible !important;
-    white-space: normal !important;
-    line-height: 1.25 !important;
+    font-weight: 700 !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    line-height: 1.2 !important;
+    margin: 0 !important;
+    text-align: left !important;
   }
 
   html body .topbar-right {
+    display: inline-flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    justify-content: flex-end !important;
+    gap: 8px !important;
+    width: auto !important;
+    flex-shrink: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border: none !important;
+    border-top: none !important;
+  }
+
+  /* Prevent action buttons, badges, and filter forms from breaking topbar into multi-line on mobile (<768px) */
+  html body .topbar-right > .btn,
+  html body .topbar-right > a.btn,
+  html body .topbar-right > button.btn,
+  html body .topbar-actions,
+  html body .topbar .topbar-filter-form,
+  html body .topbar #offlineSyncBadge {
+    display: none !important;
+  }
+
+  /* Universal Mobile Page Actions Toolbar (Displayed right below topbar in .content) */
+  html body .mobile-page-actions {
     display: flex !important;
     flex-wrap: wrap !important;
     align-items: center !important;
-    justify-content: flex-end !important;
-    gap: 6px !important;
-    width: auto !important;
+    gap: 8px !important;
+    width: 100% !important;
+    margin-bottom: 14px !important;
+    box-sizing: border-box !important;
   }
 
-  html body .topbar-right .btn,
-  html body .topbar-right a.btn,
-  html body .topbar-right button.btn {
-    white-space: nowrap !important;
-    font-size: 0.78rem !important;
-    padding: 5px 10px !important;
-    height: 32px !important;
+  html body .mobile-page-actions .btn,
+  html body .mobile-page-actions a.btn,
+  html body .mobile-page-actions button.btn {
+    flex: 1 1 auto !important;
+    min-width: 90px !important;
+    justify-content: center !important;
+    text-align: center !important;
+    height: 36px !important;
+    font-size: 0.82rem !important;
+    padding: 6px 12px !important;
     display: inline-flex !important;
     align-items: center !important;
-    justify-content: center !important;
-    border-radius: 6px !important;
-  }
-
-  @media (max-width: 520px) {
-    html body .topbar-right {
-      width: 100% !important;
-      justify-content: flex-start !important;
-      padding-top: 6px !important;
-      border-top: 1px dashed var(--border, #e2e8f0) !important;
-    }
-    html body .topbar-right .btn,
-    html body .topbar-right a.btn,
-    html body .topbar-right button.btn {
-      flex: 1 1 auto !important;
-      font-size: 0.74rem !important;
-      padding: 4px 8px !important;
-      text-align: center !important;
-    }
+    box-sizing: border-box !important;
   }
 
   /* 1. Universal Table-to-Card Transformation */
@@ -12236,6 +12242,10 @@ div[style*="max-width: 750px"] {
     box-sizing: border-box !important;
     padding: 6px 12px !important;
   }
+}
+
+.mobile-page-actions {
+  display: none;
 }
 
 @media (max-width: 480px) {
