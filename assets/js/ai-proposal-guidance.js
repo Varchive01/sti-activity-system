@@ -190,6 +190,43 @@ const AIProposalGuidance = (function () {
     return options;
   }
 
+  function normalizeScheduleData(data) {
+    if (!data) return [];
+    let list = [];
+    if (Array.isArray(data)) {
+      list = data;
+    } else if (typeof data === 'object') {
+      const aliasKeys = ['program', 'program_flow', 'program_sequence', 'segments', 'items', 'timeline', 'agenda', 'schedule', 'flow', 'rows', 'events', 'activities'];
+      for (let i = 0; i < aliasKeys.length; i++) {
+        const k = aliasKeys[i];
+        if (Array.isArray(data[k])) {
+          list = data[k];
+          break;
+        }
+      }
+      if (list.length === 0 && Array.isArray(data.morning)) {
+        list = data.morning.concat(Array.isArray(data.afternoon) ? data.afternoon : []);
+      }
+    }
+
+    return list.map((item) => {
+      if (!item || typeof item !== 'object') return null;
+      const segment = (item.segment || item.activity || item.title || item.name || item.session || item.topic || item.event || '').trim();
+      const desc = (item.desc || item.description || item.details || item.overview || item.notes || '').trim();
+      const pic = (item.pic || item.person || item.person_ic || item.person_in_charge || item.in_charge || item.speaker || item.lead || item.facilitator || item.assigned_to || 'Organizing Committee').trim();
+      const time = (item.time || item.time_slot || item.start_time || item.schedule || '08:30 AM').trim();
+
+      if (!segment && !desc) return null;
+
+      return {
+        time: time || '08:30 AM',
+        segment: segment || 'Program Segment',
+        desc: desc || '',
+        pic: pic || 'Organizing Committee'
+      };
+    }).filter(Boolean);
+  }
+
   function ensureModalDom() {
     if (_modalEl) return;
 
@@ -1817,8 +1854,12 @@ const AIProposalGuidance = (function () {
       // Set suggestions to strictly the chosen sections only
       _currentSuggestions = {};
       selectedSections.forEach((s) => {
-        if (data.suggestions && data.suggestions[s]) {
-          _currentSuggestions[s] = data.suggestions[s];
+        let secData = data.suggestions ? data.suggestions[s] : null;
+        if (!secData && s === 'schedule' && data.suggestions) {
+          secData = data.suggestions.program || data.suggestions.program_flow || data.suggestions.agenda || data.suggestions.timeline || data.suggestions.schedule_flow || null;
+        }
+        if (secData) {
+          _currentSuggestions[s] = (s === 'schedule') ? normalizeScheduleData(secData) : secData;
         }
       });
       _editingSections = {};
@@ -1977,15 +2018,18 @@ const AIProposalGuidance = (function () {
         return `<div style="display:flex; flex-wrap:wrap; gap:8px;">${pplRows}</div>`;
 
       case 'schedule':
-        if (!Array.isArray(data)) return '';
-        let schRows = data.map(s => `
+        const schListPreview = normalizeScheduleData(data);
+        if (schListPreview.length === 0) {
+          return '<div class="ai-text-muted" style="font-size:0.8rem; font-style:italic;">No schedule segments available.</div>';
+        }
+        let schRows = schListPreview.map(s => `
           <div class="ai-schedule-row">
-            <span style="font-weight:700; color:#0284C7; min-width:55px;">${escapeHtml(formatStandardTime(s.time))}</span>
+            <span style="font-weight:700; color:#0284C7; min-width:70px; white-space:nowrap;">${escapeHtml(formatStandardTime(s.time))}</span>
             <div style="flex:1;">
               <strong>${escapeHtml(s.segment)}</strong>
-              <span class="ai-text-muted" style="margin-left:4px;">— ${escapeHtml(s.desc || '')}</span>
+              ${s.desc ? `<span class="ai-text-muted" style="margin-left:4px;">— ${escapeHtml(s.desc)}</span>` : ''}
             </div>
-            <span class="ai-text-muted" style="font-size:0.75rem;">PIC: ${escapeHtml(s.pic || '—')}</span>
+            <span class="ai-text-muted" style="font-size:0.75rem; white-space:nowrap;">PIC: ${escapeHtml(s.pic || '—')}</span>
           </div>
         `).join('');
         return `<div style="display:flex; flex-direction:column; gap:4px;">${schRows}</div>`;
@@ -2154,7 +2198,7 @@ const AIProposalGuidance = (function () {
         `;
 
       case 'schedule':
-        const schList = Array.isArray(data) ? data : [];
+        const schList = normalizeScheduleData(data);
         let schEditRows = schList.map((s) => `
           <tr class="edit-schedule-row">
             <td style="width:90px;"><input type="text" class="form-control edit-sch-time" style="font-size:0.8rem;" value="${escapeHtml(formatStandardTime(s.time) || '')}" placeholder="8:30 AM"></td>
@@ -2754,11 +2798,24 @@ const AIProposalGuidance = (function () {
           break;
 
         case 'schedule':
-          if (Array.isArray(data) && data.length > 0) {
+          const schDataToApply = normalizeScheduleData(data);
+          if (schDataToApply.length > 0) {
+            // Ensure invitation mode is set to 'create' so the table is visible
+            if (typeof window.handleInvitationModeChange === 'function') {
+              window.handleInvitationModeChange('create');
+            } else {
+              const modeInp = document.getElementById('invitation_mode_input');
+              if (modeInp) modeInp.value = 'create';
+              const createWrap = document.getElementById('invitation-create-mode-wrap');
+              if (createWrap) createWrap.style.display = 'block';
+              const uploadWrap = document.getElementById('invitation-upload-mode-wrap');
+              if (uploadWrap) uploadWrap.style.display = 'none';
+            }
+
             const tbody = document.getElementById('program-body');
             if (tbody) {
               tbody.innerHTML = '';
-              data.forEach((s) => {
+              schDataToApply.forEach((s) => {
                 const tr = document.createElement('tr');
                 tr.innerHTML = `
                   <td><select name="prog_time[]" class="form-control prog-field">${renderStandardTimeSelectOptions(s.time)}</select></td>
@@ -2770,14 +2827,15 @@ const AIProposalGuidance = (function () {
                 tbody.appendChild(tr);
               });
             }
+
             const schedBody = document.getElementById('schedule-body');
             if (schedBody) {
               const firstSchedEvent = schedBody.querySelector('input[name="sched_event[]"]');
               if (firstSchedEvent && !firstSchedEvent.value.trim()) {
                 const evDateVal = document.getElementById('f1_event_date')?.value || '';
-                const evTitleVal = document.getElementById('f1_title')?.value || (data[0]?.segment || 'Main Activity');
+                const evTitleVal = document.getElementById('f1_title')?.value || (schDataToApply[0]?.segment || 'Main Activity');
                 const evVenueVal = document.getElementById('f1_venue')?.value || 'Campus Venue';
-                const evOrgVal = data[0]?.pic || 'Organizing Committee';
+                const evOrgVal = schDataToApply[0]?.pic || 'Organizing Committee';
                 const sDateInp = schedBody.querySelector('input[name="sched_date[]"]');
                 const sVenueInp = schedBody.querySelector('input[name="sched_venue[]"]');
                 const sOrgInp = schedBody.querySelector('input[name="sched_organizer[]"]');
@@ -2786,6 +2844,10 @@ const AIProposalGuidance = (function () {
                 if (sVenueInp && !sVenueInp.value) sVenueInp.value = evVenueVal;
                 if (sOrgInp && !sOrgInp.value) sOrgInp.value = evOrgVal;
               }
+            }
+
+            if (typeof window.updateInvitationPreview === 'function') {
+              window.updateInvitationPreview();
             }
           }
           break;

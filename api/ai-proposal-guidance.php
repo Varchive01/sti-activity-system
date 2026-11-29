@@ -123,6 +123,12 @@ if ($action === 'generate_sections') {
     try {
         $suggestions = $guidanceService->generateProposalSections($input, $requestedSections);
 
+        // Safeguard: Ensure schedule section is always populated if requested
+        if (in_array('schedule', $requestedSections, true) && (empty($suggestions['schedule']) || !is_array($suggestions['schedule']))) {
+            $fb = $guidanceService->getFallbackSectionSuggestions($input, ['schedule']);
+            $suggestions['schedule'] = $fb['schedule'] ?? [];
+        }
+
         // Record AI suggestion generation in proposal contribution log if activity ID exists
         if ($activityId > 0 && function_exists('logProposalContribution') && !empty($user['id'])) {
             $secCount = count($requestedSections);

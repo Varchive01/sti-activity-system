@@ -749,8 +749,14 @@ PROMPT;
             $venue        = trim((string)($proposal['venue'] ?? 'Campus Premises'));
             $venueAddress = trim((string)($proposal['venue_address'] ?? 'Campus premises'));
             $date         = trim((string)($proposal['event_date'] ?? date('Y-m-d', strtotime('+7 days'))));
-            $startTime    = trim((string)($proposal['start_time'] ?? '08:30'));
-            $endTime      = trim((string)($proposal['end_time'] ?? '16:30'));
+            $rawStart     = trim((string)($proposal['start_time'] ?? ''));
+            $startTime    = ($rawStart !== '') ? $rawStart : '08:30';
+            $rawEnd       = trim((string)($proposal['end_time'] ?? ''));
+            $endTime      = ($rawEnd !== '') ? $rawEnd : '16:30';
+            $start12      = function_exists('formatStandardTime') ? formatStandardTime($startTime) : $startTime;
+            $end12        = function_exists('formatStandardTime') ? formatStandardTime($endTime) : $endTime;
+            if ($start12 === '—' || $start12 === '') $start12 = '08:30 AM';
+            if ($end12 === '—' || $end12 === '') $end12 = '04:30 PM';
             $participants = max((int)($proposal['target_participants'] ?? 50), 10);
             $subjects     = trim((string)($proposal['involved_subjects'] ?? ''));
             $genObj       = trim((string)($proposal['general_objectives'] ?? ''));
@@ -767,7 +773,7 @@ Generate realistic, detailed, high-quality proposal content based strictly on th
 - Theme: "{$theme}"
 - Category / Source: {$source}
 - Scheduled Date: {$date}
-- Event Schedule: {$startTime} to {$endTime}
+- Event Schedule: {$start12} to {$end12} ({$startTime} to {$endTime})
 - Venue: {$venue} ({$venueAddress})
 - Target Participants: {$participants} attendees
 - Involved Subjects / Academic Course: {$subjects}
@@ -778,10 +784,16 @@ Generate realistic, detailed, high-quality proposal content based strictly on th
 === CRITICAL GENERATION RULES ===
 1. DO NOT generate, modify, or suggest the Activity Title. The title is manually entered by faculty and strictly protected.
 2. DO NOT generate Objectives. General and Specific Objectives are already formulated automatically in Step 2.
-3. Every suggestion across all requested sections must be realistic, non-boilerplate, and directly tailored to the Step 1 event details (Venue: {$venue}, Timing: {$startTime}-{$endTime}, Headcount: {$participants} participants, Category: {$source}, Theme: "{$theme}").
+3. Every suggestion across all requested sections must be realistic, non-boilerplate, and directly tailored to the Step 1 event details (Venue: {$venue}, Timing: {$start12}-{$end12}, Headcount: {$participants} participants, Category: {$source}, Theme: "{$theme}").
 4. Evaluation & KPI indicators and methods must directly evaluate the accomplishment of the activity title, theme, and stated objectives.
 5. Generate content ONLY for the following requested sections: {$sectionsListStr}.
 6. For the "materials" section: Each item MUST have "provider" set strictly to either "in_house" (for school equipment/facilities, lab items, projectors; rate=0.00, cost=0.00, unit="fixed") or "rental" (for external suppliers/rentals, printing, tokens, rented AV; provide realistic numeric rate in PHP, unit as "per_hour", "per_day", or "fixed", and cost = qty * rate). DO NOT invent arbitrary supplier strings for "provider".
+7. For the "schedule" section (Program Flow): It MUST strictly be a JSON array of 4 to 8 sequential event segments spanning chronologically from event start ({$start12}) to end ({$end12}). Each segment object MUST have:
+   - "time": Time string in standard 12-hour format with AM/PM (e.g. "{$start12}", "10:00 AM", "01:30 PM", "{$end12}").
+   - "segment": Program segment title (e.g. "Ingress & Registration", "Opening Ceremonies & Invocation", "Welcome Remarks", "Keynote Session", "Interactive Workshop / Activity", "Open Forum & Q&A", "Awarding & Closing Remarks").
+   - "desc": Concise 1-sentence description of what takes place during this segment.
+   - "pic": Person, committee, or speaker in-charge (e.g. "Registration Committee", "Emcee / Moderator", "Resource Speaker", "Program Head").
+   DO NOT nest "schedule" inside an object, and DO NOT use alternate key names.
 
 Return STRICTLY a valid JSON object without markdown fences matching this schema for the requested sections:
 {
@@ -796,7 +808,10 @@ Return STRICTLY a valid JSON object without markdown fences matching this schema
     { "role": "Emcee", "person": "Faculty Host", "type": "Faculty" }
   ],
   "schedule": [
-    { "time": "{$startTime}", "segment": "Segment name", "desc": "Segment description", "pic": "In-charge person" }
+    { "time": "{$start12}", "segment": "Participant Ingress & Registration", "desc": "Participant QR attendance check-in and kit distribution", "pic": "Registration Committee" },
+    { "time": "09:00 AM", "segment": "Opening Ceremonies & Invocation", "desc": "National Anthem, STI Hymn, and Opening Prayer", "pic": "Emcee" },
+    { "time": "09:30 AM", "segment": "Keynote Lecture & Core Activity", "desc": "Principal presentation and interactive session aligned with {$title}", "pic": "Resource Speaker" },
+    { "time": "{$end12}", "segment": "Awarding & Evaluation", "desc": "Distribution of certificates and digital evaluation survey completion", "pic": "Documentation Lead" }
   ],
   "guidelines": {
     "mechanics": "Detailed event rules and attendance guidelines...",
@@ -892,9 +907,22 @@ PROMPT;
                 return $this->getFallbackSectionSuggestions($proposal, $sections);
             }
 
+            // Check top-level aliases for schedule if missing or empty
+            if (!isset($parsed['schedule']) || empty($parsed['schedule'])) {
+                $scheduleAliases = ['program', 'program_flow', 'program_sequence', 'agenda', 'timeline', 'event_schedule', 'schedule_flow', 'flow'];
+                foreach ($scheduleAliases as $alias) {
+                    if (isset($parsed[$alias]) && !empty($parsed[$alias])) {
+                        $parsed['schedule'] = $parsed[$alias];
+                        break;
+                    }
+                }
+            }
+
             $fallback = $this->getFallbackSectionSuggestions($proposal, $sections);
             foreach ($sections as $sec) {
-                if (!isset($parsed[$sec]) || empty($parsed[$sec])) {
+                if ($sec === 'schedule') {
+                    $parsed['schedule'] = $this->normalizeScheduleSection($parsed['schedule'] ?? null, $fallback['schedule'] ?? []);
+                } elseif (!isset($parsed[$sec]) || empty($parsed[$sec])) {
                     $parsed[$sec] = $fallback[$sec] ?? [];
                 }
             }
@@ -933,17 +961,6 @@ PROMPT;
                 unset($m);
             }
 
-            // Normalize schedule items to standard 12-hour format (e.g. "8:30 AM", "1:00 PM")
-            if (isset($parsed['schedule']) && is_array($parsed['schedule'])) {
-                foreach ($parsed['schedule'] as &$schItem) {
-                    if (!is_array($schItem) || empty($schItem['time'])) continue;
-                    $schItem['time'] = function_exists('formatStandardTimeSlot')
-                        ? formatStandardTimeSlot($schItem['time'])
-                        : ((strtotime((string)$schItem['time']) !== false) ? date('g:i A', strtotime((string)$schItem['time'])) : $schItem['time']);
-                }
-                unset($schItem);
-            }
-
             // Strictly filter returned suggestions to only requested sections
             $filtered = [];
             foreach ($sections as $sec) {
@@ -955,6 +972,109 @@ PROMPT;
             }
 
             return $filtered;
+        }
+
+        /**
+         * Normalizes schedule / program flow data from Gemini or fallback to guarantee
+         * a clean, non-empty indexed array of sequential segments.
+         */
+        private function normalizeScheduleSection(mixed $rawSchedule, array $fallbackSchedule): array
+        {
+            $items = [];
+            
+            // 1. If wrapped inside an associative array / object, extract the nested list
+            if (is_array($rawSchedule)) {
+                if (array_is_list($rawSchedule) || isset($rawSchedule[0])) {
+                    $items = $rawSchedule;
+                } else {
+                    $possibleKeys = ['program', 'program_flow', 'program_sequence', 'segments', 'items', 'timeline', 'agenda', 'schedule', 'flow', 'rows', 'events', 'activities'];
+                    foreach ($possibleKeys as $pk) {
+                        if (isset($rawSchedule[$pk]) && is_array($rawSchedule[$pk])) {
+                            $items = $rawSchedule[$pk];
+                            break;
+                        }
+                    }
+                    if (empty($items) && isset($rawSchedule['morning']) && is_array($rawSchedule['morning'])) {
+                        $items = array_merge($rawSchedule['morning'], is_array($rawSchedule['afternoon'] ?? null) ? $rawSchedule['afternoon'] : []);
+                    }
+                }
+            }
+
+            // 2. Normalize individual row keys and formats
+            $normalized = [];
+            if (!empty($items) && is_array($items)) {
+                foreach ($items as $it) {
+                    if (!is_array($it)) continue;
+                    
+                    $segment = trim((string)(
+                        $it['segment'] 
+                        ?? $it['activity'] 
+                        ?? $it['title'] 
+                        ?? $it['name'] 
+                        ?? $it['session'] 
+                        ?? $it['topic'] 
+                        ?? $it['event'] 
+                        ?? ''
+                    ));
+                    $desc = trim((string)(
+                        $it['desc'] 
+                        ?? $it['description'] 
+                        ?? $it['details'] 
+                        ?? $it['overview'] 
+                        ?? $it['notes'] 
+                        ?? ''
+                    ));
+                    $pic = trim((string)(
+                        $it['pic'] 
+                        ?? $it['person'] 
+                        ?? $it['person_ic'] 
+                        ?? $it['person_in_charge'] 
+                        ?? $it['in_charge'] 
+                        ?? $it['speaker'] 
+                        ?? $it['lead'] 
+                        ?? $it['facilitator'] 
+                        ?? $it['assigned_to'] 
+                        ?? 'Organizing Committee'
+                    ));
+                    $rawTime = trim((string)(
+                        $it['time'] 
+                        ?? $it['time_slot'] 
+                        ?? $it['start_time'] 
+                        ?? $it['schedule'] 
+                        ?? ''
+                    ));
+
+                    // If both segment and desc are empty, ignore this row
+                    if ($segment === '' && $desc === '') {
+                        continue;
+                    }
+
+                    // Format time into standard 12-hour AM/PM string
+                    $time = '';
+                    if ($rawTime !== '') {
+                        $time = function_exists('formatStandardTimeSlot')
+                            ? formatStandardTimeSlot($rawTime)
+                            : ((strtotime($rawTime) !== false) ? date('g:i A', strtotime($rawTime)) : $rawTime);
+                    }
+                    if ($time === '' || $time === '—') {
+                        $time = '08:30 AM';
+                    }
+
+                    $normalized[] = [
+                        'time'    => $time,
+                        'segment' => $segment !== '' ? $segment : 'Activity Session',
+                        'desc'    => $desc !== '' ? $desc : 'Program execution and participation',
+                        'pic'     => $pic !== '' ? $pic : 'Organizing Committee'
+                    ];
+                }
+            }
+
+            // 3. If normalized list has fewer than 2 valid rows, use fallback schedule
+            if (count($normalized) < 2) {
+                return $fallbackSchedule;
+            }
+
+            return $normalized;
         }
 
         /**
@@ -970,9 +1090,33 @@ PROMPT;
             $venueAddress = trim((string)($proposal['venue_address'] ?? 'Campus premises'));
             $participants = max((int)($proposal['target_participants'] ?? 50), 10);
             $date         = trim((string)($proposal['event_date'] ?? date('Y-m-d', strtotime('+14 days'))));
-            $startTime    = trim((string)($proposal['start_time'] ?? '08:30'));
-            $endTime      = trim((string)($proposal['end_time'] ?? '16:30'));
+            $rawStart     = trim((string)($proposal['start_time'] ?? ''));
+            $startTime    = ($rawStart !== '') ? $rawStart : '08:30';
+            $rawEnd       = trim((string)($proposal['end_time'] ?? ''));
+            $endTime      = ($rawEnd !== '') ? $rawEnd : '16:30';
             $subjects     = !empty($proposal['involved_subjects']) ? trim((string)$proposal['involved_subjects']) : 'Major Academic Courses & General Education';
+
+            $startMin = function_exists('parseTimeToMinutes') ? parseTimeToMinutes($startTime) : null;
+            $endMin   = function_exists('parseTimeToMinutes') ? parseTimeToMinutes($endTime) : null;
+            if ($startMin === null) $startMin = 8 * 60 + 30; // 08:30 AM
+            if ($endMin === null || $endMin <= $startMin) $endMin = max($startMin + 180, 16 * 60 + 30); // 16:30 PM
+
+            $duration = $endMin - $startMin;
+            $t0 = $startMin;
+            $t1 = $startMin + min(30, max(15, (int)($duration * 0.15)));
+            $t2 = $startMin + min(60, max(30, (int)($duration * 0.25)));
+            $t3 = $startMin + min(120, max(60, (int)($duration * 0.45)));
+            $t4 = max($t3 + 30, $endMin - 45);
+            $t5 = max($t4 + 15, $endMin - 15);
+
+            $fmtMin = function(int $mins): string {
+                $h = intdiv($mins, 60);
+                $m = $mins % 60;
+                $mer = ($h >= 12) ? 'PM' : 'AM';
+                $h12 = $h % 12;
+                if ($h12 === 0) $h12 = 12;
+                return sprintf('%d:%02d %s', $h12, $m, $mer);
+            };
 
             $allSuggestions = [
                 'materials' => [
@@ -1033,12 +1177,12 @@ PROMPT;
                     ['role' => 'Medic', 'person' => 'Campus Health Clinic Personnel', 'type' => 'Staff']
                 ],
                 'schedule' => [
-                    ['time' => (function_exists('formatStandardTime') ? formatStandardTime($startTime) : date('g:i A', strtotime($startTime))), 'segment' => 'Participant Ingress & Registration', 'desc' => 'Participant QR check-in and activity kit distribution at ' . $venue, 'pic' => 'Registration Committee'],
-                    ['time' => date('g:i A', strtotime($startTime . ' +30 minutes')), 'segment' => 'Opening Ceremonies', 'desc' => 'National Anthem, STI Hymn, and Invocation', 'pic' => 'Emcee'],
-                    ['time' => date('g:i A', strtotime($startTime . ' +45 minutes')), 'segment' => 'Welcome Address & Orientation', 'desc' => "Briefing on event themes and expectations: {$theme}", 'pic' => 'Program Head / Dean'],
-                    ['time' => date('g:i A', strtotime($startTime . ' +60 minutes')), 'segment' => 'Keynote Presentation & Core Workshop', 'desc' => "Interactive session covering principal topics and hands-on case studies for {$title}", 'pic' => 'Resource Speaker'],
-                    ['time' => date('g:i A', strtotime($endTime . ' -45 minutes')), 'segment' => 'Open Forum & Synthesis', 'desc' => 'Q&A session and reflection on key takeaways', 'pic' => 'Moderator'],
-                    ['time' => date('g:i A', strtotime($endTime . ' -15 minutes')), 'segment' => 'Awarding & Evaluation', 'desc' => 'Presentation of certificates and digital QR evaluation survey', 'pic' => 'Documentation Lead']
+                    ['time' => $fmtMin($t0), 'segment' => 'Participant Ingress & Registration', 'desc' => 'Participant QR check-in and activity kit distribution at ' . $venue, 'pic' => 'Registration Committee'],
+                    ['time' => $fmtMin($t1), 'segment' => 'Opening Ceremonies & Invocation', 'desc' => 'National Anthem, STI Hymn, and Opening Prayer', 'pic' => 'Emcee'],
+                    ['time' => $fmtMin($t2), 'segment' => 'Welcome Address & Orientation', 'desc' => "Briefing on event themes and expectations: {$theme}", 'pic' => 'Program Head / Dean'],
+                    ['time' => $fmtMin($t3), 'segment' => 'Keynote Presentation & Core Workshop', 'desc' => "Interactive session covering principal topics and hands-on case studies for {$title}", 'pic' => 'Resource Speaker'],
+                    ['time' => $fmtMin($t4), 'segment' => 'Open Forum & Synthesis', 'desc' => 'Interactive Q&A session and reflection on key takeaways', 'pic' => 'Moderator'],
+                    ['time' => $fmtMin($t5), 'segment' => 'Awarding & Evaluation', 'desc' => 'Presentation of certificates and digital QR evaluation survey', 'pic' => 'Documentation Lead']
                 ],
                 'guidelines' => [
                     'mechanics' => "1. All {$participants} registered students must wear their valid STI ID and prescribed uniform/attire.\n2. Participants are required to attend all scheduled segments at {$venue} and actively participate in group discussions.\n3. Mobile devices must remain on silent mode throughout all speaker sessions.\n4. Accomplishing the digital evaluation survey is a prerequisite for certificate issuance.",
