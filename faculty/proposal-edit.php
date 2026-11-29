@@ -4431,10 +4431,6 @@ $s8SelectStyle = $s8Editable ? '' : 'style="pointer-events: none; background:var
                 </table>
               </div>
             </div>
-                  </tbody>
-                </table>
-              </div>
-            </div>
           </div>
 
           <!-- SECTION 2: AI-Generated Evaluation Tool -->
