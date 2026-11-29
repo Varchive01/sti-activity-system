@@ -290,6 +290,22 @@ body, body *, h1, h2, h3, h4, h5, h6, .page-title, .card-header h2, .btn, .badge
   align-items: center;
   flex-wrap: wrap;
   gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+.kpi-item-title-col strong {
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+.kpi-item-title-col .badge,
+.kpi-item-card .badge,
+.kpi-card .badge {
+  white-space: normal !important;
+  word-break: break-word !important;
+  overflow-wrap: anywhere !important;
+  max-width: 100% !important;
+  display: inline-block !important;
+  line-height: 1.35 !important;
 }
 .kpi-item-meta-col {
   display: flex;
@@ -448,6 +464,29 @@ body, body *, h1, h2, h3, h4, h5, h6, .page-title, .card-header h2, .btn, .badge
   }
   .kpi-item-title-col {
     width: 100% !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    gap: 4px !important;
+    min-width: 0 !important;
+  }
+  .kpi-item-title-col strong {
+    width: 100% !important;
+    word-break: break-word !important;
+    overflow-wrap: anywhere !important;
+    font-size: 0.85rem !important;
+  }
+  .kpi-item-title-col .badge {
+    font-size: 0.72rem !important;
+    white-space: normal !important;
+    word-break: break-word !important;
+    overflow-wrap: anywhere !important;
+    text-align: left !important;
+    line-height: 1.35 !important;
+    display: inline-block !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+    padding: 3px 8px !important;
   }
   .kpi-item-meta-col {
     width: 100% !important;

@@ -8707,6 +8707,36 @@ html[data-theme="dark"] #aiProposalGuidanceModal .ai-applied-badge {
   }
   html body .kpi-item-title-col {
     width: 100% !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    gap: 4px !important;
+    min-width: 0 !important;
+  }
+  html body .kpi-item-title-col strong {
+    width: 100% !important;
+    word-break: break-word !important;
+    overflow-wrap: anywhere !important;
+    font-size: 0.85rem !important;
+  }
+  html body .kpi-item-title-col .badge {
+    font-size: 0.72rem !important;
+    white-space: normal !important;
+    word-break: break-word !important;
+    overflow-wrap: anywhere !important;
+    text-align: left !important;
+    line-height: 1.35 !important;
+    display: inline-block !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+    padding: 3px 8px !important;
+  }
+  html body .kpi-card .badge,
+  html body .kpi-item-card .badge {
+    white-space: normal !important;
+    word-break: break-word !important;
+    overflow-wrap: anywhere !important;
+    max-width: 100% !important;
   }
   html body .kpi-item-meta-col {
     width: 100% !important;

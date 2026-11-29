@@ -52,6 +52,8 @@ echo "\n3. Verifying responsive mobile CSS rules in faculty/kpi.php...\n";
 $hasMetricsGrid2Col = strpos($kpiSrc, 'grid-template-columns: repeat(2, minmax(0, 1fr))') !== false;
 $hasItemRowCol = strpos($kpiSrc, 'flex-direction: column !important;') !== false;
 $hasMetaColFull = strpos($kpiSrc, '.kpi-item-meta-col') !== false && strpos($kpiSrc, 'width: 100% !important;') !== false;
+$hasTitleColCol = strpos($kpiSrc, '.kpi-item-title-col') !== false && strpos($kpiSrc, 'flex-direction: column !important;') !== false;
+$hasBadgeWrap = strpos($kpiSrc, '.kpi-item-title-col .badge') !== false && strpos($kpiSrc, 'white-space: normal !important;') !== false;
 
 if ($hasMetricsGrid2Col) {
     echo "  [PASS] .kpi-metrics adapts to 2-column mobile grid\n";
@@ -74,6 +76,20 @@ if ($hasMetaColFull) {
     $allPassed = false;
 }
 
+if ($hasTitleColCol) {
+    echo "  [PASS] .kpi-item-title-col stacks title and method badge vertically on mobile\n";
+} else {
+    echo "  [FAIL] .kpi-item-title-col does not stack vertically on mobile\n";
+    $allPassed = false;
+}
+
+if ($hasBadgeWrap) {
+    echo "  [PASS] .kpi-item-title-col .badge wraps text gracefully without overflowing\n";
+} else {
+    echo "  [FAIL] .kpi-item-title-col .badge does not wrap text\n";
+    $allPassed = false;
+}
+
 echo "\n4. Verifying global responsive CSS in assets/css/main.css...\n";
 $cssSrc = file_get_contents('assets/css/main.css');
 
@@ -88,6 +104,13 @@ if (strpos($cssSrc, 'html body .kpi-item-card') !== false && strpos($cssSrc, 'ht
     echo "  [PASS] main.css contains global mobile rules for .kpi-item-card and .kpi-item-meta-col\n";
 } else {
     echo "  [FAIL] main.css missing .kpi-item-card rules\n";
+    $allPassed = false;
+}
+
+if (strpos($cssSrc, 'html body .kpi-item-title-col .badge') !== false && strpos($cssSrc, 'white-space: normal !important;') !== false) {
+    echo "  [PASS] main.css contains global mobile badge wrapping rules for KPI cards\n";
+} else {
+    echo "  [FAIL] main.css missing global mobile badge wrapping rules\n";
     $allPassed = false;
 }
 
