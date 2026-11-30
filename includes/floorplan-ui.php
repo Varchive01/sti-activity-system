@@ -197,25 +197,6 @@
                   <!-- Canvas + toolbar -->
                   <div class="fp-canvas-wrap">
                     <div class="fp-toolbar">
-                      <label>Fill:</label>
-                      <button type="button" class="fp-color-btn selected" data-color="#dbeafe" style="background:#dbeafe" title="Light Blue"></button>
-                      <button type="button" class="fp-color-btn" data-color="#dcfce7" style="background:#dcfce7" title="Light Green"></button>
-                      <button type="button" class="fp-color-btn" data-color="#fef9c3" style="background:#fef9c3" title="Light Yellow"></button>
-                      <button type="button" class="fp-color-btn" data-color="#fce7f3" style="background:#fce7f3" title="Light Pink"></button>
-                      <button type="button" class="fp-color-btn" data-color="#f3f4f6" style="background:#f3f4f6" title="Light Gray"></button>
-                      <button type="button" class="fp-color-btn" data-color="#1e2a3a" style="background:#1e2a3a" title="Dark Navy"></button>
-                      <input type="color" class="fp-color-input" id="fpCustomColor" value="#dbeafe" title="Custom color">
-
-                      <div class="fp-toolbar-sep"></div>
-                      <label>Stroke:</label>
-                      <select class="fp-stroke-select" id="fpStrokeWidth">
-                        <option value="1">Thin</option>
-                        <option value="2" selected>Normal</option>
-                        <option value="4">Thick</option>
-                        <option value="6">Heavy</option>
-                      </select>
-
-                      <div class="fp-toolbar-sep"></div>
                       <!-- STI College Marikina Room Presets / Templates -->
                       <div class="fp-template-selector-wrap" id="fpTemplateSelectorWrap">
                         <label for="fpTemplateSelect">📋 Template:</label>
@@ -230,13 +211,42 @@
                       </div>
 
                       <div class="fp-toolbar-sep"></div>
-                      <button type="button" class="fp-action-btn" id="fpUndo">↩ Undo</button>
-                      <button type="button" class="fp-action-btn" id="fpRedo">↪ Redo</button>
-                      <button type="button" class="fp-action-btn" id="fpGrid">⊞ Grid: On</button>
-                      <button type="button" class="fp-action-btn danger" id="fpClear">🗑 Clear All</button>
-                      <button type="button" class="fp-action-btn" id="fpZoomIn">＋</button>
-                      <button type="button" class="fp-action-btn" id="fpZoomOut">－</button>
-                      <button type="button" class="fp-action-btn" id="fpZoomReset">⊙ 100%</button>
+
+                      <!-- Style & Color Controls -->
+                      <div class="fp-toolbar-group fp-style-group" id="fpStyleGroup">
+                        <label>Fill:</label>
+                        <button type="button" class="fp-color-btn selected" data-color="#dbeafe" style="background:#dbeafe" title="Light Blue"></button>
+                        <button type="button" class="fp-color-btn" data-color="#dcfce7" style="background:#dcfce7" title="Light Green"></button>
+                        <button type="button" class="fp-color-btn" data-color="#fef9c3" style="background:#fef9c3" title="Light Yellow"></button>
+                        <button type="button" class="fp-color-btn" data-color="#fce7f3" style="background:#fce7f3" title="Light Pink"></button>
+                        <button type="button" class="fp-color-btn" data-color="#f3f4f6" style="background:#f3f4f6" title="Light Gray"></button>
+                        <button type="button" class="fp-color-btn" data-color="#1e2a3a" style="background:#1e2a3a" title="Dark Navy"></button>
+                        <input type="color" class="fp-color-input" id="fpCustomColor" value="#dbeafe" title="Custom color">
+
+                        <div class="fp-group-sep"></div>
+                        <label>Stroke:</label>
+                        <select class="fp-stroke-select" id="fpStrokeWidth">
+                          <option value="1">Thin</option>
+                          <option value="2" selected>Normal</option>
+                          <option value="4">Thick</option>
+                          <option value="6">Heavy</option>
+                        </select>
+                      </div>
+
+                      <div class="fp-toolbar-sep"></div>
+
+                      <!-- Action & Zoom Controls -->
+                      <div class="fp-toolbar-group fp-actions-group" id="fpActionsGroup">
+                        <button type="button" class="fp-action-btn" id="fpUndo">↩ Undo</button>
+                        <button type="button" class="fp-action-btn" id="fpRedo">↪ Redo</button>
+                        <button type="button" class="fp-action-btn" id="fpGrid">⊞ Grid: On</button>
+                        <button type="button" class="fp-action-btn danger" id="fpClear">🗑 Clear All</button>
+                        <div class="fp-zoom-btn-group">
+                          <button type="button" class="fp-action-btn" id="fpZoomIn" title="Zoom In">＋</button>
+                          <button type="button" class="fp-action-btn" id="fpZoomOut" title="Zoom Out">－</button>
+                          <button type="button" class="fp-action-btn" id="fpZoomReset" title="Fit to Screen / Reset Zoom">⊙ 100%</button>
+                        </div>
+                      </div>
                     </div>
 
                     <div id="fpStageContainer" style="overflow:hidden; background:#fff; position:relative;">

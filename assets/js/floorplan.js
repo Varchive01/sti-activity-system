@@ -69,10 +69,13 @@
       function drawGrid() {
         if (!gridCanvas || !gCtx) return;
         const sc = stage.scaleX();
+        const stageX = stage.x();
+        const stageY = stage.y();
         const W = CANVAS_W * sc,
           H = CANVAS_H * sc;
         gridCanvas.width = W;
         gridCanvas.height = H;
+        gridCanvas.style.transform = `translate(${stageX}px, ${stageY}px)`;
         gCtx.clearRect(0, 0, W, H);
         if (!gridOn) return;
         gCtx.strokeStyle = '#e5e7eb';
@@ -89,6 +92,71 @@
           gCtx.moveTo(0, y);
           gCtx.lineTo(W, y);
           gCtx.stroke();
+        }
+      }
+
+      // ── Coordinate Mapping (Transforms screen pointer to virtual canvas coordinates) ──
+      function getStageVirtualPointerPosition() {
+        const pos = stage.getPointerPosition();
+        if (!pos) return null;
+        const transform = stage.getAbsoluteTransform().copy();
+        transform.invert();
+        return transform.point(pos);
+      }
+
+      // ── Fit-to-screen scale & Zoom helper ──
+      function updateZoomLabel() {
+        const btnReset = document.getElementById('fpZoomReset');
+        if (btnReset) {
+          const pct = Math.round(stage.scaleX() * 100);
+          btnReset.textContent = `⊙ ${pct}%`;
+        }
+      }
+
+      function applyFitToScreen(force = false) {
+        const stageContainer = document.getElementById('fpStageContainer');
+        if (!stageContainer) return 1;
+
+        // Container client width (or parent card body client width)
+        const containerW = stageContainer.clientWidth || (stageContainer.parentElement ? stageContainer.parentElement.clientWidth : 0) || window.innerWidth;
+        if (!containerW) return 1;
+
+        const isMobile = window.innerWidth <= 768;
+
+        if (isMobile || force || containerW < CANVAS_W) {
+          // Calculate fit-to-screen scale: containerWidth / canvasWidth
+          // Maintain a 4px safety padding to prevent edge border clipping
+          const targetW = Math.max(containerW - 8, 260);
+          const fitScale = Math.min(1, targetW / CANVAS_W);
+
+          stage.scale({ x: fitScale, y: fitScale });
+          stage.position({ x: 0, y: 0 });
+          stage.batchDraw();
+
+          const scaledH = Math.round(CANVAS_H * fitScale);
+          stageContainer.style.height = scaledH + 'px';
+          const stageDiv = document.getElementById('fpStageDiv');
+          if (stageDiv) {
+            stageDiv.style.width = Math.round(CANVAS_W * fitScale) + 'px';
+            stageDiv.style.height = scaledH + 'px';
+          }
+
+          drawGrid();
+          updateZoomLabel();
+          return fitScale;
+        } else {
+          stage.scale({ x: 1, y: 1 });
+          stage.position({ x: 0, y: 0 });
+          stage.batchDraw();
+          stageContainer.style.height = CANVAS_H + 'px';
+          const stageDiv = document.getElementById('fpStageDiv');
+          if (stageDiv) {
+            stageDiv.style.width = CANVAS_W + 'px';
+            stageDiv.style.height = CANVAS_H + 'px';
+          }
+          drawGrid();
+          updateZoomLabel();
+          return 1;
         }
       }
 
@@ -136,6 +204,7 @@
 
           deselect();
           activeTool = tool;
+          stage.draggable(tool === 'select');
           document.querySelectorAll('.fp-tool-btn').forEach(b => b.classList.remove('active'));
           btn.classList.add('active');
           stage.container().style.cursor = tool === 'select' ? 'default' : 'crosshair';
@@ -195,7 +264,7 @@
         if (activeTool === 'select') return;
         if (e.target !== stage && e.target.getLayer() !== ghostLayer) return;
 
-        const pos = stage.getPointerPosition();
+        const pos = getStageVirtualPointerPosition();
         if (!pos) return;
         const pt = snapPt(pos.x, pos.y);
         drawStart = pt;
@@ -231,7 +300,7 @@
 
       stage.on('mousemove touchmove', () => {
         if (!isDrawing || !ghostShape) return;
-        const pos = stage.getPointerPosition();
+        const pos = getStageVirtualPointerPosition();
         if (!pos) return;
         const pt = snapPt(pos.x, pos.y);
         const w = pt.x - drawStart.x,
@@ -261,7 +330,7 @@
           ghostLayer.batchDraw();
         }
 
-        const pos = stage.getPointerPosition();
+        const pos = getStageVirtualPointerPosition();
         if (!pos) {
           ghostShape = null;
           return;
@@ -709,32 +778,111 @@
       const btnZoomIn = document.getElementById('fpZoomIn');
       if (btnZoomIn) {
         btnZoomIn.addEventListener('click', () => {
-          const sc = Math.min(stage.scaleX() * 1.2, 3);
+          const currentSc = stage.scaleX();
+          const sc = Math.min(currentSc * 1.25, 3.0);
           stage.scale({ x: sc, y: sc });
           stage.batchDraw();
           drawGrid();
+          updateZoomLabel();
         });
       }
 
       const btnZoomOut = document.getElementById('fpZoomOut');
       if (btnZoomOut) {
         btnZoomOut.addEventListener('click', () => {
-          const sc = Math.max(stage.scaleX() / 1.2, 0.3);
+          const currentSc = stage.scaleX();
+          const sc = Math.max(currentSc / 1.25, 0.25);
           stage.scale({ x: sc, y: sc });
           stage.batchDraw();
           drawGrid();
+          updateZoomLabel();
         });
       }
 
       const btnZoomReset = document.getElementById('fpZoomReset');
       if (btnZoomReset) {
         btnZoomReset.addEventListener('click', () => {
-          stage.scale({ x: 1, y: 1 });
-          stage.position({ x: 0, y: 0 });
-          stage.batchDraw();
-          drawGrid();
+          if (window.innerWidth <= 768) {
+            applyFitToScreen(true);
+          } else {
+            stage.scale({ x: 1, y: 1 });
+            stage.position({ x: 0, y: 0 });
+            stage.batchDraw();
+            const stageContainer = document.getElementById('fpStageContainer');
+            if (stageContainer) stageContainer.style.height = CANVAS_H + 'px';
+            const stageDiv = document.getElementById('fpStageDiv');
+            if (stageDiv) {
+              stageDiv.style.width = CANVAS_W + 'px';
+              stageDiv.style.height = CANVAS_H + 'px';
+            }
+            drawGrid();
+            updateZoomLabel();
+          }
         });
       }
+
+      // ── Touch Panning & Multi-Touch Gestures ─────────────
+      let touchLastDist = 0;
+      let touchLastCenter = null;
+
+      // Allow background drag-panning when in select tool
+      stage.draggable(activeTool === 'select');
+
+      stage.on('dragmove', () => {
+        drawGrid();
+      });
+
+      stage.on('touchmove', e => {
+        if (!e.evt || !e.evt.touches || e.evt.touches.length < 2) return;
+        const touch1 = e.evt.touches[0];
+        const touch2 = e.evt.touches[1];
+
+        if (stage.isDragging()) {
+          stage.stopDrag();
+        }
+        const p1 = { x: touch1.clientX, y: touch1.clientY };
+        const p2 = { x: touch2.clientX, y: touch2.clientY };
+        const dist = Math.sqrt(Math.pow(p2.x - p1.x, 2) + Math.pow(p2.y - p1.y, 2));
+        const center = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
+
+        if (!touchLastDist) {
+          touchLastDist = dist;
+          touchLastCenter = center;
+          return;
+        }
+
+        const scaleBy = dist / touchLastDist;
+        const oldScale = stage.scaleX();
+        const newScale = Math.min(Math.max(oldScale * scaleBy, 0.25), 3.0);
+
+        const mousePointTo = {
+          x: (center.x - stage.x()) / oldScale,
+          y: (center.y - stage.y()) / oldScale
+        };
+
+        stage.scale({ x: newScale, y: newScale });
+
+        const dx = center.x - touchLastCenter.x;
+        const dy = center.y - touchLastCenter.y;
+
+        const newPos = {
+          x: center.x - mousePointTo.x * newScale + dx,
+          y: center.y - mousePointTo.y * newScale + dy
+        };
+
+        stage.position(newPos);
+        stage.batchDraw();
+        drawGrid();
+        updateZoomLabel();
+
+        touchLastDist = dist;
+        touchLastCenter = center;
+      });
+
+      stage.on('touchend', () => {
+        touchLastDist = 0;
+        touchLastCenter = null;
+      });
 
       // ── Keyboard shortcuts ───────────────────────────────
       document.addEventListener('keydown', e => {
@@ -1085,10 +1233,25 @@
           const prevNodes = tr.nodes();
           tr.nodes([]);
           trLayer.batchDraw();
+
+          const prevScale = { x: stage.scaleX(), y: stage.scaleY() };
+          const prevPos = { x: stage.x(), y: stage.y() };
+
+          // Reset scale & position temporarily to capture full resolution 720x480 snapshot
+          stage.scale({ x: 1, y: 1 });
+          stage.position({ x: 0, y: 0 });
+          stage.batchDraw();
+
           let dataUrl = '';
           try {
-            dataUrl = stage.toDataURL({ pixelRatio: 1 });
+            dataUrl = stage.toDataURL({ x: 0, y: 0, width: CANVAS_W, height: CANVAS_H, pixelRatio: 1 });
           } catch(e) {}
+
+          // Restore active viewport scale & position
+          stage.scale(prevScale);
+          stage.position(prevPos);
+          stage.batchDraw();
+
           if (prevNodes.length) {
             tr.nodes(prevNodes);
             trLayer.batchDraw();
@@ -1570,6 +1733,11 @@
         mainLayer.batchDraw();
         trLayer.batchDraw();
 
+        // 3b. Automatically calculate and apply fit-to-screen zoom on mobile screens
+        if (window.innerWidth <= 768) {
+          applyFitToScreen();
+        }
+
         // 4. Save to history and update hidden inputs
         saveHistory();
         saveToHidden();
@@ -1590,6 +1758,24 @@
       saveToHidden();
       setStatus(`Editing ${floorData[activeFloor]?.name || 'Ground Floor'}. Select a tool to start drawing.`);
 
+      // Automatically apply fit-to-screen zoom on mobile initialization
+      setTimeout(() => {
+        if (window.innerWidth <= 768) {
+          applyFitToScreen();
+        }
+      }, 60);
+
+      // Handle window resize dynamically with debounce
+      let resizeTimer = null;
+      window.addEventListener('resize', () => {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(() => {
+          if (window.innerWidth <= 768) {
+            applyFitToScreen();
+          }
+        }, 150);
+      });
+
       // Global hooks for external callers, form submission & step advance
       window.fpSaveToHidden = saveToHidden;
       window.fpAddFloor = addFloor;
@@ -1597,6 +1783,7 @@
       window.fpFloorData = floorData;
       window.fpGetActiveFloor = () => activeFloor;
       window.fpLoadTemplate = loadStiTemplate;
+      window.fpApplyFitToScreen = applyFitToScreen;
       window.STI_MARIKINA_TEMPLATES = STI_MARIKINA_TEMPLATES;
 
       // STI Marikina Template Selector bindings

@@ -326,6 +326,25 @@
       background: var(--border, #dee2e6);
     }
 
+    .fp-toolbar-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .fp-group-sep {
+      width: 1px;
+      height: 18px;
+      background: var(--border, #dee2e6);
+      margin: 0 4px;
+    }
+
+    .fp-zoom-btn-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+    }
+
     .fp-action-btn {
       font-size: .75rem;
       padding: 3px 10px;
@@ -592,65 +611,164 @@
   }
   .fp-palette {
     width: 100% !important;
+    max-width: 100% !important;
     height: auto !important;
     flex-direction: row !important;
+    flex-wrap: nowrap !important;
     overflow-x: auto !important;
     -webkit-overflow-scrolling: touch !important;
-    padding: 8px 10px !important;
+    padding: 6px 8px !important;
     gap: 6px !important;
     justify-content: flex-start !important;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    align-items: center !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.15) !important;
+    box-sizing: border-box !important;
+    scrollbar-width: thin;
+  }
+  .fp-palette::-webkit-scrollbar {
+    height: 3px;
+  }
+  .fp-palette::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.25);
+    border-radius: 2px;
   }
   .fp-palette-sep {
     width: 1px !important;
-    height: 32px !important;
-    margin: 0 4px !important;
+    height: 28px !important;
+    margin: 0 2px !important;
     flex-shrink: 0 !important;
   }
   .fp-tool-btn {
     width: 44px !important;
+    min-width: 44px !important;
     height: 44px !important;
     flex-shrink: 0 !important;
     font-size: 16px !important;
+    padding: 2px !important;
   }
   .fp-props {
     width: 100% !important;
     border-left: none !important;
     border-top: 1px solid var(--border, #dee2e6) !important;
-    padding: 14px 12px !important;
+    padding: 12px 10px !important;
   }
   .fp-toolbar {
-    flex-wrap: wrap !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
     gap: 6px !important;
-    padding: 8px !important;
+    padding: 6px 8px !important;
+    box-sizing: border-box !important;
   }
   .fp-toolbar-sep {
     display: none !important;
   }
-  .fp-action-btn,
-  .fp-stroke-btn,
-  .fp-stroke-select {
-    padding: 4px 8px !important;
-    font-size: 0.72rem !important;
+  .fp-group-sep {
+    display: none !important;
   }
   .fp-template-selector-wrap {
     width: 100% !important;
-    justify-content: flex-start !important;
-    margin-top: 4px !important;
+    display: flex !important;
+    align-items: center !important;
+    gap: 6px !important;
+    margin: 0 !important;
+    box-sizing: border-box !important;
+  }
+  .fp-template-selector-wrap label {
+    display: none !important;
   }
   .fp-template-select {
-    max-width: 100% !important;
-    flex: 1 !important;
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    width: auto !important;
+    max-width: none !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+    font-size: 0.76rem !important;
+    padding: 4px 6px !important;
   }
-  #fpStageContainer {
-    max-width: 100% !important;
+  #fpLoadTemplateBtn {
+    flex-shrink: 0 !important;
+    padding: 4px 12px !important;
+    font-weight: 700 !important;
+    font-size: 0.74rem !important;
+  }
+  .fp-style-group {
+    width: 100% !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: 5px !important;
     overflow-x: auto !important;
     -webkit-overflow-scrolling: touch !important;
+    scrollbar-width: none;
+    box-sizing: border-box !important;
+  }
+  .fp-style-group::-webkit-scrollbar {
+    display: none;
+  }
+  .fp-style-group label {
+    font-size: 0.72rem !important;
+    margin-right: 2px !important;
+    white-space: nowrap !important;
+  }
+  .fp-color-btn {
+    width: 20px !important;
+    height: 20px !important;
+    flex-shrink: 0 !important;
+  }
+  .fp-color-input {
+    width: 24px !important;
+    height: 24px !important;
+    flex-shrink: 0 !important;
+  }
+  .fp-stroke-select {
+    padding: 2px 4px !important;
+    font-size: 0.72rem !important;
+  }
+  .fp-actions-group {
+    width: 100% !important;
+    display: flex !important;
+    align-items: center !important;
+    gap: 4px !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch !important;
+    scrollbar-width: none;
+    box-sizing: border-box !important;
+  }
+  .fp-actions-group::-webkit-scrollbar {
+    display: none;
+  }
+  .fp-action-btn {
+    padding: 3px 7px !important;
+    font-size: 0.72rem !important;
+    flex-shrink: 0 !important;
+  }
+  .fp-zoom-btn-group {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 2px !important;
+    flex-shrink: 0 !important;
+  }
+  #fpStageContainer {
+    width: 100% !important;
+    max-width: 100% !important;
+    overflow: hidden !important;
+    position: relative !important;
+    touch-action: none !important;
+    display: flex !important;
+    justify-content: center !important;
+    align-items: flex-start !important;
+    box-sizing: border-box !important;
+  }
+  #fpStageDiv {
+    margin: 0 auto !important;
+    overflow: visible !important;
   }
   .fp-legend {
     flex-wrap: wrap !important;
-    gap: 6px !important;
-    padding: 6px 10px !important;
+    gap: 4px 8px !important;
+    padding: 6px 8px !important;
   }
 }
 
