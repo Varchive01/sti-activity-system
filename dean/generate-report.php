@@ -965,6 +965,28 @@ if ($activityId > 0) {
           min-width: 720px !important;
           width: max-content !important;
         }
+        #taskPerformanceTable th,
+        #complianceChecksTable th,
+        #participantCommentsTable th,
+        .kpi-table th {
+          white-space: nowrap !important;
+          word-break: normal !important;
+          overflow-wrap: normal !important;
+        }
+        @media (max-width: 768px) {
+          .table-wrap {
+            overflow-x: auto !important;
+            -webkit-overflow-scrolling: touch !important;
+            width: 100% !important;
+            max-width: 100% !important;
+            display: block !important;
+          }
+          .kpi-table {
+            width: max-content !important;
+            min-width: 100% !important;
+            table-layout: auto !important;
+          }
+        }
         .kpi-table th, .kpi-table td {
           border: 1px solid var(--border);
           padding: 8px 10px;
@@ -2588,7 +2610,7 @@ label, .form-label, input, button, select, textarea {
 .stat-grid-2 .card-body{min-width:0;width:100%;}
 .stat-grid-2 .table-wrap{min-width:0;width:100%;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;}
 .stat-grid-2 table{width:100%;table-layout:auto;min-width:100%;}
-.stat-grid-2 th{padding:10px 12px;font-size:0.75rem;letter-spacing:0.3px;white-space:normal;line-height:1.25;}
+.stat-grid-2 th{padding:10px 12px;font-size:0.75rem;letter-spacing:0.3px;white-space:nowrap;line-height:1.25;}
 .stat-grid-2 td{padding:10px 12px;font-size:0.82rem;}
 .table-wrap {
   width: 100% !important;
@@ -2598,7 +2620,10 @@ label, .form-label, input, button, select, textarea {
 }
 .table-wrap table.no-mobile-cards {
   min-width: 680px;
-  width: 100%;
+  width: max-content;
+}
+.table-wrap table.no-mobile-cards th {
+  white-space: nowrap;
 }
 .stat-grid-2 .table-wrap table.no-mobile-cards {
   min-width: 380px;

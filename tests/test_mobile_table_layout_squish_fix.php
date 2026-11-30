@@ -98,9 +98,32 @@ assertCheck(
     "view-activity.php applies min-width headers to compliance table"
 );
 
+// 4. Check Mobile Gantt Track & Dashed Pill Complete Hiding
+$tmSource = file_get_contents($baseDir . '/dean/task-monitoring.php');
+assertCheck(
+    strpos($tmSource, '.gantt-bar-item,') !== false &&
+    strpos($tmSource, '.gantt-desktop-lane .gantt-bar-item,') !== false &&
+    strpos($tmSource, '.gantt-bar-label {') !== false,
+    "dean/task-monitoring.php comprehensively hides .gantt-bar-item, .gantt-desktop-lane, and labels on mobile <=768px"
+);
+
+$gtcSource = file_get_contents($baseDir . '/includes/gantt-timeline-component.php');
+assertCheck(
+    strpos($gtcSource, '.gantt-bar-item,') !== false &&
+    strpos($gtcSource, '.gantt-desktop-lane .gantt-bar-item,') !== false &&
+    strpos($gtcSource, '.gantt-bar-label {') !== false,
+    "includes/gantt-timeline-component.php comprehensively hides .gantt-bar-item and labels on mobile <=768px"
+);
+
+assertCheck(
+    strpos($mainCss, 'html body .gantt-bar-item,') !== false &&
+    strpos($mainCss, 'html body .gantt-bar-label {') !== false,
+    "main.css globally hides .gantt-bar-item and .gantt-bar-label on mobile viewports"
+);
+
 echo "\n------------------------------------------------------\n";
 if (empty($errors)) {
-    echo "ALL " . (13 - count($errors)) . " TABLE LAYOUT SQUISH FIX CHECKS PASSED!\n";
+    echo "ALL " . (16 - count($errors)) . " TABLE LAYOUT SQUISH & GANTT PILL FIX CHECKS PASSED!\n";
     echo "------------------------------------------------------\n";
     exit(0);
 } else {

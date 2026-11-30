@@ -12110,21 +12110,46 @@ div[style*="max-width: 750px"] {
 
   /* Preserved Full Tables on Mobile (.no-mobile-cards) - Smooth Native Horizontal Scrolling */
   html body table.no-mobile-cards,
+  html body table.kpi-table,
   html body .table-wrap table.no-mobile-cards,
   html body .table-wrap > table.no-mobile-cards,
   html body .card-body table.no-mobile-cards,
   html body .card-body > table.no-mobile-cards,
-  html body .table-responsive > table.no-mobile-cards {
+  html body .table-responsive > table.no-mobile-cards,
+  html body #taskPerformanceTable,
+  html body #complianceChecksTable,
+  html body #participantCommentsTable {
     display: table !important;
     width: max-content !important;
     min-width: 100% !important;
     max-width: none !important;
+    table-layout: auto !important;
     border-collapse: collapse !important;
     border-spacing: 0 !important;
     box-sizing: border-box !important;
   }
 
+  html body #taskPerformanceTable.no-mobile-cards,
+  html body #taskPerformanceTable {
+    min-width: 820px !important;
+    width: max-content !important;
+  }
+  html body #complianceChecksTable.no-mobile-cards,
+  html body #complianceChecksTable {
+    min-width: 680px !important;
+    width: max-content !important;
+  }
+  html body #participantCommentsTable.no-mobile-cards,
+  html body #participantCommentsTable {
+    min-width: 720px !important;
+    width: max-content !important;
+  }
+
   html body table.no-mobile-cards > thead,
+  html body table.kpi-table > thead,
+  html body #taskPerformanceTable > thead,
+  html body #complianceChecksTable > thead,
+  html body #participantCommentsTable > thead,
   html body .table-wrap table.no-mobile-cards > thead,
   html body .card-body table.no-mobile-cards > thead {
     display: table-header-group !important;
@@ -12133,6 +12158,10 @@ div[style*="max-width: 750px"] {
   }
 
   html body table.no-mobile-cards > thead > tr,
+  html body table.kpi-table > thead > tr,
+  html body #taskPerformanceTable > thead > tr,
+  html body #complianceChecksTable > thead > tr,
+  html body #participantCommentsTable > thead > tr,
   html body .table-wrap table.no-mobile-cards > thead > tr,
   html body .card-body table.no-mobile-cards > thead > tr {
     display: table-row !important;
@@ -12140,6 +12169,10 @@ div[style*="max-width: 750px"] {
   }
 
   html body table.no-mobile-cards > thead > tr > th,
+  html body table.kpi-table > thead > tr > th,
+  html body #taskPerformanceTable > thead > tr > th,
+  html body #complianceChecksTable > thead > tr > th,
+  html body #participantCommentsTable > thead > tr > th,
   html body .table-wrap table.no-mobile-cards > thead > tr > th,
   html body .card-body table.no-mobile-cards > thead > tr > th {
     display: table-cell !important;
@@ -12151,6 +12184,10 @@ div[style*="max-width: 750px"] {
   }
 
   html body table.no-mobile-cards > tbody,
+  html body table.kpi-table > tbody,
+  html body #taskPerformanceTable > tbody,
+  html body #complianceChecksTable > tbody,
+  html body #participantCommentsTable > tbody,
   html body .table-wrap table.no-mobile-cards > tbody,
   html body .card-body table.no-mobile-cards > tbody {
     display: table-row-group !important;
@@ -12159,6 +12196,10 @@ div[style*="max-width: 750px"] {
   }
 
   html body table.no-mobile-cards > tbody > tr,
+  html body table.kpi-table > tbody > tr,
+  html body #taskPerformanceTable > tbody > tr,
+  html body #complianceChecksTable > tbody > tr,
+  html body #participantCommentsTable > tbody > tr,
   html body .table-wrap table.no-mobile-cards > tbody > tr,
   html body .card-body table.no-mobile-cards > tbody > tr {
     display: table-row !important;
@@ -12171,6 +12212,10 @@ div[style*="max-width: 750px"] {
   }
 
   html body table.no-mobile-cards > tbody > tr > td,
+  html body table.kpi-table > tbody > tr > td,
+  html body #taskPerformanceTable > tbody > tr > td,
+  html body #complianceChecksTable > tbody > tr > td,
+  html body #participantCommentsTable > tbody > tr > td,
   html body .table-wrap table.no-mobile-cards > tbody > tr > td,
   html body .card-body table.no-mobile-cards > tbody > tr > td {
     display: table-cell !important;
@@ -12179,21 +12224,30 @@ div[style*="max-width: 750px"] {
     overflow-wrap: normal !important;
   }
 
-  html body table.no-mobile-cards > tbody > tr > td:not(.allow-wrap):not(.wrap-cell):not(.desc-cell) {
+  html body table.no-mobile-cards > tbody > tr > td:not(.allow-wrap):not(.wrap-cell):not(.desc-cell):not(.title-cell),
+  html body table.kpi-table > tbody > tr > td:not(.allow-wrap):not(.wrap-cell):not(.desc-cell):not(.title-cell) {
     white-space: nowrap !important;
   }
 
   html body table.no-mobile-cards > tbody > tr > td.allow-wrap,
   html body table.no-mobile-cards > tbody > tr > td.wrap-cell,
-  html body table.no-mobile-cards > tbody > tr > td.desc-cell {
+  html body table.no-mobile-cards > tbody > tr > td.desc-cell,
+  html body table.no-mobile-cards > tbody > tr > td.title-cell,
+  html body table.kpi-table > tbody > tr > td.allow-wrap,
+  html body table.kpi-table > tbody > tr > td.wrap-cell,
+  html body table.kpi-table > tbody > tr > td.desc-cell,
+  html body table.kpi-table > tbody > tr > td.title-cell {
     white-space: normal !important;
     min-width: 180px !important;
     max-width: 320px !important;
     word-break: break-word !important;
   }
 
+  html body .table-wrap,
   html body .table-wrap:has(.no-mobile-cards),
   html body .card-body > .table-wrap:has(.no-mobile-cards),
+  html body .card-body > .table-wrap,
+  html body .gantt-scroll-area,
   html body .table-wrap.table-scroll,
   html body .table-wrap[style*="overflow-x"] {
     overflow-x: auto !important;
@@ -12204,10 +12258,15 @@ div[style*="max-width: 750px"] {
   }
 
   /* Gantt Chart Timeline Mobile Card Enhancements: 100% Full-Width Progress & Explicit Timeline Dates */
+  html body .gantt-timeline-scale,
+  html body .gantt-bar-lane,
   html body .gantt-desktop-lane,
   html body .gantt-bar-lane.gantt-desktop-lane,
   html body .gantt-grid-guides,
-  html body .gantt-desktop-lane .gantt-bar-item {
+  html body .gantt-grid-line,
+  html body .gantt-bar-item,
+  html body .gantt-desktop-lane .gantt-bar-item,
+  html body .gantt-bar-label {
     display: none !important;
     visibility: hidden !important;
     height: 0 !important;
@@ -12221,6 +12280,7 @@ div[style*="max-width: 750px"] {
   }
   html body .gantt-mobile-card-view {
     display: block !important;
+    visibility: visible !important;
     width: 100% !important;
     margin-top: 6px !important;
     cursor: pointer !important;
@@ -12634,6 +12694,63 @@ div[style*="max-width: 750px"] {
     text-align: center !important;
     box-sizing: border-box !important;
     padding: 6px 12px !important;
+  }
+}
+
+/* Global 768px Breakpoint Parity for Gantt Cards and Full Data Tables */
+@media (max-width: 768px) {
+  html body .gantt-timeline-scale,
+  html body .gantt-bar-lane,
+  html body .gantt-desktop-lane,
+  html body .gantt-bar-lane.gantt-desktop-lane,
+  html body .gantt-grid-guides,
+  html body .gantt-grid-line,
+  html body .gantt-bar-item,
+  html body .gantt-desktop-lane .gantt-bar-item,
+  html body .gantt-bar-label {
+    display: none !important;
+    visibility: hidden !important;
+    height: 0 !important;
+    min-height: 0 !important;
+    max-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    border: none !important;
+    pointer-events: none !important;
+  }
+  html body .gantt-mobile-card-view {
+    display: block !important;
+    visibility: visible !important;
+    width: 100% !important;
+  }
+
+  html body table.no-mobile-cards,
+  html body table.kpi-table,
+  html body #taskPerformanceTable,
+  html body #complianceChecksTable,
+  html body #participantCommentsTable {
+    display: table !important;
+    width: max-content !important;
+    min-width: 100% !important;
+    table-layout: auto !important;
+  }
+
+  html body table.no-mobile-cards > thead > tr > th,
+  html body table.kpi-table > thead > tr > th,
+  html body #taskPerformanceTable > thead > tr > th,
+  html body #complianceChecksTable > thead > tr > th,
+  html body #participantCommentsTable > thead > tr > th {
+    white-space: nowrap !important;
+    word-break: normal !important;
+    overflow-wrap: normal !important;
+  }
+
+  html body .table-wrap {
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch !important;
+    width: 100% !important;
+    display: block !important;
   }
 }
 

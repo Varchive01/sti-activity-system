@@ -1174,10 +1174,15 @@ if ($totalTimelineDays - (($lastMarker['ts'] - $timelineStartTs) / 86400) >= ($m
     }
 
     @media (max-width: 768px) {
+      .gantt-timeline-scale,
+      .gantt-bar-lane,
       .gantt-desktop-lane,
       .gantt-bar-lane.gantt-desktop-lane,
       .gantt-grid-guides,
-      .gantt-desktop-lane .gantt-bar-item {
+      .gantt-grid-line,
+      .gantt-bar-item,
+      .gantt-desktop-lane .gantt-bar-item,
+      .gantt-bar-label {
         display: none !important;
         visibility: hidden !important;
         height: 0 !important;
@@ -1191,6 +1196,7 @@ if ($totalTimelineDays - (($lastMarker['ts'] - $timelineStartTs) / 86400) >= ($m
       }
       .gantt-mobile-card-view {
         display: block !important;
+        visibility: visible !important;
       }
     }
     @media (max-width: 640px) {
