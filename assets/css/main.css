@@ -11944,15 +11944,15 @@ div[style*="max-width: 750px"] {
 
   /* 1. Universal Table-to-Card Transformation */
   html body table:not(.no-mobile-cards),
-  html body .activity-table,
-  html body .task-table,
-  html body .detail-table,
-  html body #responsesTable,
-  html body #tasksTable,
-  html body .table-wrap table,
+  html body .activity-table:not(.no-mobile-cards),
+  html body .task-table:not(.no-mobile-cards),
+  html body .detail-table:not(.no-mobile-cards),
+  html body #responsesTable:not(.no-mobile-cards),
+  html body #tasksTable:not(.no-mobile-cards),
+  html body .table-wrap table:not(.no-mobile-cards),
   html body .table-wrap > table:not(.no-mobile-cards),
   html body .table-responsive > table:not(.no-mobile-cards),
-  html body .card-body table,
+  html body .card-body table:not(.no-mobile-cards),
   html body .card-body > table:not(.no-mobile-cards) {
     display: block !important;
     width: 100% !important;
@@ -12108,12 +12108,99 @@ div[style*="max-width: 750px"] {
     padding: 0 !important;
   }
 
+  /* Preserved Full Tables on Mobile (.no-mobile-cards) - Smooth Native Horizontal Scrolling */
+  html body table.no-mobile-cards,
+  html body .table-wrap table.no-mobile-cards,
+  html body .table-wrap > table.no-mobile-cards,
+  html body .card-body table.no-mobile-cards,
+  html body .card-body > table.no-mobile-cards,
+  html body .table-responsive > table.no-mobile-cards {
+    display: table !important;
+    width: max-content !important;
+    min-width: 100% !important;
+    max-width: none !important;
+    border-collapse: collapse !important;
+    border-spacing: 0 !important;
+    box-sizing: border-box !important;
+  }
+
+  html body table.no-mobile-cards > thead,
+  html body .table-wrap table.no-mobile-cards > thead,
+  html body .card-body table.no-mobile-cards > thead {
+    display: table-header-group !important;
+    visibility: visible !important;
+    height: auto !important;
+  }
+
+  html body table.no-mobile-cards > thead > tr,
+  html body .table-wrap table.no-mobile-cards > thead > tr,
+  html body .card-body table.no-mobile-cards > thead > tr {
+    display: table-row !important;
+    visibility: visible !important;
+  }
+
+  html body table.no-mobile-cards > thead > tr > th,
+  html body .table-wrap table.no-mobile-cards > thead > tr > th,
+  html body .card-body table.no-mobile-cards > thead > tr > th {
+    display: table-cell !important;
+    visibility: visible !important;
+    white-space: nowrap !important;
+    word-break: normal !important;
+    overflow-wrap: normal !important;
+    box-sizing: border-box !important;
+  }
+
+  html body table.no-mobile-cards > tbody,
+  html body .table-wrap table.no-mobile-cards > tbody,
+  html body .card-body table.no-mobile-cards > tbody {
+    display: table-row-group !important;
+    padding: 0 !important;
+    gap: 0 !important;
+  }
+
+  html body table.no-mobile-cards > tbody > tr,
+  html body .table-wrap table.no-mobile-cards > tbody > tr,
+  html body .card-body table.no-mobile-cards > tbody > tr {
+    display: table-row !important;
+    background: transparent !important;
+    border: none !important;
+    border-radius: 0 !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+    gap: 0 !important;
+  }
+
+  html body table.no-mobile-cards > tbody > tr > td,
+  html body .table-wrap table.no-mobile-cards > tbody > tr > td,
+  html body .card-body table.no-mobile-cards > tbody > tr > td {
+    display: table-cell !important;
+    box-sizing: border-box !important;
+    word-break: normal !important;
+    overflow-wrap: normal !important;
+  }
+
+  html body table.no-mobile-cards > tbody > tr > td:not(.allow-wrap):not(.wrap-cell):not(.desc-cell) {
+    white-space: nowrap !important;
+  }
+
+  html body table.no-mobile-cards > tbody > tr > td.allow-wrap,
+  html body table.no-mobile-cards > tbody > tr > td.wrap-cell,
+  html body table.no-mobile-cards > tbody > tr > td.desc-cell {
+    white-space: normal !important;
+    min-width: 180px !important;
+    max-width: 320px !important;
+    word-break: break-word !important;
+  }
+
   html body .table-wrap:has(.no-mobile-cards),
-  html body .card-body > .table-wrap:has(.no-mobile-cards) {
+  html body .card-body > .table-wrap:has(.no-mobile-cards),
+  html body .table-wrap.table-scroll,
+  html body .table-wrap[style*="overflow-x"] {
     overflow-x: auto !important;
     -webkit-overflow-scrolling: touch !important;
     width: 100% !important;
     max-width: 100% !important;
+    display: block !important;
   }
 
   /* Gantt Chart Timeline Mobile Card Enhancements: 100% Full-Width Progress & Explicit Timeline Dates */

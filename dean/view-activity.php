@@ -617,14 +617,14 @@ body, body *, h1, h2, h3, h4, h5, h6, .page-title, .card-header h2, .card-header
       </div>
     </div>
 
-    <div class="table-wrap" id="compliance-table-wrap" style="margin-bottom:24px;">
-      <table id="compliance-checks-table" style="width:100%;">
+    <div class="table-wrap" id="compliance-table-wrap" style="margin-bottom:24px; overflow-x:auto;">
+      <table id="compliance-checks-table" class="no-mobile-cards" style="margin-top:0; min-width:680px; width:max-content;">
         <thead>
           <tr>
-            <th style="width:24%;">Check Name</th>
-            <th style="width:18%;">Result</th>
-            <th style="width:29%;">Approved / Proposal Value</th>
-            <th style="width:29%;">Actual / Post-Event Value</th>
+            <th style="min-width:180px;">Check Name</th>
+            <th style="min-width:110px;">Result</th>
+            <th style="min-width:200px;">Approved / Proposal Value</th>
+            <th style="min-width:200px;">Actual / Post-Event Value</th>
           </tr>
         </thead>
         <tbody>

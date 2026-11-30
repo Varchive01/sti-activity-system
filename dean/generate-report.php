@@ -940,25 +940,35 @@ if ($activityId > 0) {
           max-width: 100% !important;
           overflow-x: auto !important;
           -webkit-overflow-scrolling: touch !important;
+          position: relative;
         }
-        .kpi-table { width: 100%; max-width: 100%; border-collapse: collapse; margin-top: 0; table-layout: auto; }
+        .kpi-table {
+          width: max-content;
+          min-width: 100%;
+          border-collapse: collapse;
+          margin-top: 0;
+          table-layout: auto;
+        }
         .kpi-table.no-mobile-cards {
-          min-width: 580px;
+          width: max-content !important;
+          min-width: 100% !important;
         }
         #taskPerformanceTable.no-mobile-cards {
-          min-width: 760px;
+          min-width: 820px !important;
+          width: max-content !important;
         }
         #complianceChecksTable.no-mobile-cards {
-          min-width: 620px;
+          min-width: 680px !important;
+          width: max-content !important;
+        }
+        #participantCommentsTable.no-mobile-cards {
+          min-width: 720px !important;
+          width: max-content !important;
         }
         .kpi-table th, .kpi-table td {
           border: 1px solid var(--border);
           padding: 8px 10px;
           text-align: left;
-          white-space: normal !important;
-          overflow-wrap: anywhere;
-          word-break: break-word;
-          font-size: 0.82rem;
           vertical-align: middle;
         }
         .kpi-table th {
@@ -966,8 +976,27 @@ if ($activityId > 0) {
           font-size: 0.72rem;
           font-weight: 700;
           text-transform: uppercase;
-          letter-spacing: 0.3px;
+          letter-spacing: 0.35px;
           line-height: 1.25;
+          white-space: nowrap !important;
+          word-break: normal !important;
+          overflow-wrap: normal !important;
+        }
+        .kpi-table td {
+          font-size: 0.82rem;
+          white-space: nowrap;
+          word-break: normal;
+          overflow-wrap: normal;
+        }
+        .kpi-table td.allow-wrap,
+        .kpi-table td.wrap-cell,
+        .kpi-table td.desc-cell,
+        .kpi-table td.title-cell {
+          white-space: normal !important;
+          min-width: 180px !important;
+          max-width: 320px !important;
+          word-break: break-word !important;
+          overflow-wrap: break-word !important;
         }
       </style>
       <!-- jsPDF & autoTable CDN for Client-Side PDF Export -->
@@ -1060,7 +1089,7 @@ if ($activityId > 0) {
                 </div>
               <?php else: ?>
                 <div class="table-wrap" style="overflow-x:auto;">
-                  <table class="kpi-table no-mobile-cards" id="taskPerformanceTable" style="margin-top:0; width:100%;">
+                  <table class="kpi-table no-mobile-cards" id="taskPerformanceTable" style="margin-top:0;">
                     <thead>
                       <tr>
                         <th>Activity</th>
@@ -1077,7 +1106,7 @@ if ($activityId > 0) {
                     <tbody>
                       <?php foreach ($reportTasks as $t): ?>
                       <tr>
-                        <td><strong><?= htmlspecialchars($activity['title']) ?></strong></td>
+                        <td class="title-cell"><strong><?= htmlspecialchars($activity['title']) ?></strong></td>
                         <td>
                           <span class="badge badge-secondary" style="font-size:0.75rem;">
                             <?= htmlspecialchars($spearheadDept) ?>
@@ -1085,7 +1114,7 @@ if ($activityId > 0) {
                         </td>
                         <td><?= htmlspecialchars($t['committee']) ?></td>
                         <td><strong><?= htmlspecialchars($t['member']) ?></strong></td>
-                        <td>
+                        <td class="desc-cell">
                           <div style="font-weight:600;"><?= htmlspecialchars($t['task_title']) ?></div>
                           <?php if (!empty($t['task_description'])): ?>
                             <small class="text-muted" style="display:block; font-size:0.72rem; margin-top:2px;">
@@ -1162,13 +1191,13 @@ if ($activityId > 0) {
               </div>
 
               <div class="table-wrap" style="overflow-x:auto;">
-                <table class="kpi-table no-mobile-cards" id="complianceChecksTable" style="margin-top:0; width:100%;">
+                <table class="kpi-table no-mobile-cards" id="complianceChecksTable" style="margin-top:0;">
                   <thead>
                     <tr>
-                      <th style="width:24%;">Check Name</th>
-                      <th style="width:18%;">Result</th>
-                      <th style="width:29%;">Approved / Proposal Value</th>
-                      <th style="width:29%;">Actual / Post-Event Value</th>
+                      <th style="min-width:180px;">Check Name</th>
+                      <th style="min-width:110px;">Result</th>
+                      <th style="min-width:200px;">Approved / Proposal Value</th>
+                      <th style="min-width:200px;">Actual / Post-Event Value</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1182,29 +1211,29 @@ if ($activityId > 0) {
                         };
                     ?>
                     <tr>
-                      <td>
+                      <td class="wrap-cell">
                         <strong style="display:block; font-size:0.85rem; color:var(--text-main);"><?= htmlspecialchars($checkLabel) ?></strong>
                         <?php if (!empty($check['notes'])): ?>
                           <span class="text-sm text-muted" style="display:block; font-size:0.75rem; margin-top:2px; line-height:1.3;"><?= htmlspecialchars($check['notes']) ?></span>
                         <?php endif; ?>
                       </td>
-                      <td>
+                      <td style="white-space:nowrap;">
                         <span class="badge <?= $resBadgeClass ?>" style="font-weight:700;">
                           <?= htmlspecialchars($check['result']) ?>
                         </span>
                       </td>
-                      <td>
+                      <td class="wrap-cell">
                         <?php if (!empty($check['approved_value'])): ?>
-                          <div style="font-size:0.82rem; line-height:1.4; white-space:pre-wrap;"><?= htmlspecialchars($check['approved_value']) ?></div>
+                          <div style="font-size:0.82rem; line-height:1.4; white-space:pre-wrap; min-width:180px;"><?= htmlspecialchars($check['approved_value']) ?></div>
                         <?php else: ?>
                           <span class="badge badge-secondary" style="font-size:0.75rem;">Not Defined</span>
                         <?php endif; ?>
                       </td>
-                      <td>
+                      <td class="wrap-cell">
                         <?php if ($check['result'] === 'Not Verifiable' || $check['actual_value'] === null || trim((string)$check['actual_value']) === ''): ?>
                           <span class="badge badge-secondary" style="font-size:0.75rem;">Not Verifiable</span>
                         <?php else: ?>
-                          <div style="font-size:0.82rem; line-height:1.4; white-space:pre-wrap;"><?= htmlspecialchars($check['actual_value']) ?></div>
+                          <div style="font-size:0.82rem; line-height:1.4; white-space:pre-wrap; min-width:180px;"><?= htmlspecialchars($check['actual_value']) ?></div>
                         <?php endif; ?>
                       </td>
                     </tr>
