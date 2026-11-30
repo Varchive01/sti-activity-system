@@ -11966,15 +11966,15 @@ div[style*="max-width: 750px"] {
   }
 
   html body table:not(.no-mobile-cards) > thead,
-  html body .activity-table > thead,
-  html body .task-table > thead,
-  html body .detail-table > thead,
-  html body #responsesTable > thead,
-  html body #tasksTable > thead,
-  html body .table-wrap table > thead,
+  html body .activity-table:not(.no-mobile-cards) > thead,
+  html body .task-table:not(.no-mobile-cards) > thead,
+  html body .detail-table:not(.no-mobile-cards) > thead,
+  html body #responsesTable:not(.no-mobile-cards) > thead,
+  html body #tasksTable:not(.no-mobile-cards) > thead,
+  html body .table-wrap table:not(.no-mobile-cards) > thead,
   html body .table-wrap > table:not(.no-mobile-cards) > thead,
   html body .table-responsive > table:not(.no-mobile-cards) > thead,
-  html body .card-body table > thead,
+  html body .card-body table:not(.no-mobile-cards) > thead,
   html body .card-body > table:not(.no-mobile-cards) > thead {
     display: none !important;
     visibility: hidden !important;
@@ -11982,15 +11982,15 @@ div[style*="max-width: 750px"] {
   }
 
   html body table:not(.no-mobile-cards) > tbody,
-  html body .activity-table > tbody,
-  html body .task-table > tbody,
-  html body .detail-table > tbody,
-  html body #responsesTable > tbody,
-  html body #tasksTable > tbody,
-  html body .table-wrap table > tbody,
+  html body .activity-table:not(.no-mobile-cards) > tbody,
+  html body .task-table:not(.no-mobile-cards) > tbody,
+  html body .detail-table:not(.no-mobile-cards) > tbody,
+  html body #responsesTable:not(.no-mobile-cards) > tbody,
+  html body #tasksTable:not(.no-mobile-cards) > tbody,
+  html body .table-wrap table:not(.no-mobile-cards) > tbody,
   html body .table-wrap > table:not(.no-mobile-cards) > tbody,
   html body .table-responsive > table:not(.no-mobile-cards) > tbody,
-  html body .card-body table > tbody,
+  html body .card-body table:not(.no-mobile-cards) > tbody,
   html body .card-body > table:not(.no-mobile-cards) > tbody {
     display: flex !important;
     flex-direction: column !important;
@@ -12002,15 +12002,15 @@ div[style*="max-width: 750px"] {
   }
 
   html body table:not(.no-mobile-cards) > tbody > tr,
-  html body .activity-table > tbody > tr,
-  html body .task-table > tbody > tr,
-  html body .detail-table > tbody > tr,
-  html body #responsesTable > tbody > tr,
-  html body #tasksTable > tbody > tr,
-  html body .table-wrap table > tbody > tr,
+  html body .activity-table:not(.no-mobile-cards) > tbody > tr,
+  html body .task-table:not(.no-mobile-cards) > tbody > tr,
+  html body .detail-table:not(.no-mobile-cards) > tbody > tr,
+  html body #responsesTable:not(.no-mobile-cards) > tbody > tr,
+  html body #tasksTable:not(.no-mobile-cards) > tbody > tr,
+  html body .table-wrap table:not(.no-mobile-cards) > tbody > tr,
   html body .table-wrap > table:not(.no-mobile-cards) > tbody > tr,
   html body .table-responsive > table:not(.no-mobile-cards) > tbody > tr,
-  html body .card-body table > tbody > tr,
+  html body .card-body table:not(.no-mobile-cards) > tbody > tr,
   html body .card-body > table:not(.no-mobile-cards) > tbody > tr {
     display: flex !important;
     flex-direction: column !important;
@@ -12026,14 +12026,14 @@ div[style*="max-width: 750px"] {
   }
 
   [data-theme="dark"] html body table:not(.no-mobile-cards) > tbody > tr,
-  [data-theme="dark"] html body .activity-table > tbody > tr,
-  [data-theme="dark"] html body .task-table > tbody > tr,
-  [data-theme="dark"] html body .detail-table > tbody > tr,
-  [data-theme="dark"] html body #responsesTable > tbody > tr,
-  [data-theme="dark"] html body #tasksTable > tbody > tr,
-  [data-theme="dark"] html body .table-wrap table > tbody > tr,
+  [data-theme="dark"] html body .activity-table:not(.no-mobile-cards) > tbody > tr,
+  [data-theme="dark"] html body .task-table:not(.no-mobile-cards) > tbody > tr,
+  [data-theme="dark"] html body .detail-table:not(.no-mobile-cards) > tbody > tr,
+  [data-theme="dark"] html body #responsesTable:not(.no-mobile-cards) > tbody > tr,
+  [data-theme="dark"] html body #tasksTable:not(.no-mobile-cards) > tbody > tr,
+  [data-theme="dark"] html body .table-wrap table:not(.no-mobile-cards) > tbody > tr,
   [data-theme="dark"] html body .table-wrap > table:not(.no-mobile-cards) > tbody > tr,
-  [data-theme="dark"] html body .card-body table > tbody > tr,
+  [data-theme="dark"] html body .card-body table:not(.no-mobile-cards) > tbody > tr,
   [data-theme="dark"] html body .card-body > table:not(.no-mobile-cards) > tbody > tr {
     background: #0f1b2e !important;
     border-color: #1e2d45 !important;
@@ -12041,13 +12041,13 @@ div[style*="max-width: 750px"] {
   }
 
   html body table:not(.no-mobile-cards) > tbody > tr > td[colspan],
-  html body .activity-table > tbody > tr > td[colspan],
-  html body .task-table > tbody > tr > td[colspan],
-  html body .detail-table > tbody > tr > td[colspan],
-  html body #responsesTable > tbody > tr > td[colspan],
-  html body #tasksTable > tbody > tr > td[colspan],
-  html body .table-wrap table > tbody > tr > td[colspan],
-  html body .card-body table > tbody > tr > td[colspan] {
+  html body .activity-table:not(.no-mobile-cards) > tbody > tr > td[colspan],
+  html body .task-table:not(.no-mobile-cards) > tbody > tr > td[colspan],
+  html body .detail-table:not(.no-mobile-cards) > tbody > tr > td[colspan],
+  html body #responsesTable:not(.no-mobile-cards) > tbody > tr > td[colspan],
+  html body #tasksTable:not(.no-mobile-cards) > tbody > tr > td[colspan],
+  html body .table-wrap table:not(.no-mobile-cards) > tbody > tr > td[colspan],
+  html body .card-body table:not(.no-mobile-cards) > tbody > tr > td[colspan] {
     display: block !important;
     width: 100% !important;
     text-align: center !important;
@@ -12057,15 +12057,15 @@ div[style*="max-width: 750px"] {
   }
 
   html body table:not(.no-mobile-cards) > tbody > tr > td:not([colspan]),
-  html body .activity-table > tbody > tr > td:not([colspan]),
-  html body .task-table > tbody > tr > td:not([colspan]),
-  html body .detail-table > tbody > tr > td:not([colspan]),
-  html body #responsesTable > tbody > tr > td:not([colspan]),
-  html body #tasksTable > tbody > tr > td:not([colspan]),
-  html body .table-wrap table > tbody > tr > td:not([colspan]),
+  html body .activity-table:not(.no-mobile-cards) > tbody > tr > td:not([colspan]),
+  html body .task-table:not(.no-mobile-cards) > tbody > tr > td:not([colspan]),
+  html body .detail-table:not(.no-mobile-cards) > tbody > tr > td:not([colspan]),
+  html body #responsesTable:not(.no-mobile-cards) > tbody > tr > td:not([colspan]),
+  html body #tasksTable:not(.no-mobile-cards) > tbody > tr > td:not([colspan]),
+  html body .table-wrap table:not(.no-mobile-cards) > tbody > tr > td:not([colspan]),
   html body .table-wrap > table:not(.no-mobile-cards) > tbody > tr > td:not([colspan]),
   html body .table-responsive > table:not(.no-mobile-cards) > tbody > tr > td:not([colspan]),
-  html body .card-body table > tbody > tr > td:not([colspan]),
+  html body .card-body table:not(.no-mobile-cards) > tbody > tr > td:not([colspan]),
   html body .card-body > table:not(.no-mobile-cards) > tbody > tr > td:not([colspan]) {
     display: block !important;
     width: 100% !important;
@@ -12094,11 +12094,11 @@ div[style*="max-width: 750px"] {
     text-align: left !important;
   }
 
-  /* Table wrap container stops horizontal sliding */
+  /* Table wrap container stops horizontal sliding for mobile cards, while preserving scrolling for .no-mobile-cards */
   html body .activities-card .table-wrap,
-  html body .table-wrap:has(.activity-table),
-  html body .table-wrap:has(.task-table),
-  html body .card-body > .table-wrap {
+  html body .table-wrap:has(.activity-table:not(.no-mobile-cards)),
+  html body .table-wrap:has(.task-table:not(.no-mobile-cards)),
+  html body .card-body > .table-wrap:not(:has(.no-mobile-cards)) {
     overflow-x: hidden !important;
     width: 100% !important;
     max-width: 100% !important;
@@ -12106,6 +12106,14 @@ div[style*="max-width: 750px"] {
     background: transparent !important;
     margin: 0 !important;
     padding: 0 !important;
+  }
+
+  html body .table-wrap:has(.no-mobile-cards),
+  html body .card-body > .table-wrap:has(.no-mobile-cards) {
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch !important;
+    width: 100% !important;
+    max-width: 100% !important;
   }
 
   /* Gantt Chart Timeline Mobile Card Enhancements: 100% Full-Width Progress & Explicit Timeline Dates */

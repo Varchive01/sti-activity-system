@@ -370,7 +370,7 @@ $monthly = $monthlyStmt->fetchAll(PDO::FETCH_ASSOC);
         </div>
         <div class="card-body" style="padding:0;">
           <div class="table-wrap">
-            <table>
+            <table class="no-mobile-cards">
               <thead>
                 <tr>
                   <th>Rank</th>
@@ -603,7 +603,7 @@ $monthly = $monthlyStmt->fetchAll(PDO::FETCH_ASSOC);
 
           <!-- KPI Details Table -->
           <div class="table-wrap">
-            <table style="width:100%;">
+            <table class="no-mobile-cards" style="width:100%;">
               <thead>
                 <tr>
                   <th style="width:40%;">KPI / Indicator</th>

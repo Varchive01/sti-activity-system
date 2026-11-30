@@ -638,7 +638,7 @@ body, body *, h1, h2, h3, h4, h5, h6, .page-title, .card-header h2, .btn, .badge
         </div>
         <div class="card-body" style="padding:0;">
           <div class="table-wrap">
-            <table>
+            <table class="no-mobile-cards">
               <thead>
                 <tr>
                   <th>Activity Title</th>

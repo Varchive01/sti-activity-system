@@ -74,7 +74,7 @@ label, .form-label, input, button, select, textarea {
       <div class="card-header"><h2>Generate Report</h2></div>
       <div class="card-body" style="padding:0;">
         <div class="table-wrap">
-          <table>
+          <table class="no-mobile-cards">
             <thead><tr><th>Title</th><th>Faculty</th><th>Date</th><th>Status</th><th>Actions</th></tr></thead>
             <tbody>
             <?php if (empty($activities)): ?>

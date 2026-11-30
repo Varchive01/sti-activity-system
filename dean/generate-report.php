@@ -756,13 +756,57 @@ if ($activityId > 0) {
             justify-content: center !important;
             margin-block: 4px !important;
           }
+          .task-summary-strip {
+            grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+            gap: 8px !important;
+          }
+          .compliance-summary-strip {
+            grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+            gap: 8px !important;
+          }
+          .feedback-strengths-grid {
+            grid-template-columns: 1fr !important;
+            gap: 12px !important;
+          }
+          .activity-info-grid {
+            grid-template-columns: 1fr !important;
+            gap: 8px !important;
+          }
         }
         @media (max-width: 480px) {
           .feedback-metrics-grid {
             grid-template-columns: 1fr !important;
           }
+          .task-summary-strip {
+            grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+          }
+          .compliance-summary-strip {
+            grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+          }
+        }
+        .activity-info-grid {
+          display: grid;
+          grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+          gap: 12px;
+          word-break: break-word;
+          overflow-wrap: anywhere;
+        }
+        .table-wrap {
+          width: 100% !important;
+          max-width: 100% !important;
+          overflow-x: auto !important;
+          -webkit-overflow-scrolling: touch !important;
         }
         .kpi-table { width: 100%; max-width: 100%; border-collapse: collapse; margin-top: 0; table-layout: auto; }
+        .kpi-table.no-mobile-cards {
+          min-width: 580px;
+        }
+        #taskPerformanceTable.no-mobile-cards {
+          min-width: 760px;
+        }
+        #complianceChecksTable.no-mobile-cards {
+          min-width: 620px;
+        }
         .kpi-table th, .kpi-table td {
           border: 1px solid var(--border);
           padding: 8px 10px;
@@ -822,7 +866,7 @@ if ($activityId > 0) {
           <div class="card report-section">
             <div class="card-header"><h2>Activity Information</h2></div>
             <div class="card-body">
-              <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:12px;">
+              <div class="activity-info-grid">
                 <div><strong>Title:</strong> <?= htmlspecialchars($activity['title']) ?></div>
                 <div><strong>Faculty In-Charge:</strong> <?= htmlspecialchars($activity['faculty_name']) ?></div>
                 <div><strong>Event Date:</strong> <?= $activity['event_date'] ? date('F j, Y', strtotime($activity['event_date'])) : '—' ?></div>
@@ -872,7 +916,7 @@ if ($activityId > 0) {
                 </div>
               <?php else: ?>
                 <div class="table-wrap" style="overflow-x:auto;">
-                  <table class="kpi-table" id="taskPerformanceTable" style="margin-top:0; width:100%;">
+                  <table class="kpi-table no-mobile-cards" id="taskPerformanceTable" style="margin-top:0; width:100%;">
                     <thead>
                       <tr>
                         <th>Activity</th>
@@ -974,7 +1018,7 @@ if ($activityId > 0) {
               </div>
 
               <div class="table-wrap" style="overflow-x:auto;">
-                <table class="kpi-table" id="complianceChecksTable" style="margin-top:0; width:100%;">
+                <table class="kpi-table no-mobile-cards" id="complianceChecksTable" style="margin-top:0; width:100%;">
                   <thead>
                     <tr>
                       <th style="width:24%;">Check Name</th>
@@ -1035,7 +1079,7 @@ if ($activityId > 0) {
                 <div class="text-muted text-sm" style="padding:16px 20px;">No approval history recorded for this activity.</div>
               <?php else: ?>
                 <div class="table-wrap" style="overflow-x:auto;">
-                  <table class="kpi-table" style="margin-top:0;">
+                  <table class="kpi-table no-mobile-cards" style="margin-top:0;">
                     <thead>
                       <tr>
                         <th>Reviewer</th>
@@ -1076,7 +1120,7 @@ if ($activityId > 0) {
                 <div class="text-muted text-sm" style="padding:16px 20px;">No attached documents recorded for this activity.</div>
               <?php else: ?>
                 <div class="table-wrap" style="overflow-x:auto;">
-                  <table class="kpi-table" style="margin-top:0;">
+                  <table class="kpi-table no-mobile-cards" style="margin-top:0;">
                     <thead>
                       <tr>
                         <th>Document Name</th>
@@ -1124,7 +1168,7 @@ if ($activityId > 0) {
             <?php endif; ?>
             <div class="card-body" style="padding:0;">
               <div class="table-wrap" style="overflow-x:auto;">
-                <table class="kpi-table" style="margin-top:0;">
+                <table class="kpi-table no-mobile-cards" style="margin-top:0;">
                   <thead>
                     <tr>
                       <th style="width:20%;">KPI / Indicator</th>
@@ -1368,7 +1412,7 @@ if ($activityId > 0) {
                 <div class="text-muted text-sm" style="padding:16px 20px;">No participant written comments recorded for this activity.</div>
               <?php else: ?>
                 <div class="table-wrap" style="overflow-x:auto;">
-                  <table class="kpi-table" style="margin-top:0;">
+                  <table class="kpi-table no-mobile-cards" style="margin-top:0;">
                     <thead>
                       <tr>
                         <th style="width:40px;">#</th>
@@ -1414,7 +1458,7 @@ if ($activityId > 0) {
                   <strong style="display:block; margin-bottom:4px; font-size:0.9rem;">Overall Analysis Summary:</strong>
                   <p style="color:var(--text-muted); margin:0; line-height:1.5; font-size:0.88rem;"><?= htmlspecialchars($aiInsights['overall_insight']) ?></p>
                 </div>
-                <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:14px;">
+                <div class="feedback-strengths-grid" style="display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:14px;">
                   <div>
                     <strong style="display:block; margin-bottom:4px; font-size:0.85rem; color:#16A34A;">✓ Strengths</strong>
                     <ul style="font-size:0.82rem; color:var(--text-muted); padding-left:16px; margin:0; line-height:1.4;">
@@ -2095,7 +2139,7 @@ label, .form-label, input, button, select, textarea {
 
 .filter-bar{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:18px 22px;margin-bottom:20px;display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;}
 .filter-bar .form-group{margin-bottom:0;min-width:160px;}
-.summary-strip{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:20px;}
+.summary-strip{display:grid;grid-template-columns:repeat(5,minmax(0, 1fr));gap:12px;margin-bottom:20px;}
 .summary-item{background:var(--bg-card);border:1px solid var(--border);border-radius:10px;padding:14px 16px;text-align:center;}
 .summary-item .n{font-family:'Plus Jakarta Sans',sans-serif !important;font-size:1.5rem;font-weight:800;color:var(--accent, var(--sti-blue));line-height:1.1;}
 .summary-item .l{font-size:.7rem;text-transform:uppercase;letter-spacing:.3px;color:var(--text-muted);font-weight:700;}
@@ -2106,7 +2150,60 @@ label, .form-label, input, button, select, textarea {
 .stat-grid-2 table{width:100%;table-layout:auto;min-width:100%;}
 .stat-grid-2 th{padding:10px 12px;font-size:0.75rem;letter-spacing:0.3px;white-space:normal;line-height:1.25;}
 .stat-grid-2 td{padding:10px 12px;font-size:0.82rem;}
+.table-wrap {
+  width: 100% !important;
+  max-width: 100% !important;
+  overflow-x: auto !important;
+  -webkit-overflow-scrolling: touch !important;
+}
+.table-wrap table.no-mobile-cards {
+  min-width: 680px;
+  width: 100%;
+}
+.stat-grid-2 .table-wrap table.no-mobile-cards {
+  min-width: 380px;
+}
+.report-signoff-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 32px;
+  margin-top: 16px;
+  margin-bottom: 16px;
+  padding: 16px 20px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
 @media (max-width: 1100px){.stat-grid-2{grid-template-columns:minmax(0, 1fr);}}
+@media (max-width: 900px){
+  .summary-strip{grid-template-columns:repeat(3,minmax(0, 1fr)) !important;gap:10px !important;}
+}
+@media (max-width: 768px){
+  .filter-bar {
+    padding: 14px 14px !important;
+    gap: 10px !important;
+  }
+  .filter-bar .form-group {
+    flex: 1 1 100% !important;
+    min-width: 100% !important;
+  }
+  .filter-bar .btn {
+    flex: 1 1 100% !important;
+    justify-content: center !important;
+    text-align: center !important;
+  }
+}
+@media (max-width: 600px){
+  .summary-strip{grid-template-columns:repeat(2,minmax(0, 1fr)) !important;gap:8px !important;}
+  .report-signoff-grid {
+    grid-template-columns: 1fr !important;
+    gap: 16px !important;
+    padding: 14px 14px !important;
+  }
+}
+@media (max-width: 380px){
+  .summary-strip{grid-template-columns:1fr !important;}
+}
 @page {
   size: A4 landscape;
   margin: 12mm 14mm 16mm 14mm;
@@ -2518,7 +2615,7 @@ $bodyTheme = $themeMap[$user['role']] ?? 'theme-dean';
         </div>
         <div class="card-body" style="padding:0;">
           <div class="table-wrap">
-            <table>
+            <table class="no-mobile-cards">
               <thead>
                 <tr>
                   <th>Status Category</th>
@@ -2567,7 +2664,7 @@ $bodyTheme = $themeMap[$user['role']] ?? 'theme-dean';
         </div>
         <div class="card-body" style="padding:0;">
           <div class="table-wrap">
-            <table>
+            <table class="no-mobile-cards">
               <thead>
                 <tr>
                   <th>Activity Source</th>
@@ -2604,7 +2701,7 @@ $bodyTheme = $themeMap[$user['role']] ?? 'theme-dean';
       </div>
       <div class="card-body" style="padding:0;">
         <div class="table-wrap">
-          <table>
+          <table class="no-mobile-cards">
             <thead>
               <tr>
                 <th>#</th>
@@ -2668,7 +2765,7 @@ $bodyTheme = $themeMap[$user['role']] ?? 'theme-dean';
           </div>
         <?php else: ?>
           <div class="table-wrap">
-            <table>
+            <table class="no-mobile-cards">
               <thead>
                 <tr>
                   <th>#</th>
@@ -2787,7 +2884,7 @@ $bodyTheme = $themeMap[$user['role']] ?? 'theme-dean';
 
     <!-- 8. Formal Sign-Off and Print Footer -->
     <div class="report-section" style="margin-top:24px; page-break-inside:avoid;">
-      <div style="display:grid; grid-template-columns:1fr 1fr; gap:40px; margin-top:16px; margin-bottom:16px; padding:16px 20px; background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius);">
+      <div class="report-signoff-grid">
         <div>
           <div style="font-size:0.75rem; text-transform:uppercase; letter-spacing:0.5px; color:var(--text-muted); font-weight:700; margin-bottom:24px;">Prepared by:</div>
           <div style="font-weight:700; color:var(--text-main); font-size:0.92rem;"><?= htmlspecialchars($user['name']) ?></div>
@@ -2816,7 +2913,7 @@ $bodyTheme = $themeMap[$user['role']] ?? 'theme-dean';
       <div class="card-header"><h2>⚠️ Events Needing Attention (KPI &lt; 2.5)</h2></div>
       <div class="card-body" style="padding:0;">
         <div class="table-wrap">
-        <table>
+        <table class="no-mobile-cards">
           <thead><tr><th>Activity</th><th>KPI</th><th>Attendance Rate</th><th>Recommendations</th></tr></thead>
           <tbody>
           <?php foreach ($withRecs as $a):
