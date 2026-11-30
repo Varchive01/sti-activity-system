@@ -6975,6 +6975,77 @@ body.dark-mode #initCollabPromptModal div[style*="background:rgba(2, 132, 199"] 
   border: 1px solid rgba(255, 255, 255, 0.12);
 }
 
+/* ── Unified Activity Calendar Status Colors (Approved: Green, Ongoing: Blue, Completed: Purple) ── */
+.cal-event[data-status="approved"],
+.legend-chip[data-status="approved"],
+.status-chip[data-status="approved"] {
+  background: #DCFCE7 !important;
+  color: #15803D !important;
+}
+.cal-event[data-status="approved"] .cal-event-dot,
+.legend-chip[data-status="approved"] .legend-dot {
+  background: #16A34A !important;
+}
+
+.cal-event[data-status="ongoing"],
+.legend-chip[data-status="ongoing"],
+.status-chip[data-status="ongoing"] {
+  background: #E0F2FE !important;
+  color: #0284C7 !important;
+}
+.cal-event[data-status="ongoing"] .cal-event-dot,
+.legend-chip[data-status="ongoing"] .legend-dot {
+  background: #0284C7 !important;
+}
+
+.cal-event[data-status="completed"],
+.legend-chip[data-status="completed"],
+.status-chip[data-status="completed"] {
+  background: #EDE9FE !important;
+  color: #7C3AED !important;
+}
+.cal-event[data-status="completed"] .cal-event-dot,
+.legend-chip[data-status="completed"] .legend-dot {
+  background: #7C3AED !important;
+}
+
+/* Dark Theme Overrides for High Contrast */
+[data-theme="dark"] .cal-event[data-status="approved"],
+[data-theme="dark"] .legend-chip[data-status="approved"],
+[data-theme="dark"] .status-chip[data-status="approved"] {
+  background: rgba(22, 163, 74, 0.22) !important;
+  color: #4ADE80 !important;
+  border-color: rgba(74, 222, 128, 0.3) !important;
+}
+[data-theme="dark"] .cal-event[data-status="approved"] .cal-event-dot,
+[data-theme="dark"] .legend-chip[data-status="approved"] .legend-dot {
+  background: #4ADE80 !important;
+}
+
+[data-theme="dark"] .cal-event[data-status="ongoing"],
+[data-theme="dark"] .legend-chip[data-status="ongoing"],
+[data-theme="dark"] .status-chip[data-status="ongoing"] {
+  background: rgba(2, 132, 199, 0.22) !important;
+  color: #38BDF8 !important;
+  border-color: rgba(56, 189, 248, 0.3) !important;
+}
+[data-theme="dark"] .cal-event[data-status="ongoing"] .cal-event-dot,
+[data-theme="dark"] .legend-chip[data-status="ongoing"] .legend-dot {
+  background: #38BDF8 !important;
+}
+
+[data-theme="dark"] .cal-event[data-status="completed"],
+[data-theme="dark"] .legend-chip[data-status="completed"],
+[data-theme="dark"] .status-chip[data-status="completed"] {
+  background: rgba(124, 58, 237, 0.22) !important;
+  color: #C084FC !important;
+  border-color: rgba(192, 132, 252, 0.3) !important;
+}
+[data-theme="dark"] .cal-event[data-status="completed"] .cal-event-dot,
+[data-theme="dark"] .legend-chip[data-status="completed"] .legend-dot {
+  background: #C084FC !important;
+}
+
 /* ── Global AI Evaluation Questions & Parity Architecture ── */
 .ai-questions-list {
   display: flex;

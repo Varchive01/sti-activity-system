@@ -31,12 +31,12 @@ if ($nextMonth > 12) {
   $nextYear++;
 }
 
-$admin2VisibleSql = buildAdmin2VisibleActivitySql((int)$user['id'], 'a');
+// Unified Campus Activity Calendar: displays Approved, Ongoing, and Completed events identically for all users
 $events = $db->prepare("
     SELECT a.id, a.title, a.event_date, a.end_date, a.start_time, a.end_time, a.status, a.venue, a.source, a.description, a.target_participants, a.faculty_id, u.name as faculty_name
     FROM activities a JOIN users u ON a.faculty_id=u.id
-    WHERE {$admin2VisibleSql} AND MONTH(a.event_date)=? AND YEAR(a.event_date)=?
-    ORDER BY a.event_date
+    WHERE a.status IN ('approved', 'ongoing', 'completed') AND MONTH(a.event_date)=? AND YEAR(a.event_date)=?
+    ORDER BY a.event_date ASC
 ");
 $events->execute([$month, $year]);
 $monthEvents = [];
@@ -45,11 +45,12 @@ foreach ($events->fetchAll() as $e) {
   $monthEvents[$day][] = $e;
 }
 
-// Upcoming events list for sidebar (future/current approved activities across the system)
+// Upcoming events list for sidebar (future & ongoing activities for all users)
 $upcoming = $db->prepare("
-    SELECT a.id, a.title, a.event_date, a.status, a.venue, a.source, u.name as faculty_name 
+    SELECT a.id, a.title, a.event_date, a.end_date, a.status, a.venue, a.source, u.name as faculty_name 
     FROM activities a JOIN users u ON a.faculty_id=u.id
-    WHERE a.status = 'approved' AND a.event_date >= CURDATE()
+    WHERE a.status IN ('approved', 'ongoing', 'completed') 
+      AND (a.event_date >= CURDATE() OR (a.end_date IS NOT NULL AND a.end_date >= CURDATE()))
     ORDER BY a.event_date ASC LIMIT 8
 ");
 $upcoming->execute();
@@ -60,26 +61,34 @@ $firstDayOfWeek = (int)date('w', mktime(0, 0, 0, $month, 1, $year));
 $monthName      = date('F Y', mktime(0, 0, 0, $month, 1, $year));
 
 $statusConfig = [
-  'draft'                  => ['color' => '#6B7280', 'bg' => '#F3F4F6', 'label' => 'Draft'],
-  'submitted'              => ['color' => '#D97706', 'bg' => '#FEF3C7', 'label' => 'Submitted'],
-  'under_review'           => ['color' => '#D97706', 'bg' => '#FEF3C7', 'label' => 'Under Review'],
-  'endorsed'               => ['color' => '#0284C7', 'bg' => '#E0F2FE', 'label' => 'Endorsed'],
-  'pending_final_approval' => ['color' => '#0284C7', 'bg' => '#E0F2FE', 'label' => 'Subject for Final Approval'],
-  'resubmitted'            => ['color' => '#D97706', 'bg' => '#FEF3C7', 'label' => 'Under Review'],
-  'approved'               => ['color' => '#15803D', 'bg' => '#DCFCE7', 'label' => 'Approved'],
-  'completed'              => ['color' => '#CA8A04', 'bg' => '#FEF9C3', 'label' => 'Completed'],
-  'returned_for_revision'  => ['color' => '#DC2626', 'bg' => '#FEE2E2', 'label' => 'Returned for Revision'],
-  'rejected'               => ['color' => '#DC2626', 'bg' => '#FEE2E2', 'label' => 'Rejected'],
+  'approved'  => ['color' => '#15803D', 'bg' => '#DCFCE7', 'label' => 'Approved'],
+  'ongoing'   => ['color' => '#0284C7', 'bg' => '#E0F2FE', 'label' => 'Ongoing'],
+  'completed' => ['color' => '#7C3AED', 'bg' => '#EDE9FE', 'label' => 'Completed'],
 ];
 
+// Unified Legend: Approved (Green), Ongoing (Blue), Completed (Purple)
 $legend = [
-  'Under Review'               => ['color' => '#D97706', 'bg' => '#FEF3C7'],
-  'Subject for Final Approval' => ['color' => '#0284C7', 'bg' => '#E0F2FE'],
-  'Approved'                   => ['color' => '#15803D', 'bg' => '#DCFCE7'],
-  'Ongoing'                    => ['color' => '#0369A1', 'bg' => '#E0F2FE'],
-  'Completed'                  => ['color' => '#CA8A04', 'bg' => '#FEF9C3'],
-  'Returned for Revision'      => ['color' => '#DC2626', 'bg' => '#FEE2E2'],
+  'Approved'  => ['color' => '#15803D', 'bg' => '#DCFCE7'],
+  'Ongoing'   => ['color' => '#0284C7', 'bg' => '#E0F2FE'],
+  'Completed' => ['color' => '#7C3AED', 'bg' => '#EDE9FE'],
 ];
+
+if (!function_exists('resolveCalendarStatus')) {
+  function resolveCalendarStatus($rawStatus, $eventDate, $endDate = null) {
+    if ($rawStatus === 'completed') {
+      return 'completed';
+    }
+    if ($rawStatus === 'ongoing') {
+      return 'ongoing';
+    }
+    $today = date('Y-m-d');
+    $end = !empty($endDate) ? $endDate : $eventDate;
+    if ($today >= $eventDate && $today <= $end) {
+      return 'ongoing';
+    }
+    return 'approved';
+  }
+}
 
 $today      = (int)date('j');
 $todayMonth = (int)date('n');
@@ -386,7 +395,8 @@ $todayYear  = (int)date('Y');
               <div class="cal-cell <?= $isToday ? 'today' : '' ?>" id="cell-<?= $day ?>">
                 <div class="day-num"><?= $day ?></div>
                 <?php foreach (array_slice($dayEvents, 0, $maxShow) as $ev):
-                  $cfg              = $statusConfig[$ev['status']] ?? ['color' => '#6B7280', 'bg' => '#F3F4F6'];
+                  $resolvedStatus   = resolveCalendarStatus($ev['status'], $ev['event_date'], $ev['end_date'] ?? null);
+                  $cfg              = $statusConfig[$resolvedStatus] ?? $statusConfig['approved'];
                   $dateFormatted    = date('F j, Y', strtotime($ev['event_date']));
                   $endDateFormatted = (!empty($ev['end_date']) && $ev['end_date'] !== $ev['event_date']) ? date('F j, Y', strtotime($ev['end_date'])) : '';
                   $timeFormatted    = '';
@@ -396,8 +406,6 @@ $todayYear  = (int)date('Y');
                       $timeFormatted .= ' – ' . date('g:i A', strtotime($ev['end_time']));
                     }
                   }
-                  $canEdit   = in_array($ev['status'], ['draft', 'submitted', 'returned_for_revision']) && canUserAccessActivity((int)$ev['id'], 'modify', $user['id'], $user['role'], $user['dept']);
-                  $canDelete = ($ev['faculty_id'] == $user['id'] && in_array($ev['status'], ['draft', 'returned_for_revision']));
                   $eventJson = htmlspecialchars(json_encode([
                     'id'            => (int)$ev['id'],
                     'title'         => $ev['title'],
@@ -405,7 +413,7 @@ $todayYear  = (int)date('Y');
                     'endDate'       => $endDateFormatted,
                     'time'          => $timeFormatted,
                     'venue'         => $ev['venue'] ?? 'Campus Venue',
-                    'status'        => $statusConfig[$ev['status']]['label'] ?? ucfirst($ev['status']),
+                    'status'        => $cfg['label'],
                     'statusColor'   => $cfg['color'],
                     'statusBg'      => $cfg['bg'],
                     'category'      => ucfirst(str_replace('_', ' ', $ev['source'] ?? 'Activity')),
@@ -415,11 +423,12 @@ $todayYear  = (int)date('Y');
                     'visibility'    => 'STI College',
                     'description'   => $ev['description'] ?? '',
                     'viewUrl'       => BASE_URL . '/admin2/view-activity.php?id=' . (int)$ev['id'],
-                    'editUrl'       => $canEdit ? BASE_URL . '/admin2/proposal-edit.php?id=' . (int)$ev['id'] : null,
-                    'canDelete'     => $canDelete
+                    'editUrl'       => null,
+                    'canDelete'     => false
                   ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP), ENT_QUOTES, 'UTF-8');
                 ?>
                   <div class="cal-event"
+                    data-status="<?= $resolvedStatus ?>"
                     style="background:<?= $cfg['bg'] ?>;color:<?= $cfg['color'] ?>;"
                     data-event='<?= $eventJson ?>'
                     onclick="handleCalendarEventClick(this, event)">
@@ -444,7 +453,7 @@ $todayYear  = (int)date('Y');
           <div class="cal-legend">
             <?php foreach ($legend as $label => $cfg): ?>
               <div class="legend-item">
-                <div class="legend-chip" style="background:<?= $cfg['bg'] ?>;color:<?= $cfg['color'] ?>;">
+                <div class="legend-chip" data-status="<?= strtolower($label) ?>" style="background:<?= $cfg['bg'] ?>;color:<?= $cfg['color'] ?>;">
                   <div class="legend-dot" style="background:<?= $cfg['color'] ?>"></div>
                   <?= $label ?>
                 </div>
@@ -465,7 +474,8 @@ $todayYear  = (int)date('Y');
               <?php if (empty($upcomingList)): ?>
                 <p style="font-size:.78rem;color:var(--text-muted);text-align:center;padding:20px 0;">No upcoming events.</p>
                 <?php else: foreach ($upcomingList as $ev):
-                  $cfg = $statusConfig[$ev['status']] ?? ['color' => '#6B7280', 'bg' => '#F3F4F6', 'label' => 'Draft'];
+                  $resolvedStatus = resolveCalendarStatus($ev['status'], $ev['event_date'], $ev['end_date'] ?? null);
+                  $cfg            = $statusConfig[$resolvedStatus] ?? $statusConfig['approved'];
                 ?>
                   <div class="upcoming-item" onclick="location.href='<?= BASE_URL ?>/admin2/view-activity.php?id=<?= $ev['id'] ?>'">
                     <div class="upcoming-date-box">
@@ -476,8 +486,9 @@ $todayYear  = (int)date('Y');
                       <div class="upcoming-title"><?= htmlspecialchars($ev['title']) ?></div>
                       <div class="upcoming-meta"><?= htmlspecialchars($ev['venue'] ?? 'Venue TBD') ?> · <?= htmlspecialchars($ev['faculty_name'] ?? '') ?></div>
                       <div style="margin-top:4px;">
-                        <span class="status-chip" style="background:<?= $cfg['bg'] ?>;color:<?= $cfg['color'] ?>;">
+                        <span class="status-chip" data-status="<?= $resolvedStatus ?>" style="background:<?= $cfg['bg'] ?>;color:<?= $cfg['color'] ?>;">
                           <?= $cfg['label'] ?>
+                        </span>
                         </span>
                       </div>
                     </div>

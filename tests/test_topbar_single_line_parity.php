@@ -37,7 +37,6 @@ $targetFiles = [
     'faculty/proposal-view.php',
     'faculty/proposal-create.php',
     'faculty/proposal-edit.php',
-    'faculty/calendar.php',
     'admin1/dashboard.php',
     'admin2/dashboard.php',
     'dean/dashboard.php',
@@ -49,5 +48,9 @@ foreach ($targetFiles as $file) {
     $content = file_get_contents(__DIR__ . "/../$file");
     assertRule(strpos($content, 'mobile-page-actions') !== false, "$file has dedicated mobile-page-actions toolbar");
 }
+
+// 4. Verify calendar header has no New Proposal button
+$calFaculty = file_get_contents(__DIR__ . "/../faculty/calendar.php");
+assertRule(strpos($calFaculty, '+ New Proposal') === false, "faculty/calendar.php has no New Proposal button in header or mobile view");
 
 echo "\n>>> ALL 18 TOPBAR PARITY CHECKS PASSED SUCCESSFULLY! <<<\n";

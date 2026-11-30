@@ -63,11 +63,10 @@ checkItem(6, "Review Screen Parity for All Defense Revisions", $reviewParityPass
 $hasAutoUnderReview = str_contains($reviewCode, "\$db->prepare(\"UPDATE activities SET status = 'under_review', updated_at = NOW() WHERE id = ?\")");
 checkItem(7, "Reviewer Shortcut Auto-Transitions to 'Under Review'", $hasAutoUnderReview, "When Admin 2 opens a proposal in review.php, status changes from 'submitted' to 'under_review'");
 
-// 8. Calendar View (admin2/calendar.php) Statuses & Direct Review Link
+// 8. Calendar View (admin2/calendar.php) Unified Statuses (Approved, Ongoing, Completed)
 $calCode = file_get_contents(__DIR__ . '/../admin2/calendar.php');
-$hasCalSubmitted = str_contains($calCode, "'submitted'              => ['color' => '#D97706', 'bg' => '#FEF3C7', 'label' => 'Submitted']");
-$hasCalReviewBtn = str_contains($calCode, 'popupReviewBtn') && str_contains($calCode, '/admin2/review.php?id=');
-checkItem(8, "Calendar Status Mapping & Direct Review Shortcut", $hasCalSubmitted && $hasCalReviewBtn, "Calendar labels 'submitted' cleanly and equips event popups with direct review shortcut");
+$hasCalUnified = str_contains($calCode, "a.status IN ('approved', 'ongoing', 'completed')") && str_contains($calCode, "'Approved'") && str_contains($calCode, "'Ongoing'") && str_contains($calCode, "'Completed'");
+checkItem(8, "Calendar Status Mapping & Unified Campus View", $hasCalUnified, "Calendar adheres to unified campus calendar showing Approved, Ongoing, and Completed events");
 
 // 9. Post-Event & Reporting Verification
 $postEventCode = file_get_contents(__DIR__ . '/../admin2/post-event.php');

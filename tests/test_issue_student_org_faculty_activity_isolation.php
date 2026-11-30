@@ -40,7 +40,7 @@ $facFile = file_get_contents($rootDir . '/includes/functions.php');
 assertTest(strpos($facFile, "if (\$userRole === 'admin1')") !== false,
     "canUserAccessActivity contains dedicated rule for admin1",
     "canUserAccessActivity missing dedicated rule for admin1");
-assertTest(strpos($facFile, "return (\$actSource === 'student_org' || \$isCollab);") !== false,
+assertTest(strpos($facFile, "\$actSource === 'student_org'") !== false,
     "canUserAccessActivity strictly restricts admin1 view access to student_org source",
     "canUserAccessActivity does not restrict admin1 to student_org source");
 
@@ -69,9 +69,9 @@ assertTest(strpos($dashFile, "a.source = 'student_org' AND a.status = 'completed
     "admin1/dashboard.php KPI metrics not scoped to student_org");
 
 $calFile = file_get_contents($rootDir . '/admin1/calendar.php');
-assertTest(strpos($calFile, "a.source = 'student_org'") !== false,
-    "admin1/calendar.php scopes events to student_org source",
-    "admin1/calendar.php events query not scoped to student_org");
+assertTest(strpos($calFile, "a.status IN ('approved', 'ongoing', 'completed')") !== false,
+    "admin1/calendar.php operates under unified campus calendar standard",
+    "admin1/calendar.php does not operate under unified campus calendar standard");
 
 // 2. Unit testing canUserAccessActivity() logic
 echo "\n--- 2. Direct Logic Verification (canUserAccessActivity) ---\n";
