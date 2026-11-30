@@ -23,6 +23,8 @@ $navs = [
     ['group' => 'Department Management', 'links' => [
       ['icon' => 'home', 'label' => 'Dashboard', 'href' => BASE_URL . '/program_head/dashboard.php'],
       ['icon' => 'plus-circle', 'label' => 'New Proposal', 'href' => BASE_URL . '/faculty/proposal-create.php'],
+      ['icon' => 'file-text', 'label' => 'Draft Proposals', 'href' => BASE_URL . '/faculty/drafts.php'],
+      ['icon' => 'list', 'label' => 'My Activities', 'href' => BASE_URL . '/faculty/my-activities.php'],
       ['icon' => 'activity', 'label' => 'Department Activities', 'href' => BASE_URL . '/faculty/activities.php'],
       ['icon' => 'inbox', 'label' => 'Pending Proposals', 'href' => BASE_URL . '/faculty/pending.php'],
       ['icon' => 'check-circle', 'label' => 'Approved Activities', 'href' => BASE_URL . '/faculty/approved.php'],
@@ -44,7 +46,8 @@ $navs = [
     ['group' => 'Activity Management', 'links' => [
       ['icon' => 'home', 'label' => 'Dashboard', 'href' => BASE_URL . '/faculty/dashboard.php'],
       ['icon' => 'plus-circle', 'label' => 'New Proposal', 'href' => BASE_URL . '/faculty/proposal-create.php'],
-      ['icon' => 'list', 'label' => 'My Activities', 'href' => BASE_URL . '/faculty/activities.php'],
+      ['icon' => 'file-text', 'label' => 'Draft Proposals', 'href' => BASE_URL . '/faculty/drafts.php'],
+      ['icon' => 'list', 'label' => 'My Activities', 'href' => BASE_URL . '/faculty/my-activities.php'],
       ['icon' => 'inbox', 'label' => 'Pending Proposals', 'href' => BASE_URL . '/faculty/pending.php'],
       ['icon' => 'check-circle', 'label' => 'Approved Activities', 'href' => BASE_URL . '/faculty/approved.php'],
       ['icon' => 'rotate-ccw', 'label' => 'Returned for Revision', 'href' => BASE_URL . '/faculty/returned.php'],
@@ -630,7 +633,9 @@ if (!function_exists('sidebarIcon')) {
         <div class="nav-label"><?= $section['group'] ?></div>
         <?php foreach ($section['links'] as $link):
           $linkBase = basename($link['href']);
-          $active = (strpos($_SERVER['PHP_SELF'], $linkBase) !== false || ((strpos($_SERVER['PHP_SELF'], 'post-event-view.php') !== false || strpos($_SERVER['PHP_SELF'], 'post-event-form.php') !== false) && $linkBase === 'post-event.php')) ? 'active' : ''; ?>
+          $currentScript = basename($_SERVER['PHP_SELF']);
+          $isPostEventSub = (in_array($currentScript, ['post-event-view.php', 'post-event-form.php'], true) && $linkBase === 'post-event.php');
+          $active = ($currentScript === $linkBase || $isPostEventSub) ? 'active' : ''; ?>
           <a href="<?= $link['href'] ?>" class="sidebar-nav-item <?= $active ?>" aria-label="<?= htmlspecialchars($link['label']) ?>">
             <span class="nav-icon"><?= sidebarIcon($link['icon']) ?></span>
             <span class="nav-label-text"><?= $link['label'] ?></span>

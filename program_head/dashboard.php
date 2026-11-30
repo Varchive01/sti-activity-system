@@ -54,18 +54,18 @@ try {
     $userId = (int)$user['id'];
     $statsStmt = $db->prepare("
         SELECT
-            COUNT(DISTINCT CASE WHEN a.status NOT IN ('draft', 'submitted', 'under_review', 'resubmitted') THEN a.id END) as total,
-            SUM(CASE WHEN a.status IN ('submitted', 'under_review', 'endorsed', 'pending_final_approval', 'resubmitted') AND (a.faculty_id = {$userId} OR EXISTS (SELECT 1 FROM proposal_collaborators pc WHERE pc.activity_id = a.id AND pc.user_id = {$userId} AND pc.status = 'active')) THEN 1 ELSE 0 END) as pending,
-            SUM(CASE WHEN a.status = 'approved' THEN 1 ELSE 0 END) as approved,
-            SUM(CASE WHEN a.status = 'completed' THEN 1 ELSE 0 END) as completed,
+            COUNT(DISTINCT CASE WHEN a.status IN ('approved', 'completed') AND ({$deptSqlU}) THEN a.id END) as total,
             SUM(CASE WHEN a.status = 'draft' AND a.faculty_id = {$userId} THEN 1 ELSE 0 END) as drafts,
+            SUM(CASE WHEN a.status IN ('submitted', 'under_review', 'endorsed', 'pending_final_approval', 'resubmitted') AND (a.faculty_id = {$userId} OR EXISTS (SELECT 1 FROM proposal_collaborators pc WHERE pc.activity_id = a.id AND pc.user_id = {$userId} AND pc.status = 'active')) THEN 1 ELSE 0 END) as pending,
+            SUM(CASE WHEN a.status = 'approved' AND (a.faculty_id = {$userId} OR EXISTS (SELECT 1 FROM proposal_collaborators pc WHERE pc.activity_id = a.id AND pc.user_id = {$userId} AND pc.status = 'active')) THEN 1 ELSE 0 END) as approved,
             SUM(CASE WHEN a.status = 'returned_for_revision' AND (a.faculty_id = {$userId} OR EXISTS (SELECT 1 FROM proposal_collaborators pc WHERE pc.activity_id = a.id AND pc.user_id = {$userId} AND pc.status = 'active')) THEN 1 ELSE 0 END) as revisions,
-            SUM(CASE WHEN a.status = 'rejected' AND (a.faculty_id = {$userId} OR ({$deptSqlU}) OR EXISTS (SELECT 1 FROM proposal_collaborators pc WHERE pc.activity_id = a.id AND pc.user_id = {$userId} AND pc.status = 'active')) THEN 1 ELSE 0 END) as rejected
+            SUM(CASE WHEN a.status = 'rejected' AND (a.faculty_id = {$userId} OR EXISTS (SELECT 1 FROM proposal_collaborators pc WHERE pc.activity_id = a.id AND pc.user_id = {$userId} AND pc.status = 'active')) THEN 1 ELSE 0 END) as rejected,
+            SUM(CASE WHEN a.status = 'completed' AND (a.faculty_id = {$userId} OR EXISTS (SELECT 1 FROM proposal_collaborators pc WHERE pc.activity_id = a.id AND pc.user_id = {$userId} AND pc.status = 'active')) THEN 1 ELSE 0 END) as completed
         FROM activities a
         JOIN users u ON a.faculty_id = u.id
         WHERE (
             a.faculty_id = ?
-            OR ({$deptSqlU} AND a.status != 'draft')
+            OR ({$deptSqlU} AND a.status IN ('approved', 'completed'))
             OR EXISTS (
                 SELECT 1 FROM proposal_collaborators pc
                 WHERE pc.activity_id = a.id AND pc.user_id = ? AND pc.status = 'active'
@@ -98,19 +98,12 @@ try {
         FROM activities a
         JOIN users u ON a.faculty_id = u.id
         LEFT JOIN faculty_tasks ft ON a.id = ft.activity_id
-        WHERE (
-            a.faculty_id = ?
-            OR ({$deptSqlU} AND a.status != 'draft')
-            OR EXISTS (
-                SELECT 1 FROM proposal_collaborators pc
-                WHERE pc.activity_id = a.id AND pc.user_id = ? AND pc.status = 'active'
-            )
-        )
+        WHERE ({$deptSqlU}) AND a.status IN ('approved', 'completed')
         GROUP BY a.id
         ORDER BY a.updated_at DESC
         LIMIT 20
     ");
-    $deptActsStmt->execute([$user['id'], $user['id']]);
+    $deptActsStmt->execute();
     $departmentActivities = $deptActsStmt->fetchAll(PDO::FETCH_ASSOC);
 } catch (\Throwable $e) {
     error_log("Program Head dashboard dept activities error: " . $e->getMessage());
@@ -163,7 +156,7 @@ try {
                 WHERE pc.activity_id = a.id AND pc.user_id = ? AND pc.status = 'active'
             )
         )
-        AND a.status NOT IN ('rejected')
+        AND a.status NOT IN ('rejected', 'draft', 'returned_for_revision')
         AND a.event_date IS NOT NULL
         GROUP BY a.id
         ORDER BY a.event_date ASC, a.start_time ASC
@@ -991,7 +984,7 @@ function renderActivityStatusBadge(string $status): string {
           </a>
 
           <!-- 2. Draft Proposals -->
-          <a href="<?= BASE_URL ?>/faculty/activities.php?status=draft" class="stat-card stat-card-draft" style="cursor:pointer;">
+          <a href="<?= BASE_URL ?>/faculty/drafts.php" class="stat-card stat-card-draft" style="cursor:pointer;">
             <div class="stat-icon">
               <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
@@ -1071,7 +1064,7 @@ function renderActivityStatusBadge(string $status): string {
           </a>
 
           <!-- 7. Completed Activities -->
-          <a href="<?= BASE_URL ?>/faculty/activities.php?status=completed" class="stat-card stat-card-completed" style="cursor:pointer;">
+          <a href="<?= BASE_URL ?>/faculty/my-activities.php?status=completed" class="stat-card stat-card-completed" style="cursor:pointer;">
             <div class="stat-icon">
               <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />

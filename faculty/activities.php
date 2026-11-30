@@ -19,30 +19,16 @@ $hasTasksTable  = hasFacultyTasksTable($db);
 $hasArchivedCol = hasActivityArchiveColumn($db);
 
 if ($user['role'] === 'program_head') {
+    $scope = sanitize($_GET['scope'] ?? 'department');
+    if ($scope === 'my') {
+        header("Location: " . BASE_URL . "/faculty/my-activities.php" . (!empty($_SERVER['QUERY_STRING']) ? '?' . $_SERVER['QUERY_STRING'] : ''));
+        exit;
+    }
     $userDept = resolveUserDepartment($db, $user);
     $deptCond = buildDepartmentSqlCondition('u_creator.department', $userDept);
-    // Proposals that are Under Review, Submitted, Resubmitted, or Save as Draft belong in Pending or Drafts, not Department Activities
-    $deptStatusCond = "a.status NOT IN ('draft', 'submitted', 'under_review', 'resubmitted')";
-    if ($hasCollabTable) {
-        $where  = "(
-            (
-                a.faculty_id = ?
-                OR EXISTS (SELECT 1 FROM proposal_collaborators pc WHERE pc.activity_id = a.id AND pc.user_id = ? AND pc.status = 'active')
-                OR EXISTS (SELECT 1 FROM users u_creator WHERE u_creator.id = a.faculty_id AND {$deptCond})
-            )
-            AND {$deptStatusCond}
-        )";
-        $params = [$user['id'], $user['id']];
-    } else {
-        $where  = "(
-            (
-                a.faculty_id = ?
-                OR EXISTS (SELECT 1 FROM users u_creator WHERE u_creator.id = a.faculty_id AND {$deptCond})
-            )
-            AND {$deptStatusCond}
-        )";
-        $params = [$user['id']];
-    }
+    // Department Activities strictly display Approved and Completed events under their respective department
+    $where  = "EXISTS (SELECT 1 FROM users u_creator WHERE u_creator.id = a.faculty_id AND {$deptCond}) AND a.status IN ('approved', 'completed')";
+    $params = [];
 } else {
     $facultyConditions = ["a.faculty_id = ?"];
     $params = [$user['id']];
@@ -75,8 +61,13 @@ if ($filterStat === 'archived') {
         $where .= " AND (a.is_archived IS NULL OR a.is_archived = 0)";
     }
     if ($filterStat) {
-        if ($user['role'] === 'program_head' && in_array(strtolower($filterStat), ['draft', 'under_review', 'submitted', 'resubmitted'], true)) {
-            $where .= " AND 1=0";
+        if ($user['role'] === 'program_head') {
+            if (in_array(strtolower($filterStat), ['approved', 'completed'], true)) {
+                $where .= " AND a.status = ?";
+                $params[] = $filterStat;
+            } else {
+                $where .= " AND 1=0";
+            }
         } elseif (in_array(strtolower($filterStat), ['under_review', 'submitted'], true)) {
             $where .= " AND a.status IN ('submitted', 'under_review')";
         } else {
@@ -658,7 +649,7 @@ try {
         <option value="archived" <?= ($filterStat==='archived')?'selected':'' ?>>📦 Archived</option>
         <?php 
         $statOptions = ($user['role'] === 'program_head')
-            ? ['endorsed', 'pending_final_approval', 'approved', 'completed', 'returned_for_revision', 'rejected']
+            ? ['approved', 'completed']
             : ['draft', 'under_review', 'endorsed', 'pending_final_approval', 'returned_for_revision', 'approved', 'completed', 'rejected'];
         foreach ($statOptions as $s): 
         ?>

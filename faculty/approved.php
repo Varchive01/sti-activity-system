@@ -10,24 +10,15 @@ $db   = getDB();
 $hasCollabTable = hasCollaboratorsTable($db);
 $hasTasksTable  = hasFacultyTasksTable($db);
 
-if ($user['role'] === 'program_head') {
-    $userDept = resolveUserDepartment($db, $user);
-    $deptCond = buildDepartmentSqlCondition('u.department', $userDept);
-    $phConds = ["({$deptCond})", "a.faculty_id = {$user['id']}"];
-    if ($hasCollabTable) {
-        $phConds[] = "EXISTS (SELECT 1 FROM proposal_collaborators pc WHERE pc.activity_id = a.id AND pc.user_id = {$user['id']} AND pc.status = 'active')";
-    }
-    $where = "WHERE (" . implode(" OR ", $phConds) . ") AND a.status IN ('approved', 'completed')";
-} else {
-    $facConds = ["a.faculty_id = {$user['id']}"];
-    if ($hasCollabTable) {
-        $facConds[] = "EXISTS (SELECT 1 FROM proposal_collaborators pc WHERE pc.activity_id = a.id AND pc.user_id = {$user['id']} AND pc.status = 'active')";
-    }
-    if ($hasTasksTable) {
-        $facConds[] = "EXISTS (SELECT 1 FROM faculty_tasks ft WHERE ft.activity_id = a.id AND ft.assigned_user_id = {$user['id']})";
-    }
-    $where = "WHERE (" . implode(" OR ", $facConds) . ") AND a.status IN ('approved', 'completed')";
+// Approved activities page strictly scoped to own proposals (or active collaborator / assigned task)
+$facConds = ["a.faculty_id = {$user['id']}"];
+if ($hasCollabTable) {
+    $facConds[] = "EXISTS (SELECT 1 FROM proposal_collaborators pc WHERE pc.activity_id = a.id AND pc.user_id = {$user['id']} AND pc.status = 'active')";
 }
+if ($hasTasksTable) {
+    $facConds[] = "EXISTS (SELECT 1 FROM faculty_tasks ft WHERE ft.activity_id = a.id AND ft.assigned_user_id = {$user['id']})";
+}
+$where = "WHERE (" . implode(" OR ", $facConds) . ") AND a.status IN ('approved', 'completed')";
 
 $activities = [];
 try {
