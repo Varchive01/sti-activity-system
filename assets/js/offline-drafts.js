@@ -306,6 +306,33 @@
         input.checked = Boolean(val && val !== '0');
       } else if (input.type === 'file') {
         continue;
+      } else if (input.type === 'time') {
+        if (typeof val === 'string' && val.trim()) {
+          const trimmed = val.trim();
+          const match12 = trimmed.match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*([ap]m)$/i);
+          if (match12) {
+            let h = parseInt(match12[1], 10);
+            const m = match12[2].padStart(2, '0');
+            const meridiem = match12[3].toLowerCase();
+            if (meridiem === 'am') {
+              h = (h === 12) ? 0 : h;
+            } else {
+              h = (h === 12) ? 12 : h + 12;
+            }
+            input.value = String(h).padStart(2, '0') + ':' + m;
+          } else {
+            const match24 = trimmed.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
+            if (match24) {
+              const h = parseInt(match24[1], 10);
+              const m = match24[2].padStart(2, '0');
+              input.value = String(h).padStart(2, '0') + ':' + m;
+            } else {
+              input.value = trimmed;
+            }
+          }
+        } else {
+          input.value = '';
+        }
       } else {
         input.value = val;
       }

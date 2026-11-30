@@ -108,6 +108,19 @@ if ($existingActivityId <= 0 && $rawTitle !== '') {
 // Authoritative server-side date validation (Asia/Manila)
 $todayManila = date('Y-m-d');
 $eventDate   = trim($_POST['event_date'] ?? '');
+$rawSemester = trim($_POST['semester'] ?? '');
+
+if ($action === 'submit' && (empty($rawSemester) || !in_array($rawSemester, ['1st Semester', '2nd Semester'], true))) {
+    if ($isAjax) {
+        http_response_code(400);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(['success' => false, 'error_code' => 'missing_semester', 'error' => 'Please select a valid Semester (1st Semester or 2nd Semester).']);
+        exit;
+    }
+    header("Location: " . BASE_URL . "/faculty/proposal-create.php?error=missing_semester");
+    exit;
+}
+$saveSemester = in_array($rawSemester, ['1st Semester', '2nd Semester'], true) ? $rawSemester : '1st Semester';
 
 if ($action === 'submit' && empty($eventDate)) {
     header("Location: " . BASE_URL . "/faculty/proposal-create.php?error=missing_date");
@@ -444,10 +457,10 @@ $db->beginTransaction();
 
     // 1. Insert activity
     $stmt = $db->prepare("INSERT INTO activities
-        (faculty_id,title,description,theme,venue,venue_address,event_date,start_time,end_time,
+        (faculty_id,title,description,theme,venue,venue_address,event_date,semester,start_time,end_time,
          target_participants,general_objectives,specific_objectives,involved_subjects,rationale,
          evaluation_method,source,status,submitted_at,evaluation_questions)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
 
         $saveTargetParticipants = (int)($_POST['target_participants'] ?? 0);
         $partCounts = $_POST['part_count'] ?? $_POST['participant_count'] ?? [];
@@ -472,6 +485,7 @@ $db->beginTransaction();
             sanitize($_POST['venue'] ?? ''),
             sanitize($_POST['venue_address'] ?? ''),
             $saveEventDate,
+            $saveSemester,
             $saveStartTime,
             $saveEndTime,
             $saveTargetParticipants,

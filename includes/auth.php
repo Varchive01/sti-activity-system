@@ -312,6 +312,13 @@ function ensureOfficialDefenseAccounts(?PDO $db = null, bool $forceResetMustChan
         }
     } catch (\Throwable $e) {}
 
+    try {
+        $semCol = $db->query("SHOW COLUMNS FROM activities LIKE 'semester'")->fetch();
+        if (!$semCol) {
+            $db->exec("ALTER TABLE activities ADD COLUMN semester VARCHAR(20) NOT NULL DEFAULT '1st Semester' AFTER event_date");
+        }
+    } catch (\Throwable $e) {}
+
     // 2c. Ensure Phase 3 columns exist globally (post_event budget/equipment/media/AI fields, faculty_tasks verification/performance fields, activities.evaluation_stakeholder)
     try {
         $peCols = $db->query("SHOW COLUMNS FROM post_event")->fetchAll(PDO::FETCH_COLUMN);

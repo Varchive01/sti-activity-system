@@ -3247,17 +3247,13 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
 
                 <div class="form-group">
                   <label class="form-label">Start Time <span class="text-danger">*</span></label>
-                  <select name="start_time" id="f1_start_time" class="form-control">
-                    <?= renderStandardTimeOptions('', 30, '-- Select Start Time --') ?>
-                  </select>
+                  <input type="time" name="start_time" id="f1_start_time" class="form-control" required>
                   <span class="field-error" id="e_start_time">Start time is required.</span>
                 </div>
 
                 <div class="form-group">
                   <label class="form-label">End Time <span class="text-danger">*</span></label>
-                  <select name="end_time" id="f1_end_time" class="form-control">
-                    <?= renderStandardTimeOptions('', 30, '-- Select End Time --') ?>
-                  </select>
+                  <input type="time" name="end_time" id="f1_end_time" class="form-control" required>
                   <span class="field-error" id="e_end_time">End time is required.</span>
                   <span class="field-error" id="e_end_time_order">End time must be later than the start time.</span>
                 </div>

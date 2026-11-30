@@ -45,6 +45,7 @@ CREATE TABLE `activities` (
   `venue_address` text DEFAULT NULL,
   `floor_plan_required` tinyint(1) NOT NULL DEFAULT 1,
   `event_date` date DEFAULT NULL,
+  `semester` varchar(20) NOT NULL DEFAULT '1st Semester',
   `start_time` time DEFAULT NULL,
   `end_time` time DEFAULT NULL,
   `target_participants` int(11) DEFAULT 0,

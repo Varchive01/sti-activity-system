@@ -36,6 +36,7 @@ CREATE TABLE `activities` (
   `venue` varchar(200) DEFAULT NULL,
   `venue_address` text DEFAULT NULL,
   `event_date` date DEFAULT NULL,
+  `semester` varchar(20) NOT NULL DEFAULT '1st Semester',
   `start_time` time DEFAULT NULL,
   `end_time` time DEFAULT NULL,
   `target_participants` int(11) DEFAULT 0,

@@ -3383,18 +3383,18 @@ $s8SelectStyle = $s8Editable ? '' : 'style="pointer-events: none; background:var
                   <span class="field-error" id="e_end_date">End date is required.</span>
                   <span class="field-error" id="e_end_date_order">End date cannot be earlier than start date.</span>
                 </div>
+                <?php
+                  $editStartTimeVal = !empty($activity['start_time']) ? date('H:i', strtotime($activity['start_time'])) : '';
+                  $editEndTimeVal   = !empty($activity['end_time'])   ? date('H:i', strtotime($activity['end_time'])) : '';
+                ?>
                 <div class="form-group">
                   <label class="form-label">Start Time <span class="text-danger">*</span></label>
-                  <select name="start_time" id="f1_start_time" class="form-control" <?= $s1Attr ?>>
-                    <?= renderStandardTimeOptions($activity['start_time'] ?? '', 30, '-- Select Start Time --') ?>
-                  </select>
+                  <input type="time" name="start_time" id="f1_start_time" class="form-control" required value="<?= htmlspecialchars($editStartTimeVal) ?>" <?= $s1Attr ?>>
                   <span class="field-error" id="e_start_time">Start time is required.</span>
                 </div>
                 <div class="form-group">
                   <label class="form-label">End Time <span class="text-danger">*</span></label>
-                  <select name="end_time" id="f1_end_time" class="form-control" <?= $s1Attr ?>>
-                    <?= renderStandardTimeOptions($activity['end_time'] ?? '', 30, '-- Select End Time --') ?>
-                  </select>
+                  <input type="time" name="end_time" id="f1_end_time" class="form-control" required value="<?= htmlspecialchars($editEndTimeVal) ?>" <?= $s1Attr ?>>
                   <span class="field-error" id="e_end_time">End time is required.</span>
                   <span class="field-error" id="e_end_time_order">End time must be later than the start time.</span>
                 </div>

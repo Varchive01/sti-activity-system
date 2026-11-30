@@ -550,11 +550,17 @@ window.ScheduleConflictUI = (function () {
           }
           const startInput = document.getElementById(settings.startId);
           if (startInput) {
-            startInput.value = selectedAlternative.start_time;
+            const rawSt = (selectedAlternative.start_time || '').trim();
+            startInput.value = rawSt.length >= 5 ? rawSt.substring(0, 5) : rawSt;
+            startInput.dispatchEvent(new Event('input', { bubbles: true }));
+            startInput.dispatchEvent(new Event('change', { bubbles: true }));
           }
           const endInput = document.getElementById(settings.endId);
           if (endInput) {
-            endInput.value = selectedAlternative.end_time;
+            const rawEt = (selectedAlternative.end_time || '').trim();
+            endInput.value = rawEt.length >= 5 ? rawEt.substring(0, 5) : rawEt;
+            endInput.dispatchEvent(new Event('input', { bubbles: true }));
+            endInput.dispatchEvent(new Event('change', { bubbles: true }));
           }
           if (selectedAlternative.venue) {
             const venueEl = document.getElementById(settings.venueId);
