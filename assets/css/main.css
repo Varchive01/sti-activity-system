@@ -2987,6 +2987,86 @@ textarea:disabled {
   box-sizing: border-box;
   transition: border-color .18s ease, box-shadow .18s ease;
 }
+
+/* Desktop View Only: Shorten filter and search fields so they do not stretch full-width */
+@media (min-width: 769px) {
+  html body .filters,
+  html body form.filters {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    flex-wrap: wrap !important;
+    gap: 10px !important;
+    width: 100% !important;
+    margin-bottom: 20px !important;
+  }
+  html body .filters .form-control,
+  html body .filters input,
+  html body .filters select,
+  html body form.filters .form-control,
+  html body form.filters input,
+  html body form.filters select {
+    width: auto !important;
+    max-width: 100% !important;
+    flex: 0 0 auto !important;
+  }
+  html body .filters input[type="text"],
+  html body .filters input[type="search"],
+  html body .filters input[name="q"],
+  html body form.filters input[type="text"],
+  html body form.filters input[type="search"],
+  html body form.filters input[name="q"] {
+    width: 280px !important;
+    min-width: 220px !important;
+    max-width: 320px !important;
+  }
+  html body .filters select,
+  html body .filters select.form-control,
+  html body form.filters select,
+  html body form.filters select.form-control {
+    width: 180px !important;
+    min-width: 150px !important;
+    max-width: 200px !important;
+  }
+  html body .filters select[name="department"],
+  html body form.filters select[name="department"] {
+    width: 190px !important;
+    min-width: 160px !important;
+    max-width: 220px !important;
+  }
+  html body .filters select[name="source"],
+  html body form.filters select[name="source"] {
+    width: 140px !important;
+    min-width: 120px !important;
+    max-width: 160px !important;
+  }
+  html body .filters input[type="date"],
+  html body form.filters input[type="date"] {
+    width: 150px !important;
+    min-width: 130px !important;
+    max-width: 160px !important;
+  }
+  html body .filters .btn,
+  html body form.filters .btn {
+    width: auto !important;
+    flex: 0 0 auto !important;
+    height: 38px !important;
+    padding: 0 16px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+  }
+  html body .filters .filters-count,
+  html body form.filters .filters-count,
+  html body .filters-count {
+    margin-left: auto !important;
+    width: auto !important;
+    text-align: right !important;
+    font-size: 0.82rem !important;
+    color: var(--text-muted, #64748B) !important;
+    font-weight: 500 !important;
+  }
+}
 .filters select,
 .filters select.form-control {
   padding-right: 36px;

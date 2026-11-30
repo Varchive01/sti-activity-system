@@ -209,9 +209,9 @@ try {
       <a href="<?= BASE_URL ?>/faculty/proposal-create.php" class="btn btn-primary btn-sm" style="width:100%; justify-content:center;">+ New Proposal</a>
     </div>
 
-    <form method="GET" class="filters" style="display:flex; align-items:center; gap:10px; margin-bottom:20px; flex-wrap:wrap;">
-      <input type="text" name="q" class="form-control" placeholder="Search my activities…" value="<?= htmlspecialchars($search) ?>" style="height:38px; padding:8px 14px; border-radius:8px; border:1.5px solid var(--border); background:var(--bg-card); color:var(--text-main);">
-      <select name="status" class="form-control" style="height:38px; padding:8px 14px; border-radius:8px; border:1.5px solid var(--border); background:var(--bg-card); color:var(--text-main);">
+    <form method="GET" class="filters">
+      <input type="text" name="q" class="form-control" placeholder="Search my activities…" value="<?= htmlspecialchars($search) ?>">
+      <select name="status" class="form-control">
         <option value="">All Statuses</option>
         <option value="draft" <?= ($filterStat==='draft')?'selected':'' ?>>Draft</option>
         <option value="under_review" <?= ($filterStat==='under_review'||$filterStat==='submitted')?'selected':'' ?>>Under Review</option>
@@ -222,7 +222,7 @@ try {
       </select>
       <button type="submit" class="btn btn-primary">Filter</button>
       <?php if ($search || $filterStat): ?><a href="my-activities.php" class="btn btn-outline">Clear</a><?php endif; ?>
-      <span class="filters-count" style="margin-left:auto; font-size:0.82rem; color:var(--text-muted); font-weight:500;"><?= $totalCount ?> activities found</span>
+      <span class="filters-count"><?= $totalCount ?> activities found</span>
     </form>
 
     <div class="card activities-card" style="background:var(--bg-card); border-radius:14px; border:1px solid var(--border); box-shadow:var(--shadow-sm); overflow:hidden;">
