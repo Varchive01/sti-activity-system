@@ -11733,8 +11733,15 @@ div[style*="max-width: 750px"] {
   html body .topbar-right .badge,
   html body .topbar-right > .badge,
   html body .topbar-actions,
+  html body .topbar-actions .btn,
   html body .topbar .topbar-filter-form,
-  html body .topbar #offlineSyncBadge {
+  html body .topbar #offlineSyncBadge,
+  html body .topbar #exportPdfBtn,
+  html body .topbar-right #exportPdfBtn,
+  html body .topbar a.btn,
+  html body .topbar button.btn,
+  html body .topbar [onclick*="exportProposalPdf"],
+  html body .topbar [onclick*="confirmDeleteDraft"] {
     display: none !important;
   }
 
