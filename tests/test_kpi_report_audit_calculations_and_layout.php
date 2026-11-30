@@ -108,6 +108,17 @@ assertTest(strpos($reportSource, 'recurring-theme-tag') !== false, "Thematic tag
 assertTest(strpos($reportSource, 'feedbackSummaryCarousel') !== false, "Paginated feedback summary carousel defined");
 assertTest(strpos($reportSource, 'feedbackPrevBtn') !== false, "Previous page button defined for carousel navigation");
 assertTest(strpos($reportSource, 'feedbackNextBtn') !== false, "Next page button defined for carousel navigation");
+assertTest(strpos($reportSource, 'participantFeedbackCommentsSection') !== false, "Participant feedback comments section has unique container ID");
+assertTest(strpos($reportSource, 'participantCommentsTable') !== false, "Participant feedback comments table has dedicated ID");
+assertTest(strpos($reportSource, 'commentsPaginationToolbar') !== false, "Participant comments pagination toolbar defined");
+assertTest(strpos($reportSource, 'commentsPrevBtn') !== false, "Participant comments Previous button defined");
+assertTest(strpos($reportSource, 'commentsNextBtn') !== false, "Participant comments Next button defined");
+assertTest(strpos($reportSource, 'commentsPagePills') !== false, "Participant comments page number pills container defined");
+assertTest(strpos($reportSource, 'commentsPaginationInfo') !== false, "Participant comments range indicator (Showing X–Y of Z) defined");
+assertTest(strpos($reportSource, 'initParticipantCommentsPagination') !== false, "Client-side pagination JS controller initialized for comments table");
+assertTest(strpos($reportSource, 'initCommentsDrawerPagination') !== false, "Client-side pagination JS controller initialized for question comments drawers");
+assertTest(strpos($reportSource, 'table-pill-btn') !== false, "Pagination pill button CSS classes defined");
+assertTest(strpos($reportSource, 'drawer-comment-item') !== false, "Drawer comment items tagged for responsive 10-per-page pagination");
 
 // -------------------------------------------------------------
 // Test 4: Main CSS Parity for .no-mobile-cards Preservation

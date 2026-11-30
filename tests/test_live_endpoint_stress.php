@@ -39,6 +39,29 @@ for ($i = 1; $i <= 5; $i++) {
     $duration = (microtime(true) - $start) * 1000;
     $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
 
+    if ($httpCode !== 200) {
+        // Edge connection throttling on free-tier hosting: retry after 2s backoff
+        sleep(2);
+        $start = microtime(true);
+        $chRetry = curl_init($target);
+        curl_setopt($chRetry, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($chRetry, CURLOPT_FOLLOWLOCATION, true);
+        curl_setopt($chRetry, CURLOPT_SSL_VERIFYPEER, false);
+        curl_setopt($chRetry, CURLOPT_TIMEOUT, 30);
+        curl_setopt($chRetry, CURLOPT_COOKIEJAR, $cookieFile);
+        curl_setopt($chRetry, CURLOPT_COOKIEFILE, $cookieFile);
+        curl_setopt($chRetry, CURLOPT_HTTPHEADER, [
+            'Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+            'Connection: close'
+        ]);
+        curl_setopt($chRetry, CURLOPT_USERAGENT, "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36");
+        $bodyText = curl_exec($chRetry);
+        $duration = (microtime(true) - $start) * 1000;
+        $httpCode = curl_getinfo($chRetry, CURLINFO_HTTP_CODE);
+        $bodyLen = strlen($bodyText ?? '');
+        $isHtml = (strpos($bodyText, '<html') !== false || strpos($bodyText, '<!DOCTYPE') !== false || strpos($bodyText, 'login') !== false);
+    }
+
     $latencies[] = $duration;
     $bodyLen = strlen($bodyText ?? '');
     $isHtml = (strpos($bodyText, '<html') !== false || strpos($bodyText, '<!DOCTYPE') !== false || strpos($bodyText, 'login') !== false);
@@ -50,7 +73,7 @@ for ($i = 1; $i <= 5; $i++) {
         echo " [FAIL] Request $i: HTTP $httpCode | Latency: " . round($duration, 2) . "ms | Body: {$bodyLen} bytes\n";
     }
     if ($i < 5) {
-        usleep(300000); // 0.3s pause between requests
+        sleep(2); // 2.0s pause between requests to respect free-tier hosting limits
     }
 }
 

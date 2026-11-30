@@ -778,6 +778,62 @@ if ($activityId > 0) {
           border-color: rgba(56, 189, 248, 0.25);
           color: #38bdf8;
         }
+
+        /* ── Participant Comments Table & Drawer Pagination ── */
+        .comments-pagination-toolbar {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          flex-wrap: wrap;
+          gap: 12px;
+          padding: 14px 20px;
+          border-top: 1px solid var(--border);
+          background: var(--bg-base);
+        }
+        [data-theme="dark"] .comments-pagination-toolbar {
+          background: #1e293b !important;
+          border-color: #334155 !important;
+        }
+        .table-pill-btn {
+          min-width: 34px;
+          height: 34px;
+          padding: 0 8px;
+          border-radius: 6px;
+          border: 1px solid var(--border);
+          background: var(--bg-base);
+          color: var(--text-main);
+          font-weight: 700;
+          font-size: 0.8rem;
+          cursor: pointer;
+          transition: all 0.15s ease;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+        }
+        .table-pill-btn:hover:not(.active) {
+          background: rgba(2, 132, 199, 0.1) !important;
+          color: #0284c7 !important;
+          border-color: rgba(2, 132, 199, 0.3) !important;
+        }
+        .table-pill-btn.active {
+          background: #0284c7 !important;
+          color: #ffffff !important;
+          border-color: #0284c7 !important;
+        }
+        .table-pill-ellipsis {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          padding: 0 4px;
+          color: var(--text-muted);
+          font-weight: 700;
+          font-size: 0.85rem;
+        }
+        [data-theme="dark"] .table-pill-btn:not(.active) {
+          background: #1e293b !important;
+          color: #94a3b8 !important;
+          border-color: #334155 !important;
+        }
         @media print {
           .feedback-question-card {
             display: block !important;
@@ -786,8 +842,16 @@ if ($activityId > 0) {
           }
           .feedback-pagination-toolbar,
           .feedback-page-counter,
-          .toggle-feedback-comments-btn {
+          .toggle-feedback-comments-btn,
+          .comments-pagination-toolbar,
+          .drawer-pagination-toolbar {
             display: none !important;
+          }
+          #participantCommentsTable tbody tr {
+            display: table-row !important;
+          }
+          .drawer-comment-item {
+            display: block !important;
           }
           .feedback-comments-list {
             display: block !important;
@@ -796,6 +860,23 @@ if ($activityId > 0) {
           }
         }
         @media (max-width: 768px) {
+          .comments-pagination-toolbar {
+            flex-direction: column !important;
+            align-items: stretch !important;
+            gap: 10px !important;
+            padding: 12px 14px !important;
+          }
+          .comments-pagination-controls {
+            width: 100% !important;
+            justify-content: space-between !important;
+          }
+          .comments-page-pills {
+            justify-content: center !important;
+            flex-wrap: wrap !important;
+          }
+          .comments-pagination-info {
+            text-align: center !important;
+          }
           .feedback-summary-pillars {
             grid-template-columns: 1fr !important;
             gap: 8px !important;
@@ -1456,7 +1537,7 @@ if ($activityId > 0) {
                           </button>
                           <div id="comments-drawer-<?= $qIdx ?>" class="feedback-comments-list" style="display:none; margin-top:10px; padding:12px; border-radius:8px; max-height:260px; overflow-y:auto;">
                             <?php foreach ($qs['comments'] as $cIdx => $cmt): ?>
-                              <div style="padding:8px 10px; border-bottom:1px solid var(--border); font-size:0.83rem; line-height:1.45; <?= $cIdx === count($qs['comments']) - 1 ? 'border-bottom:none;' : '' ?>">
+                              <div class="drawer-comment-item" style="padding:8px 10px; border-bottom:1px solid var(--border); font-size:0.83rem; line-height:1.45; <?= $cIdx === count($qs['comments']) - 1 ? 'border-bottom:none;' : '' ?>">
                                 <div style="display:flex; justify-content:space-between; margin-bottom:3px; font-size:0.75rem; color:var(--text-muted);">
                                   <strong><?= htmlspecialchars($cmt['evaluator']) ?></strong>
                                   <?php if ($cmt['rating']): ?>
@@ -1511,14 +1592,21 @@ if ($activityId > 0) {
           </div>
 
           <!-- Section 5: Participant Feedback Comments -->
-          <div class="card report-section">
-            <div class="card-header"><h2>Participant Feedback Comments</h2></div>
+          <div class="card report-section" id="participantFeedbackCommentsSection">
+            <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+              <h2 style="margin:0;">Participant Feedback Comments</h2>
+              <?php if (!empty($participantComments)): ?>
+                <span class="badge badge-secondary no-print" id="commentsTableCountBadge" style="font-size:0.8rem; padding:5px 12px; font-weight:700;">
+                  Total: <?= count($participantComments) ?> Comments
+                </span>
+              <?php endif; ?>
+            </div>
             <div class="card-body" style="padding:0;">
               <?php if (empty($participantComments)): ?>
                 <div class="text-muted text-sm" style="padding:16px 20px;">No participant written comments recorded for this activity.</div>
               <?php else: ?>
                 <div class="table-wrap" style="overflow-x:auto;">
-                  <table class="kpi-table no-mobile-cards" style="margin-top:0;">
+                  <table class="kpi-table no-mobile-cards" id="participantCommentsTable" style="margin-top:0;">
                     <thead>
                       <tr>
                         <th style="width:40px;">#</th>
@@ -1529,9 +1617,9 @@ if ($activityId > 0) {
                         <th style="width:13%;">Date</th>
                       </tr>
                     </thead>
-                    <tbody>
+                    <tbody id="participantCommentsTbody">
                       <?php foreach ($participantComments as $idx => $pc): ?>
-                      <tr>
+                      <tr class="comment-row" data-comment-idx="<?= $idx ?>">
                         <td class="text-muted"><?= $idx + 1 ?></td>
                         <td><strong><?= htmlspecialchars($pc['criteria'] ?? 'General') ?></strong></td>
                         <td>
@@ -1551,6 +1639,26 @@ if ($activityId > 0) {
                     </tbody>
                   </table>
                 </div>
+
+                <!-- Table Pagination Toolbar (10 entries per page) -->
+                <?php if (count($participantComments) > 10): ?>
+                <div class="comments-pagination-toolbar no-print" id="commentsPaginationToolbar" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; padding:14px 20px; border-top:1px solid var(--border); background:var(--bg-base);">
+                  <div class="comments-pagination-info" id="commentsPaginationInfo" style="font-size:0.83rem; color:var(--text-muted); font-weight:600;">
+                    Showing <span id="commentsRangeStart">1</span>–<span id="commentsRangeEnd"><?= min(10, count($participantComments)) ?></span> of <?= count($participantComments) ?> comments
+                  </div>
+                  <div class="comments-pagination-controls" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                    <button type="button" id="commentsPrevBtn" class="btn btn-outline btn-sm" style="display:inline-flex; align-items:center; gap:6px; min-width:90px; min-height:36px; font-weight:700;" disabled>
+                      <span>‹ Previous</span>
+                    </button>
+                    <div id="commentsPagePills" class="comments-page-pills" style="display:inline-flex; align-items:center; gap:5px; flex-wrap:wrap;">
+                      <!-- Generated dynamically via JS -->
+                    </div>
+                    <button type="button" id="commentsNextBtn" class="btn btn-outline btn-sm" style="display:inline-flex; align-items:center; gap:6px; min-width:90px; min-height:36px; font-weight:700;">
+                      <span>Next ›</span>
+                    </button>
+                  </div>
+                </div>
+                <?php endif; ?>
               <?php endif; ?>
             </div>
           </div>
@@ -1943,10 +2051,207 @@ if ($activityId > 0) {
           });
         }
 
-        if (document.readyState === 'loading') {
-          document.addEventListener('DOMContentLoaded', initFeedbackSummaryCarousel);
-        } else {
+        function initParticipantCommentsPagination() {
+          const table = document.getElementById('participantCommentsTable');
+          if (!table) return;
+          const rows = table.querySelectorAll('tbody tr.comment-row');
+          if (!rows || rows.length === 0) return;
+
+          const pageSize = 10;
+          const totalRows = rows.length;
+          const totalPages = Math.ceil(totalRows / pageSize);
+
+          const toolbar = document.getElementById('commentsPaginationToolbar');
+          const prevBtn = document.getElementById('commentsPrevBtn');
+          const nextBtn = document.getElementById('commentsNextBtn');
+          const pillsContainer = document.getElementById('commentsPagePills');
+          const rangeStart = document.getElementById('commentsRangeStart');
+          const rangeEnd = document.getElementById('commentsRangeEnd');
+
+          if (totalPages <= 1) {
+            if (toolbar) toolbar.style.display = 'none';
+            return;
+          }
+
+          let currentPage = 1;
+
+          function renderPagePills() {
+            if (!pillsContainer) return;
+            pillsContainer.innerHTML = '';
+
+            const maxVisiblePills = 7;
+            let pages = [];
+
+            if (totalPages <= maxVisiblePills) {
+              for (let p = 1; p <= totalPages; p++) pages.push(p);
+            } else {
+              if (currentPage <= 4) {
+                pages = [1, 2, 3, 4, 5, '...', totalPages];
+              } else if (currentPage >= totalPages - 3) {
+                pages = [1, '...', totalPages - 4, totalPages - 3, totalPages - 2, totalPages - 1, totalPages];
+              } else {
+                pages = [1, '...', currentPage - 1, currentPage, currentPage + 1, '...', totalPages];
+              }
+            }
+
+            pages.forEach(p => {
+              if (p === '...') {
+                const el = document.createElement('span');
+                el.className = 'table-pill-ellipsis';
+                el.textContent = '…';
+                pillsContainer.appendChild(el);
+              } else {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'table-pill-btn' + (p === currentPage ? ' active' : '');
+                btn.textContent = p;
+                btn.title = 'Go to Page ' + p;
+                btn.setAttribute('data-page', p);
+                btn.addEventListener('click', function(e) {
+                  e.preventDefault();
+                  goToPage(p, true);
+                });
+                pillsContainer.appendChild(btn);
+              }
+            });
+          }
+
+          function goToPage(page, scrollOnMobile = false) {
+            if (page < 1 || page > totalPages) return;
+            currentPage = page;
+
+            const startIdx = (currentPage - 1) * pageSize;
+            const endIdx = Math.min(startIdx + pageSize, totalRows);
+
+            rows.forEach((row, idx) => {
+              if (idx >= startIdx && idx < endIdx) {
+                row.style.display = '';
+              } else {
+                row.style.display = 'none';
+              }
+            });
+
+            if (rangeStart) rangeStart.textContent = (startIdx + 1);
+            if (rangeEnd) rangeEnd.textContent = endIdx;
+
+            if (prevBtn) prevBtn.disabled = (currentPage === 1);
+            if (nextBtn) nextBtn.disabled = (currentPage === totalPages);
+
+            renderPagePills();
+
+            if (scrollOnMobile) {
+              const section = document.getElementById('participantFeedbackCommentsSection');
+              if (section && window.innerWidth <= 768) {
+                const rect = section.getBoundingClientRect();
+                if (rect.top < 0) {
+                  section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }
+              }
+            }
+          }
+
+          if (prevBtn) {
+            prevBtn.addEventListener('click', function(e) {
+              e.preventDefault();
+              goToPage(currentPage - 1, true);
+            });
+          }
+
+          if (nextBtn) {
+            nextBtn.addEventListener('click', function(e) {
+              e.preventDefault();
+              goToPage(currentPage + 1, true);
+            });
+          }
+
+          goToPage(1, false);
+        }
+
+        function initCommentsDrawerPagination() {
+          document.querySelectorAll('.feedback-comments-list').forEach(drawer => {
+            const items = drawer.querySelectorAll('.drawer-comment-item');
+            if (!items || items.length <= 10) return;
+
+            const pageSize = 10;
+            const totalItems = items.length;
+            const totalPages = Math.ceil(totalItems / pageSize);
+            let currentPage = 1;
+
+            let toolbar = drawer.querySelector('.drawer-pagination-toolbar');
+            if (!toolbar) {
+              toolbar = document.createElement('div');
+              toolbar.className = 'drawer-pagination-toolbar no-print';
+              toolbar.style.cssText = 'display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-top:10px; padding-top:10px; border-top:1px solid var(--border); font-size:0.78rem;';
+              
+              const infoSpan = document.createElement('span');
+              infoSpan.className = 'drawer-pagination-info text-muted';
+              
+              const btnWrap = document.createElement('div');
+              btnWrap.style.cssText = 'display:flex; align-items:center; gap:6px;';
+              
+              const prev = document.createElement('button');
+              prev.type = 'button';
+              prev.className = 'btn btn-outline btn-sm';
+              prev.style.cssText = 'padding:2px 8px; font-size:0.75rem;';
+              prev.textContent = '‹ Prev';
+              
+              const pageIndicator = document.createElement('span');
+              pageIndicator.style.cssText = 'font-weight:700; color:var(--text-main); padding:0 4px;';
+              
+              const next = document.createElement('button');
+              next.type = 'button';
+              next.className = 'btn btn-outline btn-sm';
+              next.style.cssText = 'padding:2px 8px; font-size:0.75rem;';
+              next.textContent = 'Next ›';
+
+              btnWrap.appendChild(prev);
+              btnWrap.appendChild(pageIndicator);
+              btnWrap.appendChild(next);
+
+              toolbar.appendChild(infoSpan);
+              toolbar.appendChild(btnWrap);
+              drawer.appendChild(toolbar);
+
+              function updateDrawerPage(p) {
+                if (p < 1 || p > totalPages) return;
+                currentPage = p;
+                const start = (currentPage - 1) * pageSize;
+                const end = Math.min(start + pageSize, totalItems);
+
+                items.forEach((it, idx) => {
+                  it.style.display = (idx >= start && idx < end) ? '' : 'none';
+                });
+
+                infoSpan.textContent = `Showing ${start + 1}–${end} of ${totalItems}`;
+                pageIndicator.textContent = `${currentPage} / ${totalPages}`;
+                prev.disabled = (currentPage === 1);
+                next.disabled = (currentPage === totalPages);
+              }
+
+              prev.addEventListener('click', (e) => {
+                e.preventDefault();
+                updateDrawerPage(currentPage - 1);
+              });
+              next.addEventListener('click', (e) => {
+                e.preventDefault();
+                updateDrawerPage(currentPage + 1);
+              });
+
+              updateDrawerPage(1);
+            }
+          });
+        }
+
+        function initAllPagination() {
           initFeedbackSummaryCarousel();
+          initParticipantCommentsPagination();
+          initCommentsDrawerPagination();
+        }
+
+        if (document.readyState === 'loading') {
+          document.addEventListener('DOMContentLoaded', initAllPagination);
+        } else {
+          initAllPagination();
         }
       })();
       </script>
