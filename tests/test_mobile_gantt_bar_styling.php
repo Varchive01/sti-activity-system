@@ -2,9 +2,11 @@
 /**
  * tests/test_mobile_gantt_bar_styling.php
  *
- * Verifies that the Gantt timeline progress/status bars ("red thingy")
- * are properly sized, centered, un-squashed, overflow-protected,
- * and high-contrast across Program Head, Faculty, and Dean accounts on mobile.
+ * Verifies that on mobile viewports:
+ * 1. The offset Gantt grid track is replaced with a full-width (100%) progress bar (.gantt-mobile-progress-track).
+ * 2. The task's Creation Date and Target Deadline are explicitly displayed as text labels.
+ * 3. Desktop view continues to render the full interactive Gantt timeline (.gantt-desktop-lane).
+ * 4. Applied consistently across Program Head, Faculty, and Dean roles.
  */
 
 require_once __DIR__ . '/../config/config.php';
@@ -42,41 +44,61 @@ include __DIR__ . '/../faculty/tasks.php';
 $phHtml = ob_get_clean();
 
 echo "======================================================\n";
-echo "Testing Mobile Gantt Bar Styling & Overflow Guard    \n";
+echo "Testing Mobile Full-Width Progress & Timeline Dates  \n";
 echo "======================================================\n\n";
 
 // 1. Static Checks on includes/gantt-timeline-component.php
 $ganttComp = file_get_contents(__DIR__ . '/../includes/gantt-timeline-component.php');
 
-check(str_contains($ganttComp, 'min-width: 44px;'), 'gantt-timeline-component.php sets min-width: 44px for baseline desktop bars');
-check(str_contains($ganttComp, 'min-width: 68px !important;'), 'gantt-timeline-component.php sets min-width: 68px for mobile screens (<= 768px)');
-check(str_contains($ganttComp, 'calc(min('), 'gantt-timeline-component.php clamps left offset to prevent right-edge overflow');
-check(str_contains($ganttComp, 'calc(100% - 72px)'), 'gantt-timeline-component.php provides 72px safety margin for minimum width bars');
-check(str_contains($ganttComp, 'color:#dc2626;font-weight:700;'), 'gantt-timeline-component.php uses high-contrast #dc2626 for delayed 0% labels');
-check(str_contains($ganttComp, '#f87171 !important;'), 'gantt-timeline-component.php provides dark-mode high-contrast color #f87171');
+check(str_contains($ganttComp, 'gantt-desktop-lane'), 'gantt-timeline-component.php defines .gantt-desktop-lane for desktop Gantt track');
+check(str_contains($ganttComp, 'gantt-mobile-card-view'), 'gantt-timeline-component.php defines .gantt-mobile-card-view for mobile viewport');
+check(str_contains($ganttComp, 'Creation Date'), 'gantt-timeline-component.php explicitly displays Creation Date text label');
+check(str_contains($ganttComp, 'Target Deadline'), 'gantt-timeline-component.php explicitly displays Target Deadline text label');
+check(str_contains($ganttComp, 'gantt-mobile-progress-track'), 'gantt-timeline-component.php renders 100% full-width progress track');
+check(str_contains($ganttComp, 'gantt-mobile-progress-fill'), 'gantt-timeline-component.php renders progress bar fill percentage');
+check(str_contains($ganttComp, '.gantt-desktop-lane {'), 'gantt-timeline-component.php includes CSS rule for .gantt-desktop-lane');
+check(str_contains($ganttComp, 'display: none !important;'), 'gantt-timeline-component.php hides desktop track on <= 768px');
 
 // 2. Static Checks on dean/task-monitoring.php
 $deanMonitoring = file_get_contents(__DIR__ . '/../dean/task-monitoring.php');
 
-check(str_contains($deanMonitoring, 'min-width: 44px;'), 'dean/task-monitoring.php sets min-width: 44px for baseline desktop bars');
-check(str_contains($deanMonitoring, 'min-width: 68px !important;'), 'dean/task-monitoring.php sets min-width: 68px for mobile screens');
-check(str_contains($deanMonitoring, 'calc(min('), 'dean/task-monitoring.php clamps left offset to prevent right-edge overflow');
-check(str_contains($deanMonitoring, 'color:#dc2626;font-weight:700;'), 'dean/task-monitoring.php uses high-contrast #dc2626 for delayed 0% labels');
+check(str_contains($deanMonitoring, 'gantt-desktop-lane'), 'dean/task-monitoring.php defines .gantt-desktop-lane');
+check(str_contains($deanMonitoring, 'gantt-mobile-card-view'), 'dean/task-monitoring.php defines .gantt-mobile-card-view');
+check(str_contains($deanMonitoring, 'Creation Date'), 'dean/task-monitoring.php explicitly displays Creation Date text label');
+check(str_contains($deanMonitoring, 'Target Deadline'), 'dean/task-monitoring.php explicitly displays Target Deadline text label');
+check(str_contains($deanMonitoring, 'gantt-mobile-progress-track'), 'dean/task-monitoring.php renders 100% full-width progress track');
+check(str_contains($deanMonitoring, 'gantt-mobile-progress-fill'), 'dean/task-monitoring.php renders progress fill percentage');
 
 // 3. Static Checks on assets/css/main.css
 $mainCss = file_get_contents(__DIR__ . '/../assets/css/main.css');
 
-check(str_contains($mainCss, 'html body .gantt-bar-item'), 'main.css includes global mobile styling for .gantt-bar-item');
-check(str_contains($mainCss, 'min-width: 68px !important;'), 'main.css enforces min-width: 68px on mobile card gantt bars');
-check(str_contains($mainCss, 'html body .gantt-bar-label'), 'main.css includes centered label styling for .gantt-bar-label');
-check(str_contains($mainCss, 'color: #dc2626 !important;'), 'main.css enforces high contrast #dc2626 on delayed labels in mobile cards');
+check(str_contains($mainCss, 'html body .gantt-desktop-lane'), 'main.css includes global desktop lane rule');
+check(str_contains($mainCss, 'html body .gantt-mobile-card-view'), 'main.css includes global mobile card view rule');
+check(str_contains($mainCss, 'html body .gantt-mobile-dates-row'), 'main.css formats mobile dates row');
+check(str_contains($mainCss, 'html body .gantt-mobile-progress-track'), 'main.css defines 100% width mobile progress track');
 
 // 4. Test rendering Program Head Task Monitoring page
 check(str_contains($phHtml, 'Department Task Monitoring'), 'Program Head Task Monitoring page title renders correctly');
 check(str_contains($phHtml, 'id="ganttSection"'), 'Gantt section container is rendered for Program Head');
-check(str_contains($phHtml, 'gantt-bar-item'), 'Gantt bar items are rendered on Program Head page');
-check(str_contains($phHtml, 'calc(min('), 'Clamped position offset is present in Program Head Gantt bars');
+check(str_contains($phHtml, 'class="gantt-desktop-lane'), 'Desktop Gantt lane is rendered in HTML DOM');
+check(str_contains($phHtml, 'class="gantt-mobile-card-view"'), 'Mobile card view is rendered in HTML DOM');
+check(str_contains($phHtml, 'Creation Date'), 'Creation Date text label is present in rendered task cards');
+check(str_contains($phHtml, 'Target Deadline'), 'Target Deadline text label is present in rendered task cards');
+check(str_contains($phHtml, 'gantt-mobile-progress-track'), 'Full-width progress track is present in rendered task cards');
+
+// 5. Test rendering Dean Task Monitoring page
+$deanUser = $db->query("SELECT * FROM users WHERE role = 'dean' LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+$_SESSION['user_id'] = (int)$deanUser['id'];
+$_SESSION['role'] = $deanUser['role'];
+$_SESSION['user_role'] = $deanUser['role'];
+$_SESSION['user'] = $deanUser;
+ob_start();
+include __DIR__ . '/../dean/task-monitoring.php';
+$deanHtml = ob_get_clean();
+
+check(str_contains($deanHtml, 'Task Monitoring'), 'Dean Task Monitoring page renders correctly');
+check(str_contains($deanHtml, 'gantt-desktop-lane') || str_contains($deanHtml, 'No task assignments'), 'Dean Task Monitoring handles Gantt section cleanly');
 
 echo "\n------------------------------------------------------\n";
-echo "ALL " . count($results) . " MOBILE GANTT BAR CHECKS PASSED!\n";
+echo "ALL " . count($results) . " MOBILE GANTT PROGRESS & DATES CHECKS PASSED!\n";
 echo "------------------------------------------------------\n";

@@ -12108,7 +12108,103 @@ div[style*="max-width: 750px"] {
     padding: 0 !important;
   }
 
-  /* Gantt Chart Timeline Mobile Card Enhancements */
+  /* Gantt Chart Timeline Mobile Card Enhancements: 100% Full-Width Progress & Explicit Timeline Dates */
+  html body .gantt-desktop-lane {
+    display: none !important;
+  }
+  html body .gantt-mobile-card-view {
+    display: block !important;
+    width: 100% !important;
+    margin-top: 6px !important;
+    cursor: pointer !important;
+  }
+  html body .gantt-mobile-dates-row {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 12px !important;
+    margin-bottom: 7px !important;
+    font-size: 0.73rem !important;
+    line-height: 1.25 !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+  }
+  html body .gantt-mobile-date-col {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 2px !important;
+  }
+  html body .gantt-mobile-date-col.text-right {
+    text-align: right !important;
+    align-items: flex-end !important;
+  }
+  html body .gantt-mobile-date-label {
+    font-size: 0.65rem !important;
+    font-weight: 700 !important;
+    text-transform: uppercase !important;
+    letter-spacing: 0.4px !important;
+    color: var(--text-muted) !important;
+  }
+  html body .gantt-mobile-date-val {
+    font-weight: 600 !important;
+    color: var(--text-main) !important;
+    white-space: nowrap !important;
+  }
+  html body .gantt-mobile-progress-track {
+    position: relative !important;
+    width: 100% !important;
+    height: 28px !important;
+    border-radius: 8px !important;
+    border: 1.5px solid var(--border) !important;
+    box-sizing: border-box !important;
+    overflow: hidden !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06) !important;
+    user-select: none !important;
+    transition: transform 0.15s ease, box-shadow 0.15s ease !important;
+  }
+  html body .gantt-mobile-card-view:hover .gantt-mobile-progress-track,
+  html body .gantt-mobile-card-view:active .gantt-mobile-progress-track {
+    transform: translateY(-1px) !important;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12) !important;
+  }
+  html body .gantt-mobile-progress-fill {
+    position: absolute !important;
+    top: 0 !important;
+    left: 0 !important;
+    bottom: 0 !important;
+    border-radius: 6px 0 0 6px !important;
+    pointer-events: none !important;
+    z-index: 1 !important;
+    transition: width 0.25s ease !important;
+  }
+  html body .gantt-mobile-progress-text {
+    position: relative !important;
+    z-index: 2 !important;
+    font-size: 0.74rem !important;
+    font-weight: 700 !important;
+    color: #ffffff !important;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65) !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 4px !important;
+    padding: 0 8px !important;
+    white-space: nowrap !important;
+    pointer-events: none !important;
+  }
+  html body .gantt-mobile-progress-text.is-zero {
+    color: var(--text-main) !important;
+    text-shadow: none !important;
+  }
+  [data-theme="dark"] html body .gantt-mobile-progress-text.is-zero {
+    color: var(--text-main) !important;
+  }
+  [data-theme="dark"] html body .gantt-mobile-card-view .gantt-mobile-progress-text.is-zero[style*="color:#dc2626"] {
+    color: #f87171 !important;
+  }
   html body .gantt-bar-lane {
     position: relative !important;
     height: 32px !important;
