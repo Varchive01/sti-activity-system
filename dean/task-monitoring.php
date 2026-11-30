@@ -941,12 +941,14 @@ if ($totalTimelineDays - (($lastMarker['ts'] - $timelineStartTs) / 86400) >= ($m
     .gantt-bar-item {
       position: absolute;
       height: 22px;
+      min-width: 44px;
       border-radius: 6px;
       border: 1.5px solid var(--bar-border-color, #0284c7);
       box-sizing: border-box;
       cursor: pointer;
-      display: flex;
+      display: inline-flex;
       align-items: center;
+      justify-content: center;
       padding: 0;
       box-shadow: 0 1px 3px rgba(0,0,0,0.08);
       transition: transform 0.15s ease, filter 0.15s ease, box-shadow 0.15s ease;
@@ -990,14 +992,24 @@ if ($totalTimelineDays - (($lastMarker['ts'] - $timelineStartTs) / 86400) >= ($m
       z-index: 3;
       display: inline-flex;
       align-items: center;
+      justify-content: center;
       gap: 3px;
       padding: 0 6px;
       line-height: 1;
       pointer-events: none;
+      width: 100%;
+      text-align: center;
+      box-sizing: border-box;
     }
     .gantt-bar-label.gantt-label-zero {
       color: var(--text-main);
       text-shadow: none;
+    }
+    .gantt-bar-item.gantt-timing-delayed .gantt-bar-label.gantt-label-zero {
+      color: #dc2626 !important;
+    }
+    [data-theme="dark"] .gantt-bar-item.gantt-timing-delayed .gantt-bar-label.gantt-label-zero {
+      color: #f87171 !important;
     }
 
     /* ── Inspection Modal Styling ── */
@@ -1068,6 +1080,25 @@ if ($totalTimelineDays - (($lastMarker['ts'] - $timelineStartTs) / 86400) >= ($m
       word-break: break-word;
     }
 
+    @media (max-width: 768px) {
+      .gantt-bar-lane {
+        height: 32px;
+        margin: 3px 0;
+      }
+      .gantt-bar-item {
+        min-width: 68px !important;
+        max-width: 100% !important;
+        height: 26px !important;
+        border-radius: 7px !important;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12) !important;
+      }
+      .gantt-bar-label {
+        font-size: 0.72rem !important;
+        font-weight: 700 !important;
+        padding: 0 6px !important;
+        gap: 3px !important;
+      }
+    }
     @media (max-width: 640px) {
       .gantt-col-meta {
         width: 160px;
@@ -1087,6 +1118,10 @@ if ($totalTimelineDays - (($lastMarker['ts'] - $timelineStartTs) / 86400) >= ($m
       }
       .gantt-chart-table {
         min-width: 560px;
+      }
+      .gantt-bar-item {
+        min-width: 64px !important;
+        height: 25px !important;
       }
       .task-inspect-modal {
         max-height: 92dvh;
@@ -1399,7 +1434,7 @@ if ($totalTimelineDays - (($lastMarker['ts'] - $timelineStartTs) / 86400) >= ($m
 
                       <!-- Gantt Bar: Total length = scheduled duration, fill = completion %, border/tint = timing status -->
                       <div class="gantt-bar-item gantt-status-<?= $statusClass ?> gantt-timing-<?= strtolower(str_replace(' ', '-', $t['timing_key'])) ?>" 
-                           style="left:<?= $leftPct ?>%;width:<?= $widthPct ?>%;border-color:<?= $t['timing_color'] ?>;background:<?= $t['timing_bg'] ?>;"
+                           style="left:calc(min(<?= $leftPct ?>%, calc(100% - 72px)));width:<?= $widthPct ?>%;border-color:<?= $t['timing_color'] ?>;background:<?= $t['timing_bg'] ?>;"
                            onclick="openTaskInspection(<?= htmlspecialchars(json_encode($t), ENT_QUOTES, 'UTF-8') ?>)"
                            title="<?= htmlspecialchars($t['task_title']) ?> &bull; <?= $t['timing_label'] ?> (<?= $t['completion_pct'] ?>%) &bull; <?= date('M j', $sTs) ?> - <?= date('M j', $eTs) ?>">
                         
@@ -1409,7 +1444,7 @@ if ($totalTimelineDays - (($lastMarker['ts'] - $timelineStartTs) / 86400) >= ($m
                         <?php endif; ?>
 
                         <span class="gantt-bar-label <?= $t['completion_pct'] === 0 ? 'gantt-label-zero' : '' ?>"
-                              <?= ($t['completion_pct'] === 0 && $t['timing_key'] === 'Delayed') ? 'style="color:#ef4444;"' : '' ?>>
+                              <?= ($t['completion_pct'] === 0 && $t['timing_key'] === 'Delayed') ? 'style="color:#dc2626;font-weight:700;"' : '' ?>>
                           <?php if ($t['status'] === 'Completed' || $t['completion_pct'] === 100): ?>
                             ✓ 100%
                           <?php elseif ($t['completion_pct'] === 0): ?>

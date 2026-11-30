@@ -12108,6 +12108,47 @@ div[style*="max-width: 750px"] {
     padding: 0 !important;
   }
 
+  /* Gantt Chart Timeline Mobile Card Enhancements */
+  html body .gantt-bar-lane {
+    position: relative !important;
+    height: 32px !important;
+    width: 100% !important;
+    margin: 4px 0 2px 0 !important;
+    display: flex !important;
+    align-items: center !important;
+  }
+  html body .gantt-bar-item {
+    min-width: 68px !important;
+    max-width: 100% !important;
+    height: 26px !important;
+    border-radius: 7px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    box-sizing: border-box !important;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12) !important;
+  }
+  html body .gantt-bar-label {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 100% !important;
+    font-size: 0.72rem !important;
+    font-weight: 700 !important;
+    padding: 0 8px !important;
+    line-height: 1 !important;
+    gap: 3px !important;
+    white-space: nowrap !important;
+    box-sizing: border-box !important;
+    text-align: center !important;
+  }
+  html body .gantt-bar-item.gantt-timing-delayed .gantt-bar-label.gantt-label-zero {
+    color: #dc2626 !important;
+  }
+  [data-theme="dark"] html body .gantt-bar-item.gantt-timing-delayed .gantt-bar-label.gantt-label-zero {
+    color: #f87171 !important;
+  }
+
   /* Actions column in mobile cards */
   html body .activity-table td.col-actions,
   html body .task-table td:last-child,
