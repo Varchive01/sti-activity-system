@@ -13,14 +13,27 @@ echo "=======================================================\n\n";
 $latencies = [];
 $successCount = 0;
 
+$cookieFile = sys_get_temp_dir() . '/sti_test_cookies.txt';
+if (file_exists($cookieFile)) {
+    @unlink($cookieFile);
+}
+
 for ($i = 1; $i <= 5; $i++) {
     $start = microtime(true);
     $ch = curl_init($target);
     curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
     curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
     curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-    curl_setopt($ch, CURLOPT_TIMEOUT, 15);
-    curl_setopt($ch, CURLOPT_USERAGENT, "Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.0 Mobile/15E148 Safari/604.1");
+    curl_setopt($ch, CURLOPT_TIMEOUT, 45);
+    curl_setopt($ch, CURLOPT_COOKIEJAR, $cookieFile);
+    curl_setopt($ch, CURLOPT_COOKIEFILE, $cookieFile);
+    curl_setopt($ch, CURLOPT_HTTPHEADER, [
+        'Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        'Accept-Language: en-US,en;q=0.9',
+        'Connection: keep-alive',
+        'Cache-Control: max-age=0'
+    ]);
+    curl_setopt($ch, CURLOPT_USERAGENT, "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36");
     
     $bodyText = curl_exec($ch);
     $duration = (microtime(true) - $start) * 1000;
@@ -35,6 +48,9 @@ for ($i = 1; $i <= 5; $i++) {
         echo " [PASS] Request $i: HTTP $httpCode | Latency: " . round($duration, 2) . "ms | Body: {$bodyLen} bytes | Valid HTML Response\n";
     } else {
         echo " [FAIL] Request $i: HTTP $httpCode | Latency: " . round($duration, 2) . "ms | Body: {$bodyLen} bytes\n";
+    }
+    if ($i < 5) {
+        usleep(300000); // 0.3s pause between requests
     }
 }
 

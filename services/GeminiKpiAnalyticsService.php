@@ -401,16 +401,18 @@ EXPECTED JSON SCHEMA:
         return "You are an academic activity analytics assistant for STI College. Your task is to provide objective, advisory qualitative summaries of participant evaluation survey questions for the event titled \"{$activityTitle}\".
 
 For each question provided below:
-1. Summarize the majority of ratings and consensus.
-2. Provide a concise, professional 2-3 sentence qualitative synthesis in plain language summarizing what participants praised, noted, or suggested.
-3. Provide 2-3 specific bullet-point highlights summarizing key findings.
+1. Summarize the majority sentiment and consensus (e.g. Overwhelmingly Positive / Satisfied with X% approval).
+2. Identify 2-4 recurring themes observed in participant remarks (or rating patterns if remarks are absent).
+3. Outline the rating trends comparing participant outcomes to expected standards.
+4. Provide a concise, professional 2-3 sentence qualitative synthesis in plain language summarizing what participants praised, noted, or suggested.
+5. Provide 2-3 specific bullet-point highlights summarizing key findings.
 
 SURVEY QUESTIONS & FEEDBACK DATA:
 {$qPromptText}
 
 ANALYSIS PRINCIPLES:
 - Keep the tone professional, constructive, and grounded strictly in the provided data.
-- If there are no written comments for a question, clearly summarize the rating consensus.
+- If there are no written comments for a question, clearly summarize the rating consensus and trends.
 - AI summaries are advisory only.
 - Output MUST be a valid JSON array of objects matching the schema below. Do not include markdown code fences.
 
@@ -418,6 +420,12 @@ EXPECTED JSON SCHEMA:
 [
   {
     \"question\": \"Exact question text\",
+    \"majority_sentiment\": \"Majority sentiment summary (e.g., Strongly Favorable — 88% Satisfied or Excellent)\",
+    \"recurring_themes\": [
+      \"Theme 1 (e.g., Clear explanation of technical concepts)\",
+      \"Theme 2 (e.g., Engaging live demonstrations)\"
+    ],
+    \"rating_trends\": \"Concise observation on rating trends (e.g., Upward trend with 90% positive ratings comfortably surpassing the 3.0 benchmark)\",
     \"majority_summary\": \"Majority of participants (X%) rated this aspect Y/4 (Label).\",
     \"ai_synthesis\": \"Concise 2-3 sentence qualitative synthesis of ratings and attendee comments in plain language.\",
     \"key_highlights\": [

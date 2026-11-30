@@ -82,6 +82,10 @@ assertTest($summaries['Speaker Mastery']['avg_rating'] === 3.67, "Average rating
 assertTest($summaries['Speaker Mastery']['majority_rating'] === 4, "Majority rating for 'Speaker Mastery' is 4 Stars");
 assertTest($summaries['Speaker Mastery']['majority_pct'] === 67, "Majority percentage is 67% (2 of 3)");
 assertTest(count($summaries['Speaker Mastery']['comments']) === 2, "Written qualitative comments count is 2 (excluding blank comments)");
+assertTest(!empty($summaries['Speaker Mastery']['majority_sentiment']), "Speaker Mastery summary includes majority_sentiment");
+assertTest(is_array($summaries['Speaker Mastery']['recurring_themes']) && count($summaries['Speaker Mastery']['recurring_themes']) > 0, "Speaker Mastery summary includes recurring_themes tags array");
+assertTest(!empty($summaries['Speaker Mastery']['rating_trends']), "Speaker Mastery summary includes rating_trends");
+assertTest(!empty($summaries['Speaker Mastery']['ai_synthesis']), "Speaker Mastery summary includes ai_synthesis");
 
 // -------------------------------------------------------------
 // Test 3: Markup & Responsive Layout Parity in dean/generate-report.php
@@ -98,6 +102,12 @@ assertTest(strpos($reportSource, '.activity-info-grid') !== false, "Activity inf
 assertTest(strpos($reportSource, '.feedback-strengths-grid') !== false, "Strengths & attention grid has dedicated responsive class");
 assertTest(strpos($reportSource, '.report-signoff-grid') !== false, "Formal signoff footer has dedicated responsive class");
 assertTest(strpos($reportSource, 'overflow-x: auto !important') !== false, "Horizontal overflow container styles defined for smooth scrolling");
+assertTest(strpos($reportSource, 'feedback-summary-pillars') !== false, "Feedback summary pillars grid defined for responsive card layout");
+assertTest(strpos($reportSource, 'feedback-pillar-card') !== false, "Individual pillar cards defined for sentiment, recurring themes, and rating trends");
+assertTest(strpos($reportSource, 'recurring-theme-tag') !== false, "Thematic tags/pills defined for recurring feedback points");
+assertTest(strpos($reportSource, 'feedbackSummaryCarousel') !== false, "Paginated feedback summary carousel defined");
+assertTest(strpos($reportSource, 'feedbackPrevBtn') !== false, "Previous page button defined for carousel navigation");
+assertTest(strpos($reportSource, 'feedbackNextBtn') !== false, "Next page button defined for carousel navigation");
 
 // -------------------------------------------------------------
 // Test 4: Main CSS Parity for .no-mobile-cards Preservation

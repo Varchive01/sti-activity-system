@@ -719,6 +719,65 @@ if ($activityId > 0) {
           background: rgba(2, 132, 199, 0.1) !important;
           color: #0284c7 !important;
         }
+        .feedback-summary-pillars {
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 12px;
+          margin-bottom: 16px;
+        }
+        .feedback-pillar-card {
+          background: var(--bg-base);
+          border: 1px solid var(--border);
+          border-radius: 8px;
+          padding: 12px 14px;
+          display: flex;
+          flex-direction: column;
+        }
+        [data-theme="dark"] .feedback-pillar-card {
+          background: #1e293b !important;
+          border-color: #334155 !important;
+        }
+        .feedback-pillar-card .pillar-title {
+          font-size: 0.72rem;
+          font-weight: 700;
+          text-transform: uppercase;
+          letter-spacing: 0.4px;
+          color: var(--text-muted);
+          margin-bottom: 6px;
+          display: flex;
+          align-items: center;
+          gap: 5px;
+        }
+        .feedback-pillar-card .pillar-content {
+          font-size: 0.84rem;
+          font-weight: 600;
+          color: var(--text-main);
+          line-height: 1.45;
+        }
+        .recurring-themes-wrap {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 6px;
+          margin-top: 2px;
+        }
+        .recurring-theme-tag {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          background: rgba(2, 132, 199, 0.08);
+          border: 1px solid rgba(2, 132, 199, 0.2);
+          color: #0369a1;
+          font-size: 0.75rem;
+          font-weight: 600;
+          padding: 3px 8px;
+          border-radius: 999px;
+          line-height: 1.3;
+        }
+        [data-theme="dark"] .recurring-theme-tag {
+          background: rgba(56, 189, 248, 0.12);
+          border-color: rgba(56, 189, 248, 0.25);
+          color: #38bdf8;
+        }
         @media print {
           .feedback-question-card {
             display: block !important;
@@ -737,6 +796,10 @@ if ($activityId > 0) {
           }
         }
         @media (max-width: 768px) {
+          .feedback-summary-pillars {
+            grid-template-columns: 1fr !important;
+            gap: 8px !important;
+          }
           .feedback-metrics-grid {
             grid-template-columns: 1fr 1fr !important;
             gap: 8px !important;
@@ -1313,6 +1376,49 @@ if ($activityId > 0) {
                           <span style="display:inline-flex; align-items:center; gap:5px;"><span style="display:inline-block; width:10px; height:10px; border-radius:2px; background:#0284c7;"></span> 3 Stars: <strong><?= $qs['distribution'][3]['count'] ?></strong> (<?= $qs['distribution'][3]['pct'] ?>%)</span>
                           <span style="display:inline-flex; align-items:center; gap:5px;"><span style="display:inline-block; width:10px; height:10px; border-radius:2px; background:#d97706;"></span> 2 Stars: <strong><?= $qs['distribution'][2]['count'] ?></strong> (<?= $qs['distribution'][2]['pct'] ?>%)</span>
                           <span style="display:inline-flex; align-items:center; gap:5px;"><span style="display:inline-block; width:10px; height:10px; border-radius:2px; background:#dc2626;"></span> 1 Star: <strong><?= $qs['distribution'][1]['count'] ?></strong> (<?= $qs['distribution'][1]['pct'] ?>%)</span>
+                        </div>
+                      </div>
+
+                      <!-- Three Key Pillars: Majority Sentiment, Recurring Themes, Rating Trends -->
+                      <div class="feedback-summary-pillars">
+                        <!-- Majority Sentiment -->
+                        <div class="feedback-pillar-card">
+                          <div class="pillar-title">
+                            <span>🎯</span> Majority Sentiment
+                          </div>
+                          <div class="pillar-content">
+                            <?= !empty($qs['majority_sentiment']) ? htmlspecialchars($qs['majority_sentiment']) : htmlspecialchars($qs['sentiment_badge'] . " — " . $qs['majority_pct'] . "% awarded " . $qs['majority_rating'] . "/4 (" . $qs['majority_label'] . ")") ?>
+                          </div>
+                        </div>
+
+                        <!-- Recurring Themes -->
+                        <div class="feedback-pillar-card">
+                          <div class="pillar-title">
+                            <span>🏷️</span> Recurring Themes
+                          </div>
+                          <div class="pillar-content">
+                            <?php if (!empty($qs['recurring_themes'])): ?>
+                              <div class="recurring-themes-wrap">
+                                <?php foreach ($qs['recurring_themes'] as $theme): ?>
+                                  <span class="recurring-theme-tag">
+                                    <span>•</span> <?= htmlspecialchars($theme) ?>
+                                  </span>
+                                <?php endforeach; ?>
+                              </div>
+                            <?php else: ?>
+                              <span style="font-size:0.8rem; font-weight:500; color:var(--text-muted); font-style:italic;">Consistent participant feedback recorded</span>
+                            <?php endif; ?>
+                          </div>
+                        </div>
+
+                        <!-- Rating Trends -->
+                        <div class="feedback-pillar-card">
+                          <div class="pillar-title">
+                            <span>📈</span> Rating Trends
+                          </div>
+                          <div class="pillar-content">
+                            <?= !empty($qs['rating_trends']) ? htmlspecialchars($qs['rating_trends']) : ($qs['avg_rating'] >= 3.0 ? "Solid rating benchmark (" . number_format($qs['avg_rating'], 2) . "/4.0) meeting quality expectations." : "Rating trend (" . number_format($qs['avg_rating'], 2) . "/4.0) suggests room for improvement.") ?>
+                          </div>
                         </div>
                       </div>
 

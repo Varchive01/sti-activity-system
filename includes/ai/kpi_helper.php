@@ -858,10 +858,76 @@ if (!function_exists('generateDeterministicQuestionSummary')) {
             $highlights[] = "Strong consensus observed with zero negative ratings recorded.";
         }
 
+        // Recurring themes extraction
+        $recurringThemes = [];
+        if (!empty($positiveMatches)) {
+            $themeLabelMap = [
+                'clear'           => 'Clear & Articulate Explanations',
+                'helpful'         => 'Helpful & Practical Insights',
+                'great'           => 'Highly Praised Presentation',
+                'excellent'       => 'Excellence in Content & Execution',
+                'informative'     => 'Informative & Educational Content',
+                'engaging'        => 'Engaging & Interactive Delivery',
+                'organized'       => 'Well-Structured Program Flow',
+                'well-structured' => 'Organized Sequence & Pacing',
+                'smooth'          => 'Smooth Event Coordination',
+                'accommodating'   => 'Accommodating & Responsive Staff',
+                'inspiring'       => 'Inspiring & Motivational Session',
+                'fun'             => 'Enjoyable & Lively Atmosphere'
+            ];
+            foreach ($positiveMatches as $pm) {
+                if (isset($themeLabelMap[$pm]) && !in_array($themeLabelMap[$pm], $recurringThemes, true)) {
+                    $recurringThemes[] = $themeLabelMap[$pm];
+                    if (count($recurringThemes) >= 3) break;
+                }
+            }
+        }
+        if (!empty($constructiveMatches)) {
+            $conLabelMap = [
+                'time'     => 'Event Time Management',
+                'speed'    => 'Pacing & Speed Adjustments',
+                'sound'    => 'Audio & Sound System Setup',
+                'mic'      => 'Microphone Quality & Clarity',
+                'venue'    => 'Venue Space & Layout',
+                'aircon'   => 'Room Temperature & Ventilation',
+                'crowded'  => 'Seating & Space Allocation',
+                'schedule' => 'Session Punctuality & Scheduling'
+            ];
+            foreach ($constructiveMatches as $cm) {
+                if (isset($conLabelMap[$cm]) && !in_array($conLabelMap[$cm], $recurringThemes, true)) {
+                    $recurringThemes[] = $conLabelMap[$cm];
+                    if (count($recurringThemes) >= 4) break;
+                }
+            }
+        }
+        if (empty($recurringThemes)) {
+            if ($avg >= 3.5) {
+                $recurringThemes = ['Consistent High Ratings', 'Strong Participant Approval', 'Benchmark Outperformance'];
+            } elseif ($avg >= 3.0) {
+                $recurringThemes = ['Satisfactory Outcome', 'Solid Participant Consensus', 'Institutional Target Met'];
+            } else {
+                $recurringThemes = ['Moderate Feedback', 'Room for Pacing Improvement', 'Logistics Follow-Up Needed'];
+            }
+        }
+
+        // Rating trends analysis
+        if ($avg >= 3.5) {
+            $ratingTrends = "Strong upward trend with {$posPct}% favorable ratings, significantly surpassing the 3.0 institutional baseline.";
+        } elseif ($avg >= 3.0) {
+            $ratingTrends = "Stable positive trend meeting the 3.0 target with {$posPct}% favorable feedback.";
+        } else {
+            $ratingTrends = "Developing trend: current score of " . number_format($avg, 2) . "/4.0 indicates key areas for refinement.";
+        }
+
+        $majoritySentiment = "{$q['sentiment_badge']} — {$majPct}% awarded {$maj}/4 ({$majLabel})";
+
         return [
-            'majority_summary' => "Majority of participants ({$majPct}%) rated {$maj} / 4 ({$majLabel}).",
-            'ai_synthesis'     => $synthesis,
-            'key_highlights'   => $highlights
+            'majority_sentiment' => $majoritySentiment,
+            'recurring_themes'   => $recurringThemes,
+            'rating_trends'      => $ratingTrends,
+            'majority_summary'   => "Majority of participants ({$majPct}%) rated {$maj} / 4 ({$majLabel}).",
+            'ai_synthesis'       => $synthesis,
+            'key_highlights'     => $highlights
         ];
     }
 }
@@ -985,9 +1051,12 @@ if (!function_exists('getFeedbackQuestionSummaries')) {
                 'positive_pct'    => $positivePct,
                 'sentiment_badge' => $sentimentBadge,
                 'distribution'    => $distribution,
-                'comments'        => $g['comments'],
-                'ai_synthesis'    => '',
-                'key_highlights'  => []
+                'comments'           => $g['comments'],
+                'majority_sentiment' => '',
+                'recurring_themes'   => [],
+                'rating_trends'      => '',
+                'ai_synthesis'       => '',
+                'key_highlights'     => []
             ];
         }
 
@@ -997,8 +1066,18 @@ if (!function_exists('getFeedbackQuestionSummaries')) {
 
         foreach ($compiled as $qKey => &$item) {
             if (!empty($cachedSummaries[$qKey]['ai_synthesis'])) {
-                $item['ai_synthesis']   = $cachedSummaries[$qKey]['ai_synthesis'];
-                $item['key_highlights'] = $cachedSummaries[$qKey]['key_highlights'] ?? [];
+                $item['majority_sentiment'] = $cachedSummaries[$qKey]['majority_sentiment'] ?? ($item['sentiment_badge'] . " — " . $item['majority_pct'] . "% awarded " . $item['majority_rating'] . "/4 (" . $item['majority_label'] . ")");
+                $item['recurring_themes']   = !empty($cachedSummaries[$qKey]['recurring_themes']) ? (array)$cachedSummaries[$qKey]['recurring_themes'] : [];
+                $item['rating_trends']      = $cachedSummaries[$qKey]['rating_trends'] ?? '';
+                $item['ai_synthesis']       = $cachedSummaries[$qKey]['ai_synthesis'];
+                $item['key_highlights']     = $cachedSummaries[$qKey]['key_highlights'] ?? [];
+
+                if (empty($item['recurring_themes']) || empty($item['rating_trends'])) {
+                    $detFallback = generateDeterministicQuestionSummary($item);
+                    if (empty($item['recurring_themes'])) $item['recurring_themes'] = $detFallback['recurring_themes'];
+                    if (empty($item['rating_trends'])) $item['rating_trends'] = $detFallback['rating_trends'];
+                    if (empty($item['majority_sentiment'])) $item['majority_sentiment'] = $detFallback['majority_sentiment'];
+                }
             } else {
                 $needGeneration[$qKey] = $item;
             }
@@ -1029,13 +1108,19 @@ if (!function_exists('getFeedbackQuestionSummaries')) {
             }
 
             foreach ($needGeneration as $qKey => $item) {
+                $det = generateDeterministicQuestionSummary($item);
                 if (isset($aiMap[$item['question']]['ai_synthesis'])) {
-                    $compiled[$qKey]['ai_synthesis']   = $aiMap[$item['question']]['ai_synthesis'];
-                    $compiled[$qKey]['key_highlights'] = $aiMap[$item['question']]['key_highlights'] ?? [];
+                    $compiled[$qKey]['majority_sentiment'] = $aiMap[$item['question']]['majority_sentiment'] ?? $det['majority_sentiment'];
+                    $compiled[$qKey]['recurring_themes']   = !empty($aiMap[$item['question']]['recurring_themes']) ? (array)$aiMap[$item['question']]['recurring_themes'] : $det['recurring_themes'];
+                    $compiled[$qKey]['rating_trends']      = $aiMap[$item['question']]['rating_trends'] ?? $det['rating_trends'];
+                    $compiled[$qKey]['ai_synthesis']       = $aiMap[$item['question']]['ai_synthesis'];
+                    $compiled[$qKey]['key_highlights']     = !empty($aiMap[$item['question']]['key_highlights']) ? (array)$aiMap[$item['question']]['key_highlights'] : $det['key_highlights'];
                 } else {
-                    $det = generateDeterministicQuestionSummary($item);
-                    $compiled[$qKey]['ai_synthesis']   = $det['ai_synthesis'];
-                    $compiled[$qKey]['key_highlights'] = $det['key_highlights'];
+                    $compiled[$qKey]['majority_sentiment'] = $det['majority_sentiment'];
+                    $compiled[$qKey]['recurring_themes']   = $det['recurring_themes'];
+                    $compiled[$qKey]['rating_trends']      = $det['rating_trends'];
+                    $compiled[$qKey]['ai_synthesis']       = $det['ai_synthesis'];
+                    $compiled[$qKey]['key_highlights']     = $det['key_highlights'];
                 }
             }
 
