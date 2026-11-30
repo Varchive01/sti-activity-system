@@ -5,6 +5,15 @@ $themeMap = ['faculty' => 'theme-faculty', 'admin1' => 'theme-arjay', 'admin2' =
 $theme = $themeMap[$user['role']] ?? 'theme-faculty';
 $initial = strtoupper(substr($user['name'], 0, 1));
 
+$roleDashboardMap = [
+  'faculty'      => '/faculty/dashboard.php',
+  'program_head' => '/program_head/dashboard.php',
+  'admin1'       => '/admin1/dashboard.php',
+  'admin2'       => '/admin2/dashboard.php',
+  'dean'         => '/dean/dashboard.php'
+];
+$userDashboardUrl = (defined('BASE_URL') ? BASE_URL : '') . ($roleDashboardMap[$user['role'] ?? ''] ?? '/faculty/dashboard.php');
+
 
 if (!function_exists('sidebarTimeAgo')) {
   function sidebarTimeAgo($datetime)
@@ -598,8 +607,10 @@ if (!function_exists('sidebarIcon')) {
   <!-- 1. Top Header: Logo & Sidebar Toggle -->
   <div class="sidebar-logo">
     <div class="brand-container">
-      <div class="brand">STI <span>Marikina</span></div>
-      <div class="sub">Activity Management System</div>
+      <a href="<?= $userDashboardUrl ?>" class="brand-link" title="Return to Dashboard">
+        <div class="brand">STI <span>Marikina</span></div>
+        <div class="sub">Activity Management System</div>
+      </a>
       <?php if (($user['role'] ?? '') === 'program_head' && !empty($user['dept'])): ?>
         <div class="sidebar-dept-badge" style="font-size: 0.72rem; font-weight: 700; color: #0284c7; background: rgba(2,132,199,0.08); padding: 2px 8px; border-radius: 6px; margin-top: 4px; display: inline-block; border: 1px solid rgba(2,132,199,0.2);">
           <?= htmlspecialchars($user['dept']) ?>

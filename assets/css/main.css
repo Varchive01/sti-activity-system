@@ -399,6 +399,26 @@ body.theme-ian .rail-widget-title {
   min-width: 0;
   flex: 1;
 }
+.sidebar-logo .brand-link {
+  text-decoration: none !important;
+  color: inherit !important;
+  display: block;
+  cursor: pointer;
+  outline: none;
+  border-radius: 6px;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+.sidebar-logo .brand-link:hover {
+  opacity: 0.92;
+  transform: translateY(-0.5px);
+}
+.sidebar-logo .brand-link:focus-visible {
+  outline: 2px solid var(--sti-gold, #F4A900);
+  outline-offset: 2px;
+}
+.sidebar-logo .brand-link:active {
+  transform: translateY(0);
+}
 .sidebar-logo .brand {
   font-family: 'Syne', sans-serif;
   font-size: 1.05rem;
