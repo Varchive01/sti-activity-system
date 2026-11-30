@@ -947,11 +947,6 @@ function renderActivityStatusBadge(string $status): string {
 
     <!-- Topbar -->
     <header class="topbar">
-      <button class="mobile-nav-toggle" id="mobileNavToggle" aria-label="Toggle navigation menu" type="button">
-        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" width="20" height="20">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
-        </svg>
-      </button>
       <div class="page-title"><?= htmlspecialchars($dashboardTitle) ?></div>
       <div class="topbar-right" style="display:flex;align-items:center;gap:10px;">
         <?php include __DIR__ . '/../includes/notification-topbar-widget.php'; ?>

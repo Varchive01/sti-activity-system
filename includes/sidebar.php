@@ -766,7 +766,7 @@ if (!function_exists('sidebarIcon')) {
     // Automatically inject accessible hamburger toggle button into primary .topbar
     function initMobileTopbarButton() {
       const topbar = document.querySelector('.topbar');
-      if (!topbar || document.getElementById('mobile-nav-toggle')) return;
+      if (!topbar || document.getElementById('mobile-nav-toggle') || topbar.querySelector('.mobile-nav-toggle')) return;
 
       const btn = document.createElement('button');
       btn.type = 'button';
