@@ -263,6 +263,7 @@ $s8SelectStyle = $s8Editable ? '' : 'style="pointer-events: none; background:var
   <meta name="current-user" data-id="<?= (int)$user['id'] ?>" data-role="<?= htmlspecialchars($user['role']) ?>" data-dept="<?= htmlspecialchars($user['dept'] ?? '') ?>">
   <title>Edit Proposal – STI Activity System</title>
   <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/main.css?v=<?= time() ?>">
+  <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/flatpickr.min.css">
   <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/teacher-multiselect.css?v=<?= time() ?>">
   <style>
     .wizard-panel { display: none }
@@ -9516,6 +9517,8 @@ $s8SelectStyle = $s8Editable ? '' : 'style="pointer-events: none; background:var
     });
   </script>
   <script>window.PROPOSAL_CURRENT_USER_NAME = <?= json_encode($user['name'] ?? '') ?>;</script>
+  <script src="<?= BASE_URL ?>/assets/js/flatpickr.min.js"></script>
+  <script src="<?= BASE_URL ?>/assets/js/armes-date-format.js?v=<?= time() ?>"></script>
   <?php include __DIR__ . '/../includes/phase2-proposal-enhancements.php'; ?>
 </body>
 
