@@ -1384,6 +1384,207 @@
       history = [mainLayer.toJSON()];
       initialFloor.history = [...history];
 
+      // ── STI College Marikina Pre-configured Room Layout Templates ──
+      const STI_MARIKINA_TEMPLATES = {
+        classroom: {
+          name: 'Standard Classroom (Room 201/203)',
+          items: [
+            { x: 30, y: 20, w: 660, h: 440, label: 'Room 201/203 Classroom Perimeter', fill: '#f8fafc', stroke: '#475569', strokeWidth: 2, cornerRadius: 4, textColor: '#64748b', fontSize: 10 },
+            { x: 220, y: 35, w: 280, h: 18, label: 'Whiteboard / Projection Screen', fill: '#ffffff', stroke: '#0284c7', strokeWidth: 2, fontSize: 10 },
+            { x: 90, y: 65, w: 110, h: 45, label: 'Teacher Desk / Podium', fill: '#fef9c3', stroke: '#ca8a04', strokeWidth: 2 },
+            { x: 620, y: 45, w: 50, h: 16, label: 'Entrance Door', fill: '#fce7f3', stroke: '#db2777', strokeWidth: 2, fontSize: 9 },
+            { x: 80, y: 140, w: 140, h: 40, label: 'Student Desks (Row 1)', fill: '#dbeafe', stroke: '#2563eb' },
+            { x: 80, y: 210, w: 140, h: 40, label: 'Student Desks (Row 2)', fill: '#dbeafe', stroke: '#2563eb' },
+            { x: 80, y: 280, w: 140, h: 40, label: 'Student Desks (Row 3)', fill: '#dbeafe', stroke: '#2563eb' },
+            { x: 80, y: 350, w: 140, h: 40, label: 'Student Desks (Row 4)', fill: '#dbeafe', stroke: '#2563eb' },
+            { x: 260, y: 140, w: 140, h: 40, label: 'Student Desks (Row 1)', fill: '#dbeafe', stroke: '#2563eb' },
+            { x: 260, y: 210, w: 140, h: 40, label: 'Student Desks (Row 2)', fill: '#dbeafe', stroke: '#2563eb' },
+            { x: 260, y: 280, w: 140, h: 40, label: 'Student Desks (Row 3)', fill: '#dbeafe', stroke: '#2563eb' },
+            { x: 260, y: 350, w: 140, h: 40, label: 'Student Desks (Row 4)', fill: '#dbeafe', stroke: '#2563eb' },
+            { x: 440, y: 140, w: 140, h: 40, label: 'Student Desks (Row 1)', fill: '#dbeafe', stroke: '#2563eb' },
+            { x: 440, y: 210, w: 140, h: 40, label: 'Student Desks (Row 2)', fill: '#dbeafe', stroke: '#2563eb' },
+            { x: 440, y: 280, w: 140, h: 40, label: 'Student Desks (Row 3)', fill: '#dbeafe', stroke: '#2563eb' },
+            { x: 440, y: 350, w: 140, h: 40, label: 'Student Desks (Row 4)', fill: '#dbeafe', stroke: '#2563eb' },
+            { x: 620, y: 400, w: 50, h: 16, label: 'Emergency Exit', fill: '#fce7f3', stroke: '#db2777', strokeWidth: 2, fontSize: 9 },
+            { x: 610, y: 210, w: 60, h: 60, label: 'Storage Cabinet', fill: '#f1f5f9', stroke: '#64748b', fontSize: 9 }
+          ]
+        },
+        computer_lab: {
+          name: 'Computer Laboratory (ComLab 1/2)',
+          items: [
+            { x: 30, y: 20, w: 660, h: 440, label: 'STI ComLab Room Boundary', fill: '#f8fafc', stroke: '#475569', strokeWidth: 2, cornerRadius: 4, textColor: '#64748b', fontSize: 10 },
+            { x: 50, y: 40, w: 70, h: 50, label: 'Server Rack', fill: '#1e293b', stroke: '#0f172a', strokeWidth: 2 },
+            { x: 150, y: 45, w: 160, h: 45, label: 'Instructor Master PC', fill: '#fef9c3', stroke: '#ca8a04', strokeWidth: 2 },
+            { x: 350, y: 35, w: 220, h: 18, label: 'Smart TV / Projection Display', fill: '#ffffff', stroke: '#0284c7', strokeWidth: 2, fontSize: 10 },
+            { x: 620, y: 45, w: 50, h: 16, label: 'Lab Entrance', fill: '#fce7f3', stroke: '#db2777', strokeWidth: 2, fontSize: 9 },
+            { x: 70, y: 130, w: 520, h: 44, label: 'PC Stations Row 1 (Workstations 1–10)', fill: '#e0f2fe', stroke: '#0284c7' },
+            { x: 70, y: 200, w: 520, h: 44, label: 'PC Stations Row 2 (Workstations 11–20)', fill: '#e0f2fe', stroke: '#0284c7' },
+            { x: 70, y: 270, w: 520, h: 44, label: 'PC Stations Row 3 (Workstations 21–30)', fill: '#e0f2fe', stroke: '#0284c7' },
+            { x: 70, y: 340, w: 520, h: 44, label: 'PC Stations Row 4 (Workstations 31–40)', fill: '#e0f2fe', stroke: '#0284c7' },
+            { x: 50, y: 405, w: 90, h: 40, label: 'Network Printer Station', fill: '#f1f5f9', stroke: '#64748b', fontSize: 9 },
+            { x: 620, y: 405, w: 50, h: 16, label: 'Emergency Exit', fill: '#fce7f3', stroke: '#db2777', strokeWidth: 2, fontSize: 9 }
+          ]
+        },
+        avr: {
+          name: 'AVR / Function Room',
+          items: [
+            { x: 30, y: 20, w: 660, h: 440, label: 'STI AVR / Audio-Visual Room', fill: '#f8fafc', stroke: '#475569', strokeWidth: 2, cornerRadius: 4, textColor: '#64748b', fontSize: 10 },
+            { x: 150, y: 35, w: 420, h: 65, label: 'Main Elevated Stage', fill: '#1e2a3a', stroke: '#0f172a', strokeWidth: 2 },
+            { x: 170, y: 45, w: 60, h: 42, label: 'Podium', fill: '#ca8a04', stroke: '#854d0e', strokeWidth: 2 },
+            { x: 290, y: 25, w: 200, h: 14, label: 'AV Projection Screen', fill: '#ffffff', stroke: '#0284c7', strokeWidth: 2, fontSize: 9 },
+            { x: 50, y: 35, w: 80, h: 65, label: 'Backstage', fill: '#f1f5f9', stroke: '#64748b' },
+            { x: 90, y: 130, w: 540, h: 36, label: 'VIP / Faculty Seating (Row A)', fill: '#fef9c3', stroke: '#ca8a04' },
+            { x: 90, y: 180, w: 540, h: 36, label: 'Audience Seating (Row B)', fill: '#dbeafe', stroke: '#2563eb' },
+            { x: 90, y: 230, w: 540, h: 36, label: 'Audience Seating (Row C)', fill: '#dbeafe', stroke: '#2563eb' },
+            { x: 90, y: 280, w: 540, h: 36, label: 'Audience Seating (Row D)', fill: '#dbeafe', stroke: '#2563eb' },
+            { x: 90, y: 330, w: 540, h: 36, label: 'Audience Seating (Row E)', fill: '#dbeafe', stroke: '#2563eb' },
+            { x: 470, y: 385, w: 160, h: 55, label: 'AV Sound & Lighting Booth', fill: '#1e293b', stroke: '#0f172a' },
+            { x: 50, y: 400, w: 70, h: 18, label: 'Main Entrance', fill: '#fce7f3', stroke: '#db2777', strokeWidth: 2, fontSize: 9 },
+            { x: 620, y: 180, w: 16, h: 60, label: 'Exit', fill: '#fce7f3', stroke: '#db2777', strokeWidth: 2, fontSize: 9 }
+          ]
+        },
+        lobby_court: {
+          name: 'Open Lobby / Multipurpose Court',
+          items: [
+            { x: 30, y: 20, w: 660, h: 440, label: 'STI Marikina Multipurpose Ground Lobby / Court', fill: '#f8fafc', stroke: '#475569', strokeWidth: 2, cornerRadius: 6, textColor: '#64748b', fontSize: 10 },
+            { x: 190, y: 35, w: 340, h: 65, label: 'Event Stage & Photo Backdrop', fill: '#1e2a3a', stroke: '#0f172a', strokeWidth: 2 },
+            { x: 50, y: 350, w: 100, h: 50, label: 'Registration Booth 1', fill: '#fef9c3', stroke: '#ca8a04', strokeWidth: 2 },
+            { x: 165, y: 350, w: 100, h: 50, label: 'Registration Booth 2', fill: '#fef9c3', stroke: '#ca8a04', strokeWidth: 2 },
+            { x: 110, y: 424, w: 90, h: 16, label: 'Main Entrance Gate', fill: '#fce7f3', stroke: '#db2777', strokeWidth: 2, fontSize: 9 },
+            { x: 80, y: 130, w: 60, h: 60, label: 'Table 1', fill: '#dcfce7', stroke: '#16a34a', shapeType: 'ellipse' },
+            { x: 160, y: 130, w: 60, h: 60, label: 'Table 2', fill: '#dcfce7', stroke: '#16a34a', shapeType: 'ellipse' },
+            { x: 80, y: 220, w: 60, h: 60, label: 'Table 3', fill: '#dcfce7', stroke: '#16a34a', shapeType: 'ellipse' },
+            { x: 160, y: 220, w: 60, h: 60, label: 'Table 4', fill: '#dcfce7', stroke: '#16a34a', shapeType: 'ellipse' },
+            { x: 260, y: 125, w: 200, h: 185, label: 'Open Activity / Presentation Area', fill: '#eff6ff', stroke: '#3b82f6', cornerRadius: 4 },
+            { x: 520, y: 125, w: 110, h: 55, label: 'Org Display Booth A', fill: '#fef9c3', stroke: '#ca8a04', strokeWidth: 2 },
+            { x: 520, y: 205, w: 110, h: 55, label: 'Org Display Booth B', fill: '#fef9c3', stroke: '#ca8a04', strokeWidth: 2 },
+            { x: 520, y: 340, w: 120, h: 50, label: 'First Aid / Marshals Station', fill: '#f0fdf4', stroke: '#16a34a', strokeWidth: 2 },
+            { x: 640, y: 55, w: 16, h: 60, label: 'Exit 1', fill: '#fce7f3', stroke: '#db2777', strokeWidth: 2, fontSize: 9 },
+            { x: 640, y: 350, w: 16, h: 60, label: 'Exit 2', fill: '#fce7f3', stroke: '#db2777', strokeWidth: 2, fontSize: 9 }
+          ]
+        }
+      };
+
+      function buildTemplateNode(item) {
+        if (item.type === 'arrow') {
+          return new Konva.Arrow({
+            points: item.points,
+            stroke: item.stroke || '#0284c7',
+            fill: item.fill || '#0284c7',
+            strokeWidth: item.strokeWidth || 2,
+            pointerLength: item.pointerLength || 8,
+            pointerWidth: item.pointerWidth || 6,
+            draggable: true,
+            name: 'shape'
+          });
+        }
+
+        const group = new Konva.Group({
+          x: item.x,
+          y: item.y,
+          draggable: true,
+          name: 'shape'
+        });
+
+        let body;
+        if (item.shapeType === 'ellipse') {
+          body = new Konva.Ellipse({
+            x: item.w / 2,
+            y: item.h / 2,
+            radiusX: item.w / 2,
+            radiusY: item.h / 2,
+            fill: item.fill || '#dbeafe',
+            stroke: item.stroke || '#1e2a3a',
+            strokeWidth: item.strokeWidth || 2
+          });
+        } else {
+          body = new Konva.Rect({
+            width: item.w,
+            height: item.h,
+            fill: item.fill || '#dbeafe',
+            stroke: item.stroke || '#1e2a3a',
+            strokeWidth: item.strokeWidth || 2,
+            cornerRadius: item.cornerRadius !== undefined ? item.cornerRadius : 3
+          });
+        }
+
+        const isDark = (item.fill === '#1e2a3a' || item.fill === '#0f172a' || item.fill === '#1e293b' || item.fill === '#0369a1');
+        const txtColor = isDark ? '#ffffff' : (item.textColor || '#0f172a');
+
+        const textNode = new Konva.Text({
+          x: 2,
+          y: Math.max(0, item.h / 2 - 6),
+          width: Math.max(10, item.w - 4),
+          align: 'center',
+          text: item.label || '',
+          fontSize: item.fontSize || 11,
+          fontFamily: "'Plus Jakarta Sans', sans-serif",
+          fill: txtColor,
+          listening: false
+        });
+
+        group.add(body);
+        group.add(textNode);
+        return group;
+      }
+
+      async function loadStiTemplate(templateKey, skipPrompt = false) {
+        if (!templateKey || !STI_MARIKINA_TEMPLATES[templateKey]) return false;
+        const tmpl = STI_MARIKINA_TEMPLATES[templateKey];
+
+        const hasExistingShapes = mainLayer.getChildren().length > 0;
+        if (hasExistingShapes && !skipPrompt) {
+          const currentFloorName = floorData[activeFloor]?.name || 'active floor';
+          const msg = `Load the "${tmpl.name}" template? This will replace unsaved shapes on ${currentFloorName}. You can undo this action anytime.`;
+          const confirmed = window.STIModal
+            ? await window.STIModal.confirm(msg, {
+                title: 'Load STI Marikina Template',
+                confirmText: 'Load Template',
+                cancelText: 'Cancel',
+                confirmClass: 'btn-primary'
+              })
+            : confirm(msg);
+          if (!confirmed) {
+            const selectEl = document.getElementById('fpTemplateSelect');
+            if (selectEl) selectEl.value = '';
+            return false;
+          }
+        }
+
+        // 1. Deselect transformer and clear active layer
+        deselect();
+        mainLayer.destroyChildren();
+
+        // 2. Instantiate and add template shapes
+        tmpl.items.forEach(item => {
+          try {
+            const node = buildTemplateNode(item);
+            mainLayer.add(node);
+            wireShape(node);
+          } catch(err) {
+            console.error('Error creating template node:', err);
+          }
+        });
+
+        // 3. Batch redraw
+        mainLayer.batchDraw();
+        trLayer.batchDraw();
+
+        // 4. Save to history and update hidden inputs
+        saveHistory();
+        saveToHidden();
+        renderFloorTabs();
+
+        // 5. Update status message
+        setStatus(`Loaded "${tmpl.name}" on ${floorData[activeFloor]?.name || 'current floor'}. Shapes can now be customized.`);
+
+        // 6. Reset dropdown selector to placeholder
+        const selectEl = document.getElementById('fpTemplateSelect');
+        if (selectEl) selectEl.value = '';
+
+        return true;
+      }
+
       // Initial render & sync
       renderFloorTabs();
       saveToHidden();
@@ -1395,6 +1596,33 @@
       window.fpSwitchFloor = switchFloor;
       window.fpFloorData = floorData;
       window.fpGetActiveFloor = () => activeFloor;
+      window.fpLoadTemplate = loadStiTemplate;
+      window.STI_MARIKINA_TEMPLATES = STI_MARIKINA_TEMPLATES;
+
+      // STI Marikina Template Selector bindings
+      const templateSelect = document.getElementById('fpTemplateSelect');
+      const templateBtn = document.getElementById('fpLoadTemplateBtn');
+
+      if (templateSelect) {
+        templateSelect.addEventListener('change', function() {
+          const val = this.value;
+          if (val) {
+            loadStiTemplate(val);
+          }
+        });
+      }
+
+      if (templateBtn) {
+        templateBtn.addEventListener('click', function(e) {
+          e.preventDefault();
+          const val = templateSelect ? templateSelect.value : '';
+          if (val) {
+            loadStiTemplate(val);
+          } else {
+            setStatus('Please select a room template from the dropdown first.');
+          }
+        });
+      }
 
       // Resilient document-level delegation for #fpAddFloorBtn
       document.addEventListener('click', function(e) {

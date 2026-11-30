@@ -296,6 +296,30 @@
       color: var(--text-main);
     }
 
+    .fp-template-selector-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .fp-template-select {
+      font-size: 0.76rem;
+      padding: 3px 8px;
+      border-radius: 4px;
+      border: 1px solid var(--border, #dee2e6);
+      background: var(--bg-card, #ffffff);
+      color: var(--text-main, #1e293b);
+      font-weight: 600;
+      cursor: pointer;
+      max-width: 230px;
+    }
+
+    [data-theme="dark"] .fp-template-select {
+      background: #1e293b !important;
+      color: #f1f5f9 !important;
+      border-color: #334155 !important;
+    }
+
     .fp-toolbar-sep {
       width: 1px;
       height: 20px;
@@ -608,6 +632,15 @@
   .fp-stroke-select {
     padding: 4px 8px !important;
     font-size: 0.72rem !important;
+  }
+  .fp-template-selector-wrap {
+    width: 100% !important;
+    justify-content: flex-start !important;
+    margin-top: 4px !important;
+  }
+  .fp-template-select {
+    max-width: 100% !important;
+    flex: 1 !important;
   }
   #fpStageContainer {
     max-width: 100% !important;

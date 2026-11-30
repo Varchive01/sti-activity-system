@@ -216,6 +216,20 @@
                       </select>
 
                       <div class="fp-toolbar-sep"></div>
+                      <!-- STI College Marikina Room Presets / Templates -->
+                      <div class="fp-template-selector-wrap" id="fpTemplateSelectorWrap">
+                        <label for="fpTemplateSelect">📋 Template:</label>
+                        <select class="fp-template-select" id="fpTemplateSelect" title="Load a pre-configured room layout for STI College Marikina">
+                          <option value="">-- Load STI Marikina Template --</option>
+                          <option value="classroom">Standard Classroom (Room 201/203)</option>
+                          <option value="computer_lab">Computer Laboratory (ComLab 1/2)</option>
+                          <option value="avr">AVR / Function Room</option>
+                          <option value="lobby_court">Open Lobby / Multipurpose Court</option>
+                        </select>
+                        <button type="button" class="fp-action-btn" id="fpLoadTemplateBtn" title="Load selected template into canvas">Load</button>
+                      </div>
+
+                      <div class="fp-toolbar-sep"></div>
                       <button type="button" class="fp-action-btn" id="fpUndo">↩ Undo</button>
                       <button type="button" class="fp-action-btn" id="fpRedo">↪ Redo</button>
                       <button type="button" class="fp-action-btn" id="fpGrid">⊞ Grid: On</button>
