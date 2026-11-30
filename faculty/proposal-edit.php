@@ -263,7 +263,6 @@ $s8SelectStyle = $s8Editable ? '' : 'style="pointer-events: none; background:var
   <meta name="current-user" data-id="<?= (int)$user['id'] ?>" data-role="<?= htmlspecialchars($user['role']) ?>" data-dept="<?= htmlspecialchars($user['dept'] ?? '') ?>">
   <title>Edit Proposal – STI Activity System</title>
   <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/main.css?v=<?= time() ?>">
-  <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/flatpickr.min.css">
   <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/teacher-multiselect.css?v=<?= time() ?>">
   <style>
     .wizard-panel { display: none }
@@ -3371,15 +3370,19 @@ $s8SelectStyle = $s8Editable ? '' : 'style="pointer-events: none; background:var
                   <input type="text" name="title" id="f1_title" class="form-control" placeholder="e.g. Foundation Day Celebration 2025" required value="<?= htmlspecialchars($activity['title'] ?? '') ?>" <?= $s1Attr ?>>
                   <span class="field-error" id="e_title">Event title is required.</span>
                 </div>
+                <?php
+                  $formattedEventDate = !empty($activity['event_date']) ? date('Y-m-d', strtotime($activity['event_date'])) : '';
+                  $formattedEndDate   = !empty($activity['end_date']) ? date('Y-m-d', strtotime($activity['end_date'])) : (!empty($formattedEventDate) ? $formattedEventDate : '');
+                ?>
                 <div class="form-group">
                   <label class="form-label">Date of Event <span class="text-danger">*</span></label>
-                  <input type="date" name="event_date" id="f1_event_date" class="form-control" required value="<?= $activity['event_date'] ?? '' ?>" <?= $s1Attr ?> <?= $s1Editable ? 'min="' . $tomorrowManila . '"' : '' ?>>
+                  <input type="date" name="event_date" id="f1_event_date" class="form-control" required value="<?= htmlspecialchars($formattedEventDate) ?>" <?= $s1Attr ?> <?= $s1Editable ? 'min="' . $tomorrowManila . '"' : '' ?>>
                   <span class="field-error" id="e_event_date">Start date is required.</span>
                   <span class="field-error" id="e_event_date_past">Start date must be tomorrow or a future date.</span>
                 </div>
                 <div class="form-group">
                   <label class="form-label">End Date of Event <span class="text-danger">*</span></label>
-                  <input type="date" name="end_date" id="f1_end_date" class="form-control" required value="<?= $activity['end_date'] ?? ($activity['event_date'] ?? '') ?>" <?= $s1Attr ?> <?= $s1Editable ? 'min="' . $tomorrowManila . '"' : '' ?>>
+                  <input type="date" name="end_date" id="f1_end_date" class="form-control" required value="<?= htmlspecialchars($formattedEndDate) ?>" <?= $s1Attr ?> <?= $s1Editable ? 'min="' . ($formattedEventDate ?: $tomorrowManila) . '"' : '' ?>>
                   <span class="field-error" id="e_end_date">End date is required.</span>
                   <span class="field-error" id="e_end_date_order">End date cannot be earlier than start date.</span>
                 </div>
@@ -5039,11 +5042,18 @@ $s8SelectStyle = $s8Editable ? '' : 'style="pointer-events: none; background:var
     }
 
     const eventDateInput = document.getElementById('f1_event_date');
+    const endDateInput = document.getElementById('f1_end_date');
     if (eventDateInput && isS1Editable) {
       eventDateInput.min = tomorrowManila;
       ['input', 'change'].forEach(evt => {
         eventDateInput.addEventListener(evt, () => {
           if (eventDateInput.value) {
+            if (endDateInput) {
+              endDateInput.min = eventDateInput.value;
+              if (!endDateInput.value || endDateInput.value < eventDateInput.value) {
+                endDateInput.value = eventDateInput.value;
+              }
+            }
             checkEventDateField();
             checkEndDateField();
           }
@@ -5051,7 +5061,6 @@ $s8SelectStyle = $s8Editable ? '' : 'style="pointer-events: none; background:var
       });
     }
 
-    const endDateInput = document.getElementById('f1_end_date');
     if (endDateInput && isS1Editable) {
       endDateInput.min = tomorrowManila;
       ['input', 'change'].forEach(evt => {
@@ -9517,8 +9526,6 @@ $s8SelectStyle = $s8Editable ? '' : 'style="pointer-events: none; background:var
     });
   </script>
   <script>window.PROPOSAL_CURRENT_USER_NAME = <?= json_encode($user['name'] ?? '') ?>;</script>
-  <script src="<?= BASE_URL ?>/assets/js/flatpickr.min.js"></script>
-  <script src="<?= BASE_URL ?>/assets/js/armes-date-format.js?v=<?= time() ?>"></script>
   <?php include __DIR__ . '/../includes/phase2-proposal-enhancements.php'; ?>
 </body>
 

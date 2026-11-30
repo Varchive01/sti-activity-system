@@ -290,7 +290,21 @@
         const arrayInputs = formEl.querySelectorAll(`[name="${key}[]"]`);
         val.forEach((itemVal, idx) => {
           if (arrayInputs[idx]) {
-            arrayInputs[idx].value = itemVal;
+            if (arrayInputs[idx].type === 'date' && typeof itemVal === 'string' && itemVal.trim()) {
+              const trimmed = itemVal.trim();
+              const matchSlash = trimmed.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
+              if (matchSlash) {
+                let m = matchSlash[1].padStart(2, '0');
+                let d = matchSlash[2].padStart(2, '0');
+                let y = matchSlash[3].length === 2 ? '20' + matchSlash[3] : matchSlash[3];
+                arrayInputs[idx].value = `${y}-${m}-${d}`;
+              } else {
+                const matchIso = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})/);
+                arrayInputs[idx].value = matchIso ? `${matchIso[1]}-${matchIso[2]}-${matchIso[3]}` : trimmed;
+              }
+            } else {
+              arrayInputs[idx].value = itemVal;
+            }
           }
         });
         continue;
@@ -306,6 +320,22 @@
         input.checked = Boolean(val && val !== '0');
       } else if (input.type === 'file') {
         continue;
+      } else if (input.type === 'date') {
+        if (typeof val === 'string' && val.trim()) {
+          const trimmed = val.trim();
+          const matchSlash = trimmed.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
+          if (matchSlash) {
+            let m = matchSlash[1].padStart(2, '0');
+            let d = matchSlash[2].padStart(2, '0');
+            let y = matchSlash[3].length === 2 ? '20' + matchSlash[3] : matchSlash[3];
+            input.value = `${y}-${m}-${d}`;
+          } else {
+            const matchIso = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})/);
+            input.value = matchIso ? `${matchIso[1]}-${matchIso[2]}-${matchIso[3]}` : trimmed;
+          }
+        } else {
+          input.value = '';
+        }
       } else if (input.type === 'time') {
         if (typeof val === 'string' && val.trim()) {
           const trimmed = val.trim();

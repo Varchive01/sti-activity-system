@@ -112,7 +112,6 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
   <meta name="current-user" data-id="<?= (int)$user['id'] ?>" data-role="<?= htmlspecialchars($user['role']) ?>" data-dept="<?= htmlspecialchars($user['dept'] ?? '') ?>">
   <title>New Proposal – STI Activity System</title>
   <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/main.css?v=<?= time() ?>">
-  <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/flatpickr.min.css">
   <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/teacher-multiselect.css?v=<?= time() ?>">
   <style>
     .wizard-panel {
@@ -5713,11 +5712,18 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
     }
 
     const eventDateInput = document.getElementById('f1_event_date');
+    const endDateInput = document.getElementById('f1_end_date');
     if (eventDateInput) {
       eventDateInput.min = tomorrowManila;
       ['input', 'change'].forEach(evt => {
         eventDateInput.addEventListener(evt, () => {
           if (eventDateInput.value) {
+            if (endDateInput) {
+              endDateInput.min = eventDateInput.value;
+              if (!endDateInput.value || endDateInput.value < eventDateInput.value) {
+                endDateInput.value = eventDateInput.value;
+              }
+            }
             checkEventDateField();
             checkEndDateField();
           }
@@ -5725,7 +5731,6 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       });
     }
 
-    const endDateInput = document.getElementById('f1_end_date');
     if (endDateInput) {
       endDateInput.min = tomorrowManila;
       ['input', 'change'].forEach(evt => {
@@ -9054,8 +9059,6 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
     });
   </script>
   <script>window.PROPOSAL_CURRENT_USER_NAME = <?= json_encode($user['name'] ?? '') ?>;</script>
-  <script src="<?= BASE_URL ?>/assets/js/flatpickr.min.js"></script>
-  <script src="<?= BASE_URL ?>/assets/js/armes-date-format.js?v=<?= time() ?>"></script>
   <?php include __DIR__ . '/../includes/phase2-proposal-enhancements.php'; ?>
 </body>
 
