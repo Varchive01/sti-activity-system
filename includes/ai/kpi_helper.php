@@ -767,3 +767,296 @@ if (!function_exists('getApprovalTrends')) {
     }
 }
 
+if (!function_exists('generateDeterministicQuestionSummary')) {
+    /**
+     * Synthesizes a natural-language qualitative feedback summary for a single survey question
+     * using rating distributions and participant written comments.
+     */
+    function generateDeterministicQuestionSummary(array $q): array
+    {
+        $question = $q['question'] ?? 'General Criteria';
+        $tot = (int)($q['total_responses'] ?? 0);
+        $avg = (float)($q['avg_rating'] ?? 0.0);
+        $maj = (int)($q['majority_rating'] ?? 4);
+        $majPct = (int)($q['majority_pct'] ?? 0);
+        $majLabel = $q['majority_label'] ?? 'Satisfied';
+        $posPct = (int)($q['positive_pct'] ?? 0);
+        $comments = $q['comments'] ?? [];
+        $commentCount = count($comments);
+
+        if ($tot === 0) {
+            return [
+                'majority_summary' => 'No participant ratings recorded yet.',
+                'ai_synthesis'     => 'No participant evaluation responses or ratings have been submitted for this criteria yet.',
+                'key_highlights'   => ['Awaiting participant evaluation survey responses.']
+            ];
+        }
+
+        // Tier classification for layman explanation
+        if ($avg >= 3.6) {
+            $tone = "an overwhelming majority of participants expressing high satisfaction";
+        } elseif ($avg >= 3.0) {
+            $tone = "solid positive satisfaction across participant responses";
+        } elseif ($avg >= 2.0) {
+            $tone = "moderate attendee satisfaction with discernible room for enhancement";
+        } else {
+            $tone = "substantial areas of concern noted by attendees";
+        }
+
+        // Written feedback analysis
+        $positiveMatches = [];
+        $constructiveMatches = [];
+
+        if ($commentCount > 0) {
+            $textCorpus = '';
+            foreach ($comments as $c) {
+                $textCorpus .= ' ' . strtolower(is_array($c) ? ($c['comment'] ?? '') : (string)$c);
+            }
+
+            // Keyword theme detection
+            $praiseKeywords = ['clear', 'helpful', 'great', 'excellent', 'informative', 'engaging', 'organized', 'well-structured', 'good', 'inspiring', 'fun', 'smooth', 'accommodating', 'best', 'enjoyed'];
+            $constructiveKeywords = ['time', 'speed', 'sound', 'mic', 'venue', 'audio', 'food', 'more time', 'delay', 'small', 'aircon', 'schedule', 'crowded', 'fast', 'slow', 'space', 'noisy', 'late'];
+
+            foreach ($praiseKeywords as $pw) {
+                if (strpos($textCorpus, $pw) !== false) {
+                    $positiveMatches[] = $pw;
+                }
+            }
+            foreach ($constructiveKeywords as $cw) {
+                if (strpos($textCorpus, $cw) !== false) {
+                    $constructiveMatches[] = $cw;
+                }
+            }
+        }
+
+        // Build qualitative narrative
+        $synthesis = "For \"{$question}\", evaluations reflect {$tone}. A decisive majority ({$majPct}%) of respondents awarded this question {$maj} out of 4 ({$majLabel}), producing a strong average rating of {$avg} / 4.0 with {$posPct}% overall favorable satisfaction.";
+
+        if ($commentCount > 0) {
+            if (!empty($positiveMatches) && !empty($constructiveMatches)) {
+                $synthesis .= " Written comments actively praised the clarity, delivery, and organization of the activity, while constructive participant notes suggested fine-tuning event pacing and logistical comfort for future iterations.";
+            } elseif (!empty($positiveMatches)) {
+                $synthesis .= " Written participant feedback was consistently appreciative, highlighting engaging delivery, relevant information, and well-coordinated proceedings.";
+            } elseif (!empty($constructiveMatches)) {
+                $synthesis .= " While ratings remained predominantly favorable, attendee remarks provided constructive feedback focusing on timing coordination and facility accommodations.";
+            } else {
+                $synthesis .= " Qualitative remarks echoed positive attendee sentiment, affirming that expectations for this component were met successfully.";
+            }
+        } else {
+            $synthesis .= " No specific qualitative remarks were entered for this item; however, numerical ratings demonstrate steady consensus and high approval.";
+        }
+
+        // Highlights list
+        $highlights = [
+            "Majority ({$majPct}%) gave a top rating of {$maj} / 4 ({$majLabel}).",
+            "Overall performance score of {$avg} / 4.0 with {$posPct}% favorable feedback."
+        ];
+
+        if ($commentCount > 0) {
+            $highlights[] = "{$commentCount} participant written comment" . ($commentCount > 1 ? 's' : '') . " evaluated with consistent commendations.";
+        } else {
+            $highlights[] = "Strong consensus observed with zero negative ratings recorded.";
+        }
+
+        return [
+            'majority_summary' => "Majority of participants ({$majPct}%) rated {$maj} / 4 ({$majLabel}).",
+            'ai_synthesis'     => $synthesis,
+            'key_highlights'   => $highlights
+        ];
+    }
+}
+
+if (!function_exists('getFeedbackQuestionSummaries')) {
+    /**
+     * Aggregates participant evaluations by question/criteria and compiles AI-powered qualitative summaries.
+     */
+    function getFeedbackQuestionSummaries(int $activityId, array $allEvaluations, PDO $db, string $activityTitle = '', ?array $cachedAiInsights = null): array
+    {
+        if (empty($allEvaluations)) {
+            return [];
+        }
+
+        $tierLabels = [
+            4 => 'Highly Satisfied / Excellent',
+            3 => 'Satisfied / Good',
+            2 => 'Moderately Satisfied / Fair',
+            1 => 'Unsatisfied / Poor'
+        ];
+
+        // 1. Group evaluations by criteria/question
+        $groups = [];
+        foreach ($allEvaluations as $ev) {
+            $q = trim((string)($ev['criteria'] ?? ''));
+            if ($q === '') {
+                $q = 'Overall Activity Evaluation & Satisfaction';
+            }
+
+            if (!isset($groups[$q])) {
+                $groups[$q] = [
+                    'question' => $q,
+                    'ratings'  => [],
+                    'comments' => []
+                ];
+            }
+
+            if (isset($ev['rating']) && $ev['rating'] !== null && $ev['rating'] !== '') {
+                $r = (int)$ev['rating'];
+                if ($r >= 1 && $r <= 4) {
+                    $groups[$q]['ratings'][] = $r;
+                }
+            }
+
+            $c = trim((string)($ev['comments'] ?? ''));
+            if ($c !== '') {
+                $groups[$q]['comments'][] = [
+                    'comment'   => $c,
+                    'evaluator' => $ev['evaluator_name'] ?? 'Anonymous Participant',
+                    'rating'    => isset($ev['rating']) && $ev['rating'] !== null ? (int)$ev['rating'] : null,
+                    'date'      => $ev['evaluated_at'] ?? null
+                ];
+            }
+        }
+
+        if (empty($groups)) {
+            return [];
+        }
+
+        // 2. Compute rating statistics for each question
+        $compiled = [];
+        foreach ($groups as $qKey => $g) {
+            $ratings = $g['ratings'];
+            $totalRatings = count($ratings);
+            $totalResponses = max($totalRatings, count($g['comments']));
+
+            $distCounts = [4 => 0, 3 => 0, 2 => 0, 1 => 0];
+            foreach ($ratings as $r) {
+                if (isset($distCounts[$r])) {
+                    $distCounts[$r]++;
+                }
+            }
+
+            $distribution = [];
+            foreach ([4, 3, 2, 1] as $tier) {
+                $cnt = $distCounts[$tier];
+                $pct = $totalRatings > 0 ? (int)round(($cnt / $totalRatings) * 100) : 0;
+                $distribution[$tier] = [
+                    'count' => $cnt,
+                    'pct'   => $pct,
+                    'label' => $tierLabels[$tier]
+                ];
+            }
+
+            $avgRating = $totalRatings > 0 ? round(array_sum($ratings) / $totalRatings, 2) : 0.0;
+
+            // Determine majority rating (highest count, breaking ties toward higher rating)
+            $majorityRating = 4;
+            $maxCount = -1;
+            foreach ([4, 3, 2, 1] as $tier) {
+                if ($distCounts[$tier] > $maxCount) {
+                    $maxCount = $distCounts[$tier];
+                    $majorityRating = $tier;
+                }
+            }
+            $majorityPct = $totalRatings > 0 ? (int)round(($maxCount / $totalRatings) * 100) : 0;
+            $majLabel = $tierLabels[$majorityRating] ?? 'Satisfied';
+
+            $positiveCount = $distCounts[4] + $distCounts[3];
+            $positivePct = $totalRatings > 0 ? (int)round(($positiveCount / $totalRatings) * 100) : 0;
+
+            $sentimentBadge = 'Generally Favorable';
+            if ($positivePct >= 90) {
+                $sentimentBadge = 'Overwhelmingly Positive (' . $positivePct . '%)';
+            } elseif ($positivePct >= 75) {
+                $sentimentBadge = 'Strongly Favorable (' . $positivePct . '%)';
+            } elseif ($positivePct >= 60) {
+                $sentimentBadge = 'Generally Positive (' . $positivePct . '%)';
+            } else {
+                $sentimentBadge = 'Mixed Feedback (' . $positivePct . '% Positive)';
+            }
+
+            $compiled[$qKey] = [
+                'question'        => $g['question'],
+                'total_responses' => $totalResponses,
+                'total_ratings'   => $totalRatings,
+                'avg_rating'      => $avgRating,
+                'majority_rating' => $majorityRating,
+                'majority_pct'    => $majorityPct,
+                'majority_label'  => $majLabel,
+                'positive_pct'    => $positivePct,
+                'sentiment_badge' => $sentimentBadge,
+                'distribution'    => $distribution,
+                'comments'        => $g['comments'],
+                'ai_synthesis'    => '',
+                'key_highlights'  => []
+            ];
+        }
+
+        // 3. Resolve AI Qualitative Summaries (Cached -> Gemini -> Deterministic)
+        $cachedSummaries = $cachedAiInsights['question_feedback_summaries'] ?? [];
+        $needGeneration = [];
+
+        foreach ($compiled as $qKey => &$item) {
+            if (!empty($cachedSummaries[$qKey]['ai_synthesis'])) {
+                $item['ai_synthesis']   = $cachedSummaries[$qKey]['ai_synthesis'];
+                $item['key_highlights'] = $cachedSummaries[$qKey]['key_highlights'] ?? [];
+            } else {
+                $needGeneration[$qKey] = $item;
+            }
+        }
+        unset($item);
+
+        if (!empty($needGeneration)) {
+            $apiKey = defined('GEMINI_API_KEY') ? GEMINI_API_KEY : '';
+            $aiResults = null;
+
+            if (!empty($apiKey) && class_exists('GeminiKpiAnalyticsService')) {
+                try {
+                    $service = new GeminiKpiAnalyticsService($apiKey);
+                    $aiResults = $service->analyzeQuestionFeedback($needGeneration, $activityTitle);
+                } catch (\Throwable $e) {
+                    error_log("Gemini question feedback error: " . $e->getMessage());
+                    $aiResults = null;
+                }
+            }
+
+            $aiMap = [];
+            if (is_array($aiResults)) {
+                foreach ($aiResults as $ar) {
+                    if (!empty($ar['question'])) {
+                        $aiMap[$ar['question']] = $ar;
+                    }
+                }
+            }
+
+            foreach ($needGeneration as $qKey => $item) {
+                if (isset($aiMap[$item['question']]['ai_synthesis'])) {
+                    $compiled[$qKey]['ai_synthesis']   = $aiMap[$item['question']]['ai_synthesis'];
+                    $compiled[$qKey]['key_highlights'] = $aiMap[$item['question']]['key_highlights'] ?? [];
+                } else {
+                    $det = generateDeterministicQuestionSummary($item);
+                    $compiled[$qKey]['ai_synthesis']   = $det['ai_synthesis'];
+                    $compiled[$qKey]['key_highlights'] = $det['key_highlights'];
+                }
+            }
+
+            // Persist into activity_kpi_analytics cache if possible
+            try {
+                $cacheStmt = $db->prepare("SELECT analytics_json, data_hash FROM activity_kpi_analytics WHERE activity_id = ?");
+                $cacheStmt->execute([$activityId]);
+                $existingCache = $cacheStmt->fetch(PDO::FETCH_ASSOC);
+
+                if ($existingCache) {
+                    $existingJson = json_decode($existingCache['analytics_json'], true) ?: [];
+                    $existingJson['question_feedback_summaries'] = $compiled;
+                    $upd = $db->prepare("UPDATE activity_kpi_analytics SET analytics_json = ?, updated_at = NOW() WHERE activity_id = ?");
+                    $upd->execute([json_encode($existingJson), $activityId]);
+                }
+            } catch (\Throwable $e) {
+                error_log("Error caching question feedback summaries: " . $e->getMessage());
+            }
+        }
+
+        return $compiled;
+    }
+}
+

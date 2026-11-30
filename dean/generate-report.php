@@ -109,6 +109,21 @@ if ($activityId > 0) {
     $evalStmt->execute([$activityId]);
     $allEvaluations = $evalStmt->fetchAll(PDO::FETCH_ASSOC);
 
+    // 4. Retrieve AI-Powered Participant Feedback Summaries per Survey Question
+    $questionSummaries = [];
+    if (!empty($allEvaluations)) {
+        if (!class_exists('GeminiKpiAnalyticsService')) {
+            require_once __DIR__ . '/../services/GeminiKpiAnalyticsService.php';
+        }
+        $questionSummaries = getFeedbackQuestionSummaries(
+            $activityId,
+            $allEvaluations,
+            $db,
+            $activity['title'] ?? 'Activity',
+            $aiInsights
+        );
+    }
+
     // Compute KPI rows using proposal-defined criteria if available
     $allKpiRows = !empty($kpiResults['all_kpi_rows']) ? $kpiResults['all_kpi_rows'] : [];
     if (empty($allKpiRows)) {
@@ -425,6 +440,22 @@ if ($activityId > 0) {
         }
         fputcsv($out, []);
 
+        // AI-Powered Participant Feedback Summary by Question
+        if (!empty($questionSummaries)) {
+            fputcsv($out, ['--- AI-POWERED PARTICIPANT FEEDBACK SUMMARY (BY QUESTION) ---']);
+            fputcsv($out, ['Question / Criteria', 'Total Responses', 'Average Rating', 'Majority Rating & Consensus', 'AI Qualitative Synthesis']);
+            foreach ($questionSummaries as $qs) {
+                fputcsv($out, [
+                    $qs['question'],
+                    $qs['total_responses'],
+                    $qs['avg_rating'] . ' / 4.0',
+                    $qs['majority_rating'] . ' / 4 (' . $qs['majority_label'] . ' - ' . $qs['majority_pct'] . '%)',
+                    $qs['ai_synthesis']
+                ]);
+            }
+            fputcsv($out, []);
+        }
+
         // 5. Approval & Endorsement History
         fputcsv($out, ['--- APPROVAL & ENDORSEMENT HISTORY ---']);
         fputcsv($out, ['Reviewer', 'Role', 'Action', 'Date & Time', 'Remarks / Notes']);
@@ -652,6 +683,85 @@ if ($activityId > 0) {
         }
         .report-header { border-bottom: 2px solid var(--accent); padding-bottom: 12px; margin-bottom: 20px; }
         .report-section { margin-bottom: 20px; }
+
+        /* ── AI-Powered Participant Feedback Summary Section ── */
+        .feedback-question-card {
+          animation: feedbackFadeIn 0.25s ease-in-out;
+        }
+        @keyframes feedbackFadeIn {
+          from { opacity: 0; transform: translateY(4px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
+        .feedback-metric-box {
+          background: var(--bg-base);
+          border: 1px solid var(--border);
+          transition: transform 0.15s ease, box-shadow 0.15s ease;
+        }
+        [data-theme="dark"] .feedback-metric-box,
+        [data-theme="dark"] .feedback-distribution-wrapper {
+          background: #1e293b !important;
+          border-color: #334155 !important;
+        }
+        [data-theme="dark"] .feedback-ai-summary-callout {
+          background: linear-gradient(135deg, rgba(2, 132, 199, 0.18) 0%, rgba(124, 58, 237, 0.14) 100%) !important;
+          border-left: 4px solid #38bdf8 !important;
+        }
+        [data-theme="dark"] .feedback-comments-list {
+          background: #0f172a !important;
+          border-color: #334155 !important;
+        }
+        [data-theme="dark"] .feedback-pill-btn:not(.active) {
+          background: #1e293b !important;
+          color: #94a3b8 !important;
+          border-color: #334155 !important;
+        }
+        .feedback-pill-btn:hover:not(.active) {
+          background: rgba(2, 132, 199, 0.1) !important;
+          color: #0284c7 !important;
+        }
+        @media print {
+          .feedback-question-card {
+            display: block !important;
+            margin-bottom: 24px !important;
+            page-break-inside: avoid !important;
+          }
+          .feedback-pagination-toolbar,
+          .feedback-page-counter,
+          .toggle-feedback-comments-btn {
+            display: none !important;
+          }
+          .feedback-comments-list {
+            display: block !important;
+            max-height: none !important;
+            overflow: visible !important;
+          }
+        }
+        @media (max-width: 768px) {
+          .feedback-metrics-grid {
+            grid-template-columns: 1fr 1fr !important;
+            gap: 8px !important;
+          }
+          .feedback-metric-box {
+            padding: 10px !important;
+          }
+          .feedback-pagination-toolbar {
+            flex-direction: column !important;
+            align-items: stretch !important;
+          }
+          .feedback-nav-btn {
+            width: 100% !important;
+            justify-content: center !important;
+          }
+          .feedback-page-pills {
+            justify-content: center !important;
+            margin-block: 4px !important;
+          }
+        }
+        @media (max-width: 480px) {
+          .feedback-metrics-grid {
+            grid-template-columns: 1fr !important;
+          }
+        }
         .kpi-table { width: 100%; max-width: 100%; border-collapse: collapse; margin-top: 0; table-layout: auto; }
         .kpi-table th, .kpi-table td {
           border: 1px solid var(--border);
@@ -1052,6 +1162,204 @@ if ($activityId > 0) {
             </div>
           </div>
 
+          <!-- Section 4.5: AI-Powered Participant Feedback Summary (Paginated per Question) -->
+          <div class="card report-section feedback-summary-card" id="ai-feedback-summary-card">
+            <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+              <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                <h2 style="margin:0; display:flex; align-items:center; gap:8px;">
+                  <span style="font-size:1.25rem;">🤖</span> AI-Powered Participant Feedback Summary
+                </h2>
+                <span class="badge" style="background:rgba(2, 132, 199, 0.12); color:#0284c7; font-weight:700; border:1px solid rgba(2, 132, 199, 0.25); font-size:0.75rem;">AI Synthesis • Advisory Only</span>
+              </div>
+              <?php if (!empty($questionSummaries)): ?>
+                <div class="feedback-page-counter no-print" style="display:inline-flex; align-items:center; gap:6px;">
+                  <span class="badge badge-secondary" id="feedbackSummaryIndicator" style="font-weight:700; font-size:0.8rem; padding:6px 12px; background:var(--bg-base); border:1px solid var(--border); color:var(--text-main);">
+                    Question 1 of <?= count($questionSummaries) ?>
+                  </span>
+                </div>
+              <?php endif; ?>
+            </div>
+            <div class="card-body" style="padding:20px;">
+              <?php if (empty($questionSummaries)): ?>
+                <div class="feedback-empty-state" style="text-align:center; padding:32px 16px; color:var(--text-muted);">
+                  <div style="font-size:2rem; margin-bottom:8px;">📊</div>
+                  <strong style="display:block; font-size:1rem; color:var(--text-main); margin-bottom:6px;">No Participant Evaluations Recorded</strong>
+                  <p style="margin:0; font-size:0.88rem; max-width:520px; margin-inline:auto; line-height:1.5;">
+                    There are no participant survey responses or ratings recorded for this activity yet. Once attendees submit evaluations via the feedback link or responses are imported, the AI will automatically summarize ratings and feedback per question.
+                  </p>
+                </div>
+              <?php else: ?>
+                <!-- Paginated Question Cards Carousel -->
+                <div class="feedback-summary-carousel" id="feedbackSummaryCarousel">
+                  <?php $qIdx = 0; foreach ($questionSummaries as $qKey => $qs): ?>
+                    <div class="feedback-question-card <?= $qIdx === 0 ? 'active' : '' ?>" 
+                         data-question-idx="<?= $qIdx ?>" 
+                         style="<?= $qIdx === 0 ? '' : 'display:none;' ?>">
+                      
+                      <!-- Question Title & Index Header -->
+                      <div class="feedback-question-header" style="margin-bottom:16px; padding-bottom:12px; border-bottom:1px solid var(--border);">
+                        <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:6px;">
+                          <span class="badge badge-primary" style="font-size:0.75rem; text-transform:uppercase; letter-spacing:0.5px; background:#0284c7; color:#fff; font-weight:700;">
+                            Question <?= $qIdx + 1 ?> of <?= count($questionSummaries) ?>
+                          </span>
+                          <span style="font-size:0.82rem; color:var(--text-muted);">
+                            👥 <strong><?= $qs['total_responses'] ?></strong> total evaluations analyzed
+                          </span>
+                        </div>
+                        <h3 style="font-size:1.15rem; font-weight:800; color:var(--text-main); margin:4px 0 0; line-height:1.35;">
+                          <?= htmlspecialchars($qs['question']) ?>
+                        </h3>
+                      </div>
+
+                      <!-- Metrics Grid: Majority Consensus, Average Score, Overall Sentiment, Written Remarks -->
+                      <div class="feedback-metrics-grid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:12px; margin-bottom:18px;">
+                        <!-- Majority Rating Card -->
+                        <div class="feedback-metric-box" style="padding:14px; border-radius:10px;">
+                          <div style="font-size:0.75rem; text-transform:uppercase; color:var(--text-muted); font-weight:700; margin-bottom:4px;">Majority Rating</div>
+                          <div style="display:flex; align-items:baseline; gap:6px;">
+                            <span style="font-size:1.35rem; font-weight:800; color:#16a34a;"><?= $qs['majority_rating'] ?> / 4</span>
+                            <span style="font-size:0.85rem; font-weight:700; color:var(--text-muted);">(<?= $qs['majority_pct'] ?>%)</span>
+                          </div>
+                          <small style="display:block; margin-top:4px; font-size:0.78rem; color:var(--text-muted);"><?= htmlspecialchars($qs['majority_label']) ?></small>
+                        </div>
+
+                        <!-- Average Score Card -->
+                        <div class="feedback-metric-box" style="padding:14px; border-radius:10px;">
+                          <div style="font-size:0.75rem; text-transform:uppercase; color:var(--text-muted); font-weight:700; margin-bottom:4px;">Average Score</div>
+                          <div style="display:flex; align-items:baseline; gap:6px;">
+                            <span style="font-size:1.35rem; font-weight:800; color:#0284c7;">★ <?= number_format($qs['avg_rating'], 2) ?></span>
+                            <span style="font-size:0.85rem; color:var(--text-muted);">/ 4.0</span>
+                          </div>
+                          <small style="display:block; margin-top:4px; font-size:0.78rem; color:var(--text-muted);"><?= $qs['positive_pct'] ?>% Favorable Satisfaction</small>
+                        </div>
+
+                        <!-- Overall Sentiment Card -->
+                        <div class="feedback-metric-box" style="padding:14px; border-radius:10px;">
+                          <div style="font-size:0.75rem; text-transform:uppercase; color:var(--text-muted); font-weight:700; margin-bottom:4px;">Overall Sentiment</div>
+                          <div style="font-size:1.05rem; font-weight:800; color:<?= $qs['positive_pct'] >= 80 ? '#16a34a' : ($qs['positive_pct'] >= 60 ? '#0284c7' : '#d97706') ?>;">
+                            <?= htmlspecialchars($qs['sentiment_badge']) ?>
+                          </div>
+                          <small style="display:block; margin-top:4px; font-size:0.78rem; color:var(--text-muted);">Ratings 3 & 4 Combined</small>
+                        </div>
+
+                        <!-- Written Feedback Count Card -->
+                        <div class="feedback-metric-box" style="padding:14px; border-radius:10px;">
+                          <div style="font-size:0.75rem; text-transform:uppercase; color:var(--text-muted); font-weight:700; margin-bottom:4px;">Written Feedback</div>
+                          <div style="font-size:1.35rem; font-weight:800; color:var(--text-main);">
+                            <?= count($qs['comments']) ?>
+                          </div>
+                          <small style="display:block; margin-top:4px; font-size:0.78rem; color:var(--text-muted);">Qualitative comments entered</small>
+                        </div>
+                      </div>
+
+                      <!-- Rating Distribution Progress Bar -->
+                      <div class="feedback-distribution-wrapper" style="margin-bottom:18px; padding:12px 14px; border-radius:10px;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; font-size:0.8rem; font-weight:700; color:var(--text-muted);">
+                          <span>Rating Distribution (1 to 4 Stars)</span>
+                          <span><?= $qs['total_ratings'] ?> Total Ratings</span>
+                        </div>
+                        <div class="feedback-distribution-bar" style="display:flex; height:12px; border-radius:6px; overflow:hidden; background:rgba(0,0,0,0.06); margin-bottom:10px;">
+                          <div style="width:<?= $qs['distribution'][4]['pct'] ?>%; background:#16a34a;" title="4 Stars: <?= $qs['distribution'][4]['count'] ?> (<?= $qs['distribution'][4]['pct'] ?>%)"></div>
+                          <div style="width:<?= $qs['distribution'][3]['pct'] ?>%; background:#0284c7;" title="3 Stars: <?= $qs['distribution'][3]['count'] ?> (<?= $qs['distribution'][3]['pct'] ?>%)"></div>
+                          <div style="width:<?= $qs['distribution'][2]['pct'] ?>%; background:#d97706;" title="2 Stars: <?= $qs['distribution'][2]['count'] ?> (<?= $qs['distribution'][2]['pct'] ?>%)"></div>
+                          <div style="width:<?= $qs['distribution'][1]['pct'] ?>%; background:#dc2626;" title="1 Star: <?= $qs['distribution'][1]['count'] ?> (<?= $qs['distribution'][1]['pct'] ?>%)"></div>
+                        </div>
+                        <div class="feedback-distribution-legend" style="display:flex; flex-wrap:wrap; gap:12px; font-size:0.78rem; color:var(--text-muted);">
+                          <span style="display:inline-flex; align-items:center; gap:5px;"><span style="display:inline-block; width:10px; height:10px; border-radius:2px; background:#16a34a;"></span> 4 Stars: <strong><?= $qs['distribution'][4]['count'] ?></strong> (<?= $qs['distribution'][4]['pct'] ?>%)</span>
+                          <span style="display:inline-flex; align-items:center; gap:5px;"><span style="display:inline-block; width:10px; height:10px; border-radius:2px; background:#0284c7;"></span> 3 Stars: <strong><?= $qs['distribution'][3]['count'] ?></strong> (<?= $qs['distribution'][3]['pct'] ?>%)</span>
+                          <span style="display:inline-flex; align-items:center; gap:5px;"><span style="display:inline-block; width:10px; height:10px; border-radius:2px; background:#d97706;"></span> 2 Stars: <strong><?= $qs['distribution'][2]['count'] ?></strong> (<?= $qs['distribution'][2]['pct'] ?>%)</span>
+                          <span style="display:inline-flex; align-items:center; gap:5px;"><span style="display:inline-block; width:10px; height:10px; border-radius:2px; background:#dc2626;"></span> 1 Star: <strong><?= $qs['distribution'][1]['count'] ?></strong> (<?= $qs['distribution'][1]['pct'] ?>%)</span>
+                        </div>
+                      </div>
+
+                      <!-- AI Qualitative Summary Callout -->
+                      <div class="feedback-ai-summary-callout" style="padding:16px; border-radius:10px; background:linear-gradient(135deg, rgba(2, 132, 199, 0.08) 0%, rgba(124, 58, 237, 0.05) 100%); border-left:4px solid #0284c7; margin-bottom:16px;">
+                        <div style="display:flex; align-items:center; gap:8px; margin-bottom:8px;">
+                          <span style="font-size:1.15rem;">✨</span>
+                          <strong style="font-size:0.92rem; color:var(--text-main);">AI Synthesis & Qualitative Interpretation:</strong>
+                        </div>
+                        <p style="margin:0 0 12px; font-size:0.9rem; line-height:1.6; color:var(--text-main);">
+                          <?= htmlspecialchars($qs['ai_synthesis']) ?>
+                        </p>
+                        
+                        <?php if (!empty($qs['key_highlights'])): ?>
+                          <div style="margin-top:10px; padding-top:10px; border-top:1px dashed rgba(2, 132, 199, 0.2);">
+                            <strong style="display:block; font-size:0.8rem; text-transform:uppercase; color:#0284c7; letter-spacing:0.5px; margin-bottom:6px;">Key Findings & Highlights:</strong>
+                            <ul style="margin:0; padding-left:18px; font-size:0.84rem; line-height:1.5; color:var(--text-main);">
+                              <?php foreach ($qs['key_highlights'] as $kh): ?>
+                                <li style="margin-bottom:3px;"><?= htmlspecialchars($kh) ?></li>
+                              <?php endforeach; ?>
+                            </ul>
+                          </div>
+                        <?php endif; ?>
+                      </div>
+
+                      <!-- Collapsible Written Comments Preview Drawer -->
+                      <?php if (!empty($qs['comments'])): ?>
+                        <div class="feedback-comments-drawer no-print" style="margin-top:14px;">
+                          <button type="button" 
+                                  class="btn btn-outline btn-sm toggle-feedback-comments-btn" 
+                                  data-target="comments-drawer-<?= $qIdx ?>"
+                                  style="font-size:0.8rem; display:inline-flex; align-items:center; gap:6px; padding:6px 14px;">
+                            <span>💬 View <?= count($qs['comments']) ?> Participant Comments for this Question</span>
+                            <span class="drawer-arrow">▾</span>
+                          </button>
+                          <div id="comments-drawer-<?= $qIdx ?>" class="feedback-comments-list" style="display:none; margin-top:10px; padding:12px; border-radius:8px; max-height:260px; overflow-y:auto;">
+                            <?php foreach ($qs['comments'] as $cIdx => $cmt): ?>
+                              <div style="padding:8px 10px; border-bottom:1px solid var(--border); font-size:0.83rem; line-height:1.45; <?= $cIdx === count($qs['comments']) - 1 ? 'border-bottom:none;' : '' ?>">
+                                <div style="display:flex; justify-content:space-between; margin-bottom:3px; font-size:0.75rem; color:var(--text-muted);">
+                                  <strong><?= htmlspecialchars($cmt['evaluator']) ?></strong>
+                                  <?php if ($cmt['rating']): ?>
+                                    <span class="badge badge-info" style="font-size:0.7rem;"><?= $cmt['rating'] ?> / 4</span>
+                                  <?php endif; ?>
+                                </div>
+                                <div style="font-style:italic; color:var(--text-main);">"<?= htmlspecialchars($cmt['comment']) ?>"</div>
+                              </div>
+                            <?php endforeach; ?>
+                          </div>
+                        </div>
+                      <?php endif; ?>
+
+                    </div>
+                  <?php $qIdx++; endforeach; ?>
+                </div>
+
+                <!-- Pagination Controls Toolbar -->
+                <?php if (count($questionSummaries) > 1): ?>
+                <div class="feedback-pagination-toolbar no-print" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-top:20px; padding-top:16px; border-top:1px solid var(--border);">
+                  <button type="button" 
+                          id="feedbackPrevBtn" 
+                          class="btn btn-outline btn-sm feedback-nav-btn" 
+                          style="display:inline-flex; align-items:center; gap:6px; min-width:110px; min-height:40px; font-weight:700;" 
+                          disabled>
+                    <span>‹ Previous</span>
+                  </button>
+
+                  <!-- Page Number Indicator Pills -->
+                  <div class="feedback-page-pills" id="feedbackPagePills" style="display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                    <?php for ($i = 0; $i < count($questionSummaries); $i++): ?>
+                      <button type="button" 
+                              class="feedback-pill-btn <?= $i === 0 ? 'active' : '' ?>" 
+                              data-goto="<?= $i ?>"
+                              style="width:34px; height:34px; border-radius:8px; border:1px solid var(--border); background:<?= $i === 0 ? '#0284c7' : 'var(--bg-base)' ?>; color:<?= $i === 0 ? '#fff' : 'var(--text-main)' ?>; font-weight:700; font-size:0.82rem; cursor:pointer; transition:all 0.15s ease;"
+                              title="Go to Question <?= $i + 1 ?>">
+                        <?= $i + 1 ?>
+                      </button>
+                    <?php endfor; ?>
+                  </div>
+
+                  <button type="button" 
+                          id="feedbackNextBtn" 
+                          class="btn btn-outline btn-sm feedback-nav-btn" 
+                          style="display:inline-flex; align-items:center; gap:6px; min-width:110px; min-height:40px; font-weight:700;">
+                    <span>Next ›</span>
+                  </button>
+                </div>
+                <?php endif; ?>
+              <?php endif; ?>
+            </div>
+          </div>
+
           <!-- Section 5: Participant Feedback Comments -->
           <div class="card report-section">
             <div class="card-header"><h2>Participant Feedback Comments</h2></div>
@@ -1387,6 +1695,110 @@ if ($activityId > 0) {
         filename = filename.replace(/_+/g, '_');
         doc.save(filename);
       }
+
+      // ── AI Participant Feedback Summary Carousel & Drawer ──
+      (function() {
+        function initFeedbackSummaryCarousel() {
+          const cards = document.querySelectorAll('.feedback-question-card');
+          if (!cards || cards.length === 0) return;
+
+          let currentIndex = 0;
+          const total = cards.length;
+          const prevBtn = document.getElementById('feedbackPrevBtn');
+          const nextBtn = document.getElementById('feedbackNextBtn');
+          const indicator = document.getElementById('feedbackSummaryIndicator');
+          const pills = document.querySelectorAll('.feedback-pill-btn');
+
+          function updateView(newIdx) {
+            if (newIdx < 0 || newIdx >= total) return;
+            currentIndex = newIdx;
+
+            cards.forEach((card, idx) => {
+              if (idx === currentIndex) {
+                card.style.display = 'block';
+                card.classList.add('active');
+              } else {
+                card.style.display = 'none';
+                card.classList.remove('active');
+              }
+            });
+
+            if (indicator) {
+              indicator.textContent = 'Question ' + (currentIndex + 1) + ' of ' + total;
+            }
+
+            if (prevBtn) {
+              prevBtn.disabled = (currentIndex === 0);
+            }
+            if (nextBtn) {
+              nextBtn.disabled = (currentIndex === total - 1);
+            }
+
+            pills.forEach((pill, idx) => {
+              if (idx === currentIndex) {
+                pill.classList.add('active');
+                pill.style.background = '#0284c7';
+                pill.style.color = '#ffffff';
+                pill.style.borderColor = '#0284c7';
+              } else {
+                pill.classList.remove('active');
+                pill.style.background = 'var(--bg-base)';
+                pill.style.color = 'var(--text-main)';
+                pill.style.borderColor = 'var(--border)';
+              }
+            });
+          }
+
+          if (prevBtn) {
+            prevBtn.addEventListener('click', function(e) {
+              e.preventDefault();
+              updateView(currentIndex - 1);
+            });
+          }
+
+          if (nextBtn) {
+            nextBtn.addEventListener('click', function(e) {
+              e.preventDefault();
+              updateView(currentIndex + 1);
+            });
+          }
+
+          pills.forEach(pill => {
+            pill.addEventListener('click', function(e) {
+              e.preventDefault();
+              const targetIdx = parseInt(this.getAttribute('data-goto'), 10);
+              if (!isNaN(targetIdx)) {
+                updateView(targetIdx);
+              }
+            });
+          });
+
+          // Collapsible comment drawer toggle
+          document.querySelectorAll('.toggle-feedback-comments-btn').forEach(btn => {
+            btn.addEventListener('click', function(e) {
+              e.preventDefault();
+              const targetId = this.getAttribute('data-target');
+              const drawer = document.getElementById(targetId);
+              const arrow = this.querySelector('.drawer-arrow');
+              if (drawer) {
+                if (drawer.style.display === 'none' || drawer.style.display === '') {
+                  drawer.style.display = 'block';
+                  if (arrow) arrow.textContent = '▴';
+                } else {
+                  drawer.style.display = 'none';
+                  if (arrow) arrow.textContent = '▾';
+                }
+              }
+            });
+          });
+        }
+
+        if (document.readyState === 'loading') {
+          document.addEventListener('DOMContentLoaded', initFeedbackSummaryCarousel);
+        } else {
+          initFeedbackSummaryCarousel();
+        }
+      })();
       </script>
     </body>
     </html>

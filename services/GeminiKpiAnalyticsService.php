@@ -49,9 +49,46 @@ class GeminiKpiAnalyticsService
     }
 
     /**
-     * Queries Google Gemini API and parses the JSON response.
+     * Interprets and qualitatively summarizes participant feedback and rating distribution for each question.
+     *
+     * @param array $questionsGrouped Array of question data with ratings and comments.
+     * @param string $activityTitle Title of the activity.
+     * @return array|null Array of question summaries or null on failure.
      */
-    private function callGemini(string $prompt): ?array
+    public function analyzeQuestionFeedback(array $questionsGrouped, string $activityTitle = ''): ?array
+    {
+        if (empty($this->apiKey) || empty($questionsGrouped)) {
+            return null;
+        }
+
+        $prompt = $this->buildQuestionFeedbackPrompt($questionsGrouped, $activityTitle);
+        $rawResponse = $this->executeGeminiRequest($prompt);
+        if (!$rawResponse) {
+            return null;
+        }
+
+        $data = json_decode($rawResponse, true);
+        if (!$data || empty($data['candidates'][0]['content']['parts'][0]['text'])) {
+            return null;
+        }
+
+        $rawText = trim($data['candidates'][0]['content']['parts'][0]['text']);
+        if (preg_match('/^```(?:json)?\s*(.*?)\s*```$/is', $rawText, $matches)) {
+            $rawText = trim($matches[1]);
+        }
+
+        $parsed = json_decode($rawText, true);
+        if (!is_array($parsed)) {
+            return null;
+        }
+
+        return $parsed;
+    }
+
+    /**
+     * Executes HTTP POST request to Google Gemini API across candidate models.
+     */
+    private function executeGeminiRequest(string $prompt): ?string
     {
         $modelsToTry = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-flash-latest'];
         $data = [
@@ -97,16 +134,25 @@ class GeminiKpiAnalyticsService
             $response = curl_exec($ch);
             $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
             $curlError = curl_error($ch);
-            curl_close($ch);
+            @curl_close($ch);
 
-            if (!$curlError && $httpCode === 200) {
-                $parsed = $this->parseGeminiResponse($response);
-                if ($parsed !== null) {
-                    return $parsed; // Success!
-                }
+            if (!$curlError && $httpCode === 200 && !empty($response)) {
+                return $response;
             }
         }
 
+        return null;
+    }
+
+    /**
+     * Queries Google Gemini API and parses the JSON response.
+     */
+    private function callGemini(string $prompt): ?array
+    {
+        $response = $this->executeGeminiRequest($prompt);
+        if ($response !== null) {
+            return $this->parseGeminiResponse($response);
+        }
         return null;
     }
 
@@ -315,5 +361,70 @@ EXPECTED JSON SCHEMA:
   ],
   \"confidence_note\": \"Brief statement on data quality and the count of activities analyzed.\"
 }";
+    }
+
+    /**
+     * Builds prompt for summarizing participant ratings and comments per survey question.
+     */
+    private function buildQuestionFeedbackPrompt(array $questionsGrouped, string $activityTitle): string
+    {
+        $qPromptText = "";
+        $i = 1;
+        foreach ($questionsGrouped as $qKey => $q) {
+            $qTitle = $q['question'] ?? $qKey;
+            $tot = $q['total_responses'] ?? count($q['ratings'] ?? []);
+            $avg = $q['avg_rating'] ?? 0;
+            $maj = $q['majority_rating'] ?? 4;
+            $majPct = $q['majority_pct'] ?? 0;
+            $majLabel = $q['majority_label'] ?? '';
+            $commentsList = "";
+            if (!empty($q['comments'])) {
+                foreach (array_slice($q['comments'], 0, 15) as $c) {
+                    $cText = is_array($c) ? ($c['comment'] ?? '') : (string)$c;
+                    if ($cText !== '') {
+                        $commentsList .= "    - \"" . addslashes($cText) . "\"\n";
+                    }
+                }
+            }
+            if ($commentsList === '') {
+                $commentsList = "    (No written remarks submitted)\n";
+            }
+
+            $qPromptText .= "Question {$i}: \"{$qTitle}\"\n";
+            $qPromptText .= "  - Total Evaluators: {$tot}\n";
+            $qPromptText .= "  - Average Rating: {$avg} / 4.0\n";
+            $qPromptText .= "  - Majority Consensus: {$maj} / 4 ({$majLabel}) with {$majPct}% of votes\n";
+            $qPromptText .= "  - Participant Written Feedback:\n{$commentsList}\n";
+            $i++;
+        }
+
+        return "You are an academic activity analytics assistant for STI College. Your task is to provide objective, advisory qualitative summaries of participant evaluation survey questions for the event titled \"{$activityTitle}\".
+
+For each question provided below:
+1. Summarize the majority of ratings and consensus.
+2. Provide a concise, professional 2-3 sentence qualitative synthesis in plain language summarizing what participants praised, noted, or suggested.
+3. Provide 2-3 specific bullet-point highlights summarizing key findings.
+
+SURVEY QUESTIONS & FEEDBACK DATA:
+{$qPromptText}
+
+ANALYSIS PRINCIPLES:
+- Keep the tone professional, constructive, and grounded strictly in the provided data.
+- If there are no written comments for a question, clearly summarize the rating consensus.
+- AI summaries are advisory only.
+- Output MUST be a valid JSON array of objects matching the schema below. Do not include markdown code fences.
+
+EXPECTED JSON SCHEMA:
+[
+  {
+    \"question\": \"Exact question text\",
+    \"majority_summary\": \"Majority of participants (X%) rated this aspect Y/4 (Label).\",
+    \"ai_synthesis\": \"Concise 2-3 sentence qualitative synthesis of ratings and attendee comments in plain language.\",
+    \"key_highlights\": [
+      \"Highlight 1\",
+      \"Highlight 2\"
+    ]
+  }
+]";
     }
 }

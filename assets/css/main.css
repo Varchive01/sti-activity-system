@@ -12352,6 +12352,89 @@ div[style*="max-width: 750px"] {
   }
 }
 
+/* ── AI-Powered Participant Feedback Summary Section ── */
+.feedback-summary-card {
+  margin-bottom: 20px;
+}
+.feedback-question-card {
+  animation: feedbackFadeIn 0.25s ease-in-out;
+}
+@keyframes feedbackFadeIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.feedback-metric-box {
+  background: var(--bg-base);
+  border: 1px solid var(--border);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+[data-theme="dark"] .feedback-metric-box,
+[data-theme="dark"] .feedback-distribution-wrapper {
+  background: #1e293b !important;
+  border-color: #334155 !important;
+}
+[data-theme="dark"] .feedback-ai-summary-callout {
+  background: linear-gradient(135deg, rgba(2, 132, 199, 0.18) 0%, rgba(124, 58, 237, 0.14) 100%) !important;
+  border-left: 4px solid #38bdf8 !important;
+}
+[data-theme="dark"] .feedback-comments-list {
+  background: #0f172a !important;
+  border-color: #334155 !important;
+}
+[data-theme="dark"] .feedback-pill-btn:not(.active) {
+  background: #1e293b !important;
+  color: #94a3b8 !important;
+  border-color: #334155 !important;
+}
+.feedback-pill-btn:hover:not(.active) {
+  background: rgba(2, 132, 199, 0.1) !important;
+  color: #0284c7 !important;
+}
+@media print {
+  .feedback-question-card {
+    display: block !important;
+    margin-bottom: 24px !important;
+    page-break-inside: avoid !important;
+  }
+  .feedback-pagination-toolbar,
+  .feedback-page-counter,
+  .toggle-feedback-comments-btn {
+    display: none !important;
+  }
+  .feedback-comments-list {
+    display: block !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+}
+@media (max-width: 768px) {
+  .feedback-metrics-grid {
+    grid-template-columns: 1fr 1fr !important;
+    gap: 8px !important;
+  }
+  .feedback-metric-box {
+    padding: 10px !important;
+  }
+  .feedback-pagination-toolbar {
+    flex-direction: column !important;
+    align-items: stretch !important;
+  }
+  .feedback-nav-btn {
+    width: 100% !important;
+    justify-content: center !important;
+  }
+  .feedback-page-pills {
+    justify-content: center !important;
+    margin-block: 4px !important;
+  }
+}
+@media (max-width: 480px) {
+  .feedback-metrics-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+
 
 
 
