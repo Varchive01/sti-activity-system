@@ -456,28 +456,23 @@ if ($lastMarker && ($totalTimelineDays - (($lastMarker['ts'] - $timelineStartTs)
   }
 
   @media (max-width: 768px) {
-    .gantt-desktop-lane {
+    .gantt-desktop-lane,
+    .gantt-bar-lane.gantt-desktop-lane,
+    .gantt-grid-guides,
+    .gantt-desktop-lane .gantt-bar-item {
       display: none !important;
+      visibility: hidden !important;
+      height: 0 !important;
+      min-height: 0 !important;
+      max-height: 0 !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      overflow: hidden !important;
+      border: none !important;
+      pointer-events: none !important;
     }
     .gantt-mobile-card-view {
       display: block !important;
-    }
-    .gantt-bar-lane {
-      height: 32px;
-      margin: 3px 0;
-    }
-    .gantt-bar-item {
-      min-width: 68px !important;
-      max-width: 100% !important;
-      height: 26px !important;
-      border-radius: 7px !important;
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12) !important;
-    }
-    .gantt-bar-label {
-      font-size: 0.72rem !important;
-      font-weight: 700 !important;
-      padding: 0 6px !important;
-      gap: 3px !important;
     }
   }
   @media (max-width: 640px) {
@@ -500,10 +495,6 @@ if ($lastMarker && ($totalTimelineDays - (($lastMarker['ts'] - $timelineStartTs)
     }
     .gantt-chart-table {
       min-width: 580px;
-    }
-    .gantt-bar-item {
-      min-width: 64px !important;
-      height: 25px !important;
     }
     .task-inspect-modal-dialog {
       max-height: 92dvh;
