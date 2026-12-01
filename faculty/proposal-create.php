@@ -3304,11 +3304,12 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
                   <div id="themeAiStatus" style="margin-top: 6px;"></div>
                 </div>
 
-                <?php
-                  $posterEditable = true;
-                  $existingPosterUrl = '';
-                  include __DIR__ . '/../includes/poster-upload-widget.php';
-                ?>
+                <div class="form-group col-span-2">
+                  <label class="form-label">Event Poster (Optional)</label>
+                  <input type="file" name="poster_file" id="f1_poster_file" class="form-control" accept=".jpg,.jpeg,.png,.webp,.gif,image/jpeg,image/png,image/webp,image/gif">
+                  <span class="field-error" id="e_poster_file">Invalid poster format or size exceeds limit.</span>
+                  <small style="color: var(--text-muted);">Optional: Upload an image poster for this event (JPG, PNG, WEBP, GIF). Videos are not allowed.</small>
+                </div>
               </div>
             </div>
           </div>
@@ -9059,7 +9060,6 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
   </script>
   <script>window.PROPOSAL_CURRENT_USER_NAME = <?= json_encode($user['name'] ?? '') ?>;</script>
   <script src="<?= BASE_URL ?>/assets/js/standard-time-display.js?v=<?= time() ?>"></script>
-  <script src="<?= BASE_URL ?>/assets/js/poster-studio.js?v=<?= time() ?>"></script>
   <?php include __DIR__ . '/../includes/phase2-proposal-enhancements.php'; ?>
 </body>
 
