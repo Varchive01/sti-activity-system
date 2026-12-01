@@ -60,6 +60,8 @@
     var clearBtn = document.getElementById('posterClearBtn');
 
     var aiPrompt = document.getElementById('posterAiPrompt');
+    var aiTitleIndicator = document.getElementById('posterAiTitleIndicator');
+    var aiTitleValue = document.getElementById('posterAiTitleValue');
     var aiGenBtn = document.getElementById('posterAiGenerateBtn');
     var aiRegenBtn = document.getElementById('posterAiRegenBtn');
     var aiUseBtn = document.getElementById('posterAiUseBtn');
@@ -72,6 +74,35 @@
     var aiError = document.getElementById('posterAiError');
 
     if (!fileInput || !dropZone) return;
+
+    function getTitleInput() {
+      return document.getElementById('f1_title') || document.querySelector('[name="title"]');
+    }
+
+    function syncTitleIndicator() {
+      if (!aiTitleIndicator || !aiTitleValue) return;
+      var titleEl = getTitleInput();
+      var titleText = (titleEl && titleEl.value ? titleEl.value : '').trim();
+      if (titleText) {
+        aiTitleIndicator.classList.remove('is-empty');
+        aiTitleValue.textContent = titleText;
+        if (aiError && aiError.dataset.reason === 'missing_title') {
+          aiError.style.display = 'none';
+          delete aiError.dataset.reason;
+        }
+      } else {
+        aiTitleIndicator.classList.add('is-empty');
+        aiTitleValue.textContent = 'Enter an Activity Title above first';
+      }
+    }
+
+    var titleField = getTitleInput();
+    if (titleField) {
+      ['input', 'change'].forEach(function (evt) {
+        titleField.addEventListener(evt, syncTitleIndicator);
+      });
+    }
+    syncTitleIndicator();
 
     var lastGenerated = null;
     var uploadTimer = null;
@@ -191,25 +222,39 @@
       });
     }
 
-    // AI Poster Generation
+    // AI Poster Generation (automatically built from Activity Title & proposal details)
     function runAiGeneration() {
-      if (!aiPrompt || !aiGenBtn || aiGenBtn.disabled) return;
-      var promptVal = aiPrompt.value.trim();
-      var titleVal = (document.getElementById('f1_title')?.value || '').trim();
-      var themeVal = (document.getElementById('f1_theme')?.value || '').trim();
-      var venueVal = (document.getElementById('f1_venue')?.value || '').trim();
-      var dateVal = (document.getElementById('f1_event_date')?.value || '').trim();
+      if (!aiGenBtn || aiGenBtn.disabled) return;
+      var styleNotes = (aiPrompt && aiPrompt.value ? aiPrompt.value : '').trim();
+      var titleEl = getTitleInput();
+      var titleVal = (titleEl && titleEl.value ? titleEl.value : '').trim();
+      var sourceEl = document.getElementById('f1_source') || document.querySelector('[name="source"]');
+      var categoryVal = (sourceEl && sourceEl.options && sourceEl.selectedIndex >= 0 && sourceEl.value)
+        ? sourceEl.options[sourceEl.selectedIndex].text.trim()
+        : '';
+      var themeVal = (document.getElementById('f1_theme')?.value || document.querySelector('[name="theme"]')?.value || '').trim();
+      var venueVal = (document.getElementById('f1_venue')?.value || document.querySelector('[name="venue"]')?.value || '').trim();
+      var dateVal = (document.getElementById('f1_event_date')?.value || document.querySelector('[name="event_date"]')?.value || '').trim();
+      var objectivesVal = (document.getElementById('f2_general_objectives')?.value || document.querySelector('[name="general_objectives"]')?.value || '').trim();
+      var rationaleVal = (document.getElementById('f2_rationale')?.value || document.querySelector('[name="rationale"]')?.value || '').trim();
+      var descVal = objectivesVal || rationaleVal;
 
-      if (!promptVal && !titleVal) {
+      if (!titleVal) {
         if (aiError) {
-          aiError.textContent = 'Please describe the poster you want to generate (or enter an Event Title first).';
+          aiError.dataset.reason = 'missing_title';
+          aiError.textContent = 'Please enter an Activity Title first before generating a poster.';
           aiError.style.display = 'block';
         }
-        aiPrompt.focus();
+        if (titleEl && typeof titleEl.focus === 'function') {
+          titleEl.focus();
+        }
         return;
       }
 
-      if (aiError) aiError.style.display = 'none';
+      if (aiError) {
+        aiError.style.display = 'none';
+        delete aiError.dataset.reason;
+      }
       if (aiPreviewCard) aiPreviewCard.style.display = 'none';
       if (aiProgressWrap) aiProgressWrap.style.display = 'block';
 
@@ -219,7 +264,7 @@
       var pct = 0;
       aiProgressBar.style.width = '0%';
       aiProgressPct.textContent = '0%';
-      aiProgressText.textContent = 'Generating poster with AI...';
+      aiProgressText.textContent = 'Designing poster for "' + titleVal + '"...';
 
       clearInterval(aiTimer);
       aiTimer = setInterval(function () {
@@ -234,11 +279,14 @@
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          prompt: promptVal,
           title: titleVal,
+          category: categoryVal,
           theme: themeVal,
+          description: descVal,
           venue: venueVal,
-          event_date: dateVal
+          event_date: dateVal,
+          style_notes: styleNotes,
+          prompt: styleNotes
         })
       })
       .then(function (res) { return res.json(); })

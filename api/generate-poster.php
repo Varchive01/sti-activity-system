@@ -26,32 +26,39 @@ if (!is_array($input)) {
     $input = $_POST;
 }
 
-$prompt    = trim((string)($input['prompt'] ?? ''));
-$title     = trim((string)($input['title'] ?? ''));
-$theme     = trim((string)($input['theme'] ?? ''));
-$venue     = trim((string)($input['venue'] ?? ''));
-$eventDate = trim((string)($input['event_date'] ?? ''));
+$title       = trim((string)($input['title'] ?? ''));
+$category    = trim((string)($input['category'] ?? ''));
+$theme       = trim((string)($input['theme'] ?? ''));
+$description = trim((string)($input['description'] ?? ''));
+$venue       = trim((string)($input['venue'] ?? ''));
+$eventDate   = trim((string)($input['event_date'] ?? ''));
+$styleNotes  = trim((string)($input['style_notes'] ?? ($input['prompt'] ?? '')));
 
-if ($prompt === '' && $title === '') {
+if ($title === '') {
     http_response_code(400);
-    echo json_encode(['success' => false, 'error' => 'Please enter a poster description first.']);
+    echo json_encode(['success' => false, 'error' => 'Please enter an Activity Title first before generating a poster.']);
     exit;
 }
 
-$fullPrompt = "Design a vibrant, clean, modern school event poster (vertical 3:4 portrait aspect ratio). ";
-if ($prompt !== '') {
-    $fullPrompt .= "Visual concept: {$prompt}. ";
-}
-if ($title !== '') {
-    $fullPrompt .= "Event title: \"{$title}\". ";
+$fullPrompt = "Design a vibrant, clean, modern campus event poster (vertical 3:4 portrait aspect ratio) for STI College Marikina. ";
+$fullPrompt .= "Event Title: \"{$title}\". ";
+if ($category !== '') {
+    $fullPrompt .= "Category / Organizer: {$category}. ";
 }
 if ($theme !== '') {
-    $fullPrompt .= "Theme: \"{$theme}\". ";
+    $fullPrompt .= "Event Theme: \"{$theme}\". ";
 }
-if ($venue !== '' || $eventDate !== '') {
-    $fullPrompt .= "Include subtle space for event details. ";
+if ($description !== '') {
+    $shortDesc = mb_substr(preg_replace('/\s+/', ' ', $description), 0, 220);
+    $fullPrompt .= "Event Purpose / Context: {$shortDesc}. ";
 }
-$fullPrompt .= "High contrast, professional graphic design, no watermarks.";
+if ($eventDate !== '' || $venue !== '') {
+    $fullPrompt .= "Event Details: " . trim("{$eventDate} {$venue}") . ". ";
+}
+if ($styleNotes !== '') {
+    $fullPrompt .= "Visual Style Preferences: {$styleNotes}. ";
+}
+$fullPrompt .= "High contrast, professional graphic design, clean typography, no watermarks.";
 
 $apiKey = function_exists('getGeminiApiKeySecure')
     ? getGeminiApiKeySecure()
@@ -107,7 +114,7 @@ if ($apiKey !== '' && function_exists('curl_init')) {
 }
 
 if (!$imageBase64) {
-    $imageBase64 = renderFallbackPosterPngBase64($prompt, $title, $theme, $venue, $eventDate);
+    $imageBase64 = renderFallbackPosterPngBase64($styleNotes, $title, $theme, $venue, $eventDate);
     $mimeType    = 'image/png';
     $source      = 'fallback';
 }

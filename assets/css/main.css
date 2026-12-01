@@ -2238,10 +2238,46 @@ input[type="time"].std-time-active:disabled + .std-time-label {
   flex-direction: column;
   gap: 8px;
 }
-.poster-ai-prompt {
-  min-height: 64px !important;
-  font-size: 0.86rem !important;
-  resize: vertical;
+.poster-ai-title-indicator {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: rgba(2, 132, 199, 0.08);
+  border: 1px solid rgba(2, 132, 199, 0.22);
+  font-size: 0.8rem;
+  line-height: 1.35;
+}
+.poster-ai-title-indicator.is-empty {
+  background: var(--bg-card, #ffffff);
+  border-color: var(--border, #e2e8f0);
+}
+.poster-ai-ind-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.poster-ai-title-indicator strong {
+  color: var(--sti-blue, #0284c7);
+  word-break: break-word;
+}
+.poster-ai-title-indicator.is-empty strong {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+.poster-ai-opt-label {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin: 0;
+}
+.poster-ai-style-input {
+  min-height: 38px !important;
+  padding: 7px 12px !important;
+  font-size: 0.84rem !important;
 }
 .poster-ai-gen-btn {
   align-self: flex-start;

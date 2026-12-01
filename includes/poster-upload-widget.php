@@ -29,12 +29,18 @@ $currentPosterUrl = $existingPosterUrl ?? '';
         <span class="poster-card-icon">✨</span>
         <div>
           <div class="poster-card-title">Generate with AI</div>
-          <div class="poster-card-sub">Describe your event poster and let Gemini design it</div>
+          <div class="poster-card-sub">Automatically designs a poster from your Activity Title &amp; details</div>
         </div>
       </div>
 
+      <div id="posterAiTitleIndicator" class="poster-ai-title-indicator is-empty">
+        <span class="poster-ai-ind-label">Generating poster for:</span>
+        <strong id="posterAiTitleValue">Enter an Activity Title above first</strong>
+      </div>
+
       <div class="poster-ai-controls">
-        <textarea id="posterAiPrompt" class="form-control poster-ai-prompt" rows="2" placeholder="e.g., Tech symposium poster with futuristic robots in blue and orange" <?= $posterReadonlyAttr ?>></textarea>
+        <label for="posterAiPrompt" class="poster-ai-opt-label">Optional Style / Theme Notes</label>
+        <input type="text" id="posterAiPrompt" class="form-control poster-ai-style-input" placeholder="e.g., minimalist blue and yellow, futuristic, formal" <?= $posterReadonlyAttr ?>>
         <button type="button" id="posterAiGenerateBtn" class="btn btn-primary btn-sm poster-ai-gen-btn" <?= $posterReadonlyAttr ?>>
           <span>✨ Generate</span>
         </button>

@@ -53,13 +53,22 @@ checkPoster('Widget preserves #f1_poster_file & #e_poster_file',
     str_contains($widgetSrc, 'name="poster_file" id="f1_poster_file"') &&
     str_contains($widgetSrc, 'id="e_poster_file"')
 );
-checkPoster('Widget includes Generate with AI controls (prompt, Generate, progress, Regenerate, Use Poster)',
+checkPoster('Widget includes Generate with AI controls (title indicator, optional style notes, Generate, progress, Regenerate, Use Poster)',
     str_contains($widgetSrc, 'Generate with AI') &&
+    str_contains($widgetSrc, 'id="posterAiTitleIndicator"') &&
+    str_contains($widgetSrc, 'Generating poster for:') &&
+    str_contains($widgetSrc, 'Optional Style / Theme Notes') &&
     str_contains($widgetSrc, 'id="posterAiPrompt"') &&
     str_contains($widgetSrc, 'id="posterAiGenerateBtn"') &&
     str_contains($widgetSrc, 'id="posterAiProgressBar"') &&
     str_contains($widgetSrc, 'id="posterAiRegenBtn"') &&
     str_contains($widgetSrc, 'id="posterAiUseBtn"')
+);
+checkPoster('poster-studio.js validates empty Activity Title and builds payload from form details',
+    str_contains($jsSrc, 'Please enter an Activity Title first before generating a poster.') &&
+    str_contains($jsSrc, 'syncTitleIndicator') &&
+    str_contains($jsSrc, 'f2_general_objectives') &&
+    str_contains($jsSrc, 'style_notes')
 );
 checkPoster('Widget includes Upload Own Poster dropzone, cloud icon, progress, and trash button',
     str_contains($widgetSrc, 'Upload Own Poster') &&
