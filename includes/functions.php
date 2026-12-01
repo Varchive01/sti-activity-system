@@ -1908,6 +1908,70 @@ if (!function_exists('buildAdmin2VisibleActivitySql')) {
     }
 }
 
+if (!function_exists('buildAdmin1ScopeSql')) {
+    /**
+     * Base organization/proponent scope for Student Organization Head (Admin 1) review queues.
+     */
+    function buildAdmin1ScopeSql(string $alias = 'a', string $userAlias = 'u'): string
+    {
+        return "({$alias}.source = 'student_org' OR {$userAlias}.role = 'program_head')";
+    }
+}
+
+if (!function_exists('buildAdmin1NotArchivedSql')) {
+    /**
+     * Archive visibility condition shared by Admin 1 dashboard cards and proposal lists.
+     */
+    function buildAdmin1NotArchivedSql(PDO $db, string $alias = 'a'): string
+    {
+        if (function_exists('hasActivityArchiveColumn') && hasActivityArchiveColumn($db)) {
+            return "({$alias}.is_archived IS NULL OR {$alias}.is_archived = 0)";
+        }
+        return "1=1";
+    }
+}
+
+if (!function_exists('buildAdmin1AllActivitiesWhereSql')) {
+    /**
+     * Unified visibility filter for Admin 1 "All Activities" / "Total Proposals" card and list.
+     * Excludes archived items and other users' drafts while keeping Admin 1's own/collaborated drafts.
+     */
+    function buildAdmin1AllActivitiesWhereSql(int $admin1UserId, PDO $db, string $alias = 'a'): string
+    {
+        $uid = (int)$admin1UserId;
+        $notArchived = buildAdmin1NotArchivedSql($db, $alias);
+        return "({$alias}.source = 'student_org'
+            OR EXISTS (SELECT 1 FROM users u_ph WHERE u_ph.id = {$alias}.faculty_id AND u_ph.role = 'program_head')
+            OR {$alias}.faculty_id = {$uid}
+            OR EXISTS (SELECT 1 FROM proposal_collaborators pc WHERE pc.activity_id = {$alias}.id AND pc.user_id = {$uid} AND pc.status = 'active')
+        ) AND (
+            {$alias}.status != 'draft'
+            OR {$alias}.faculty_id = {$uid}
+            OR EXISTS (SELECT 1 FROM proposal_collaborators pc WHERE pc.activity_id = {$alias}.id AND pc.user_id = {$uid} AND pc.status = 'active')
+        ) AND {$notArchived}";
+    }
+}
+
+if (!function_exists('buildAdmin1StatusWhereSql')) {
+    /**
+     * Unified status + scope + archive filter for Admin 1 dashboard summary cards and sub-pages
+     * (pending, approved, returned, rejected) so card counts always match list row counts.
+     */
+    function buildAdmin1StatusWhereSql(string $category, PDO $db, string $alias = 'a', string $userAlias = 'u'): string
+    {
+        $scope = buildAdmin1ScopeSql($alias, $userAlias);
+        $notArchived = buildAdmin1NotArchivedSql($db, $alias);
+        $statusMap = [
+            'pending'  => "{$alias}.status IN ('under_review', 'submitted', 'resubmitted')",
+            'approved' => "{$alias}.status IN ('approved', 'endorsed', 'pending_final_approval', 'pending_dean_approval', 'completed')",
+            'returned' => "{$alias}.status = 'returned_for_revision'",
+            'rejected' => "{$alias}.status = 'rejected'",
+        ];
+        $statusSql = $statusMap[$category] ?? '1=0';
+        return "{$scope} AND {$statusSql} AND {$notArchived}";
+    }
+}
+
 /**
  * Determine if a user has access to view or modify an activity.
  * @param int $activityId

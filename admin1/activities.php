@@ -13,23 +13,17 @@ $page       = max(1, (int)($_GET['page'] ?? 1));
 $perPage    = 15;
 $offset     = ($page - 1) * $perPage;
 
-$where  = "(a.source = 'student_org' OR EXISTS (SELECT 1 FROM users u_ph WHERE u_ph.id = a.faculty_id AND u_ph.role = 'program_head') OR a.faculty_id = {$user['id']} OR EXISTS (SELECT 1 FROM proposal_collaborators pc WHERE pc.activity_id = a.id AND pc.user_id = {$user['id']} AND pc.status = 'active')) AND (a.status != 'draft' OR a.faculty_id = {$user['id']} OR EXISTS (SELECT 1 FROM proposal_collaborators pc WHERE pc.activity_id = a.id AND pc.user_id = {$user['id']} AND pc.status = 'active'))";
 $params = [];
-if ($search) {
-  $where .= " AND a.title LIKE ?";
-  $params[] = "%$search%";
-}
 $hasArchivedCol = hasActivityArchiveColumn($db);
 if ($filterStat === 'archived') {
+  $where  = "(a.source = 'student_org' OR EXISTS (SELECT 1 FROM users u_ph WHERE u_ph.id = a.faculty_id AND u_ph.role = 'program_head') OR a.faculty_id = {$user['id']} OR EXISTS (SELECT 1 FROM proposal_collaborators pc WHERE pc.activity_id = a.id AND pc.user_id = {$user['id']} AND pc.status = 'active')) AND (a.status != 'draft' OR a.faculty_id = {$user['id']} OR EXISTS (SELECT 1 FROM proposal_collaborators pc WHERE pc.activity_id = a.id AND pc.user_id = {$user['id']} AND pc.status = 'active'))";
   if ($hasArchivedCol) {
     $where .= " AND a.is_archived = 1";
   } else {
     $where .= " AND 1=0";
   }
 } else {
-  if ($hasArchivedCol) {
-    $where .= " AND (a.is_archived IS NULL OR a.is_archived = 0)";
-  }
+  $where = buildAdmin1AllActivitiesWhereSql((int)$user['id'], $db, 'a');
   if ($filterStat) {
     if (strtolower($filterStat) === 'draft') {
       $where .= " AND 1=0";
@@ -40,6 +34,10 @@ if ($filterStat === 'archived') {
       $params[] = $filterStat;
     }
   }
+}
+if ($search) {
+  $where .= " AND a.title LIKE ?";
+  $params[] = "%$search%";
 }
 
 $total = $db->prepare("SELECT COUNT(*) FROM activities a WHERE $where");

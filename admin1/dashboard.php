@@ -115,16 +115,22 @@ $actions = [];
 $kpi = [];
 
 try {
+    $allActivitiesWhere = buildAdmin1AllActivitiesWhereSql((int)$user['id'], $db, 'a');
+    $pendingWhere       = buildAdmin1StatusWhereSql('pending', $db, 'a', 'u');
+    $approvedWhere      = buildAdmin1StatusWhereSql('approved', $db, 'a', 'u');
+    $returnedWhere      = buildAdmin1StatusWhereSql('returned', $db, 'a', 'u');
+    $rejectedWhere      = buildAdmin1StatusWhereSql('rejected', $db, 'a', 'u');
+
     $statsStmt = $db->prepare("
       SELECT
-        COUNT(*) as total,
-        SUM(a.status IN ('under_review','submitted','resubmitted')) as pending,
-        SUM(a.status IN ('approved','endorsed','pending_final_approval','completed')) as approved,
-        SUM(a.status='returned_for_revision') as returned,
-        SUM(a.status='rejected') as rejected
+        SUM(CASE WHEN ({$allActivitiesWhere}) THEN 1 ELSE 0 END) as total,
+        SUM(CASE WHEN ({$pendingWhere}) THEN 1 ELSE 0 END) as pending,
+        SUM(CASE WHEN ({$approvedWhere}) THEN 1 ELSE 0 END) as approved,
+        SUM(CASE WHEN ({$returnedWhere}) THEN 1 ELSE 0 END) as returned,
+        SUM(CASE WHEN ({$rejectedWhere}) THEN 1 ELSE 0 END) as rejected
       FROM activities a
       JOIN users u ON a.faculty_id = u.id
-      WHERE (a.source='student_org' OR u.role='program_head') AND {$whereClause}
+      WHERE {$whereClause}
     ");
     $statsStmt->execute($params);
     $stats = $statsStmt->fetch() ?: [];
@@ -133,10 +139,11 @@ try {
 }
 
 try {
+    $pendingQueueWhere = buildAdmin1StatusWhereSql('pending', $db, 'a', 'u');
     $pendingStmt = $db->prepare("
       SELECT a.*, u.name as faculty_name FROM activities a
       JOIN users u ON a.faculty_id=u.id
-      WHERE (a.source='student_org' OR u.role='program_head') AND a.status IN ('under_review','submitted','resubmitted') AND {$whereClause}
+      WHERE {$pendingQueueWhere} AND {$whereClause}
       ORDER BY a.submitted_at DESC LIMIT 10
     ");
     $pendingStmt->execute($params);
