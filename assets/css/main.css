@@ -2109,6 +2109,57 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   filter: invert(0.8) brightness(1.2);
 }
 
+/* ── Standard (12-hour) time display on mobile ──
+   Phones set to 24-hour clock render native time inputs as military time.
+   standard-time-display.js overlays a 12-hour label; these rules hide the
+   device-formatted text and position the label. Desktop is unaffected. */
+.std-time-wrap {
+  position: relative;
+  width: 100%;
+}
+.std-time-label {
+  display: none;
+}
+input[type="time"].std-time-active {
+  color: transparent !important;
+  -webkit-text-fill-color: transparent !important;
+  caret-color: transparent;
+}
+input[type="time"].std-time-active::-webkit-datetime-edit,
+input[type="time"].std-time-active::-webkit-datetime-edit-fields-wrapper,
+input[type="time"].std-time-active::-webkit-datetime-edit-hour-field,
+input[type="time"].std-time-active::-webkit-datetime-edit-minute-field,
+input[type="time"].std-time-active::-webkit-datetime-edit-ampm-field,
+input[type="time"].std-time-active::-webkit-datetime-edit-text {
+  color: transparent !important;
+  -webkit-text-fill-color: transparent !important;
+  background: transparent !important;
+}
+input[type="time"].std-time-active + .std-time-label {
+  display: flex;
+  align-items: center;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 14px;
+  right: 40px;
+  pointer-events: none;
+  font-size: 16px;
+  line-height: 1.5;
+  font-family: var(--font-family-base, 'Plus Jakarta Sans', sans-serif);
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+input[type="time"].std-time-active + .std-time-label.is-empty {
+  color: var(--text-muted);
+}
+input[type="time"].std-time-active[readonly] + .std-time-label,
+input[type="time"].std-time-active:disabled + .std-time-label {
+  color: var(--text-muted);
+}
+
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
 .form-grid.three { grid-template-columns: 1fr 1fr 1fr; }
 .col-span-2 { grid-column: span 2; }

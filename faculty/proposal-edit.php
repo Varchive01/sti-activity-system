@@ -9526,6 +9526,7 @@ $s8SelectStyle = $s8Editable ? '' : 'style="pointer-events: none; background:var
     });
   </script>
   <script>window.PROPOSAL_CURRENT_USER_NAME = <?= json_encode($user['name'] ?? '') ?>;</script>
+  <script src="<?= BASE_URL ?>/assets/js/standard-time-display.js?v=<?= time() ?>"></script>
   <?php include __DIR__ . '/../includes/phase2-proposal-enhancements.php'; ?>
 </body>
 
