@@ -1972,6 +1972,125 @@ if (!function_exists('buildAdmin1StatusWhereSql')) {
     }
 }
 
+if (!function_exists('buildActivityNotArchivedSql')) {
+    /**
+     * Global archive visibility condition shared across all role dashboards and list pages.
+     */
+    function buildActivityNotArchivedSql(PDO $db, string $alias = 'a'): string
+    {
+        return buildAdmin1NotArchivedSql($db, $alias);
+    }
+}
+
+if (!function_exists('buildFacultyVisibleScopeSql')) {
+    /**
+     * Base ownership / collaborator / assigned-task scope for Faculty & Program Head personal lists.
+     */
+    function buildFacultyVisibleScopeSql(int $userId, PDO $db, string $alias = 'a', bool $includeAssignedTasks = true): string
+    {
+        $uid = (int)$userId;
+        $parts = ["{$alias}.faculty_id = {$uid}"];
+        if (function_exists('hasCollaboratorsTable') && hasCollaboratorsTable($db)) {
+            $parts[] = "EXISTS (SELECT 1 FROM proposal_collaborators pc WHERE pc.activity_id = {$alias}.id AND pc.user_id = {$uid} AND pc.status = 'active')";
+        }
+        if ($includeAssignedTasks && function_exists('hasFacultyTasksTable') && hasFacultyTasksTable($db)) {
+            $parts[] = "({$alias}.status IN ('approved', 'completed') AND EXISTS (SELECT 1 FROM faculty_tasks ft WHERE ft.activity_id = {$alias}.id AND ft.assigned_user_id = {$uid}))";
+        }
+        return '(' . implode(' OR ', $parts) . ')';
+    }
+}
+
+if (!function_exists('buildFacultyCategoryWhereSql')) {
+    /**
+     * Unified status + ownership + archive filter for Faculty & Program Head dashboard cards and sub-pages.
+     */
+    function buildFacultyCategoryWhereSql(string $category, int $userId, PDO $db, string $alias = 'a'): string
+    {
+        $uid = (int)$userId;
+        $notArchived = buildActivityNotArchivedSql($db, $alias);
+        $authorOrCollab = buildFacultyVisibleScopeSql($uid, $db, $alias, false);
+        $fullScope = buildFacultyVisibleScopeSql($uid, $db, $alias, true);
+
+        switch ($category) {
+            case 'total':
+                return "{$fullScope} AND ({$alias}.status != 'draft' OR {$alias}.faculty_id = {$uid}) AND {$notArchived}";
+            case 'drafts':
+                return "{$alias}.faculty_id = {$uid} AND {$alias}.status = 'draft' AND {$notArchived}";
+            case 'pending':
+                return "{$authorOrCollab} AND {$alias}.status IN ('submitted', 'under_review', 'endorsed', 'pending_final_approval', 'pending_dean_approval', 'resubmitted') AND {$notArchived}";
+            case 'approved':
+                return "{$fullScope} AND {$alias}.status = 'approved' AND {$notArchived}";
+            case 'returned':
+                return "{$authorOrCollab} AND {$alias}.status = 'returned_for_revision' AND {$notArchived}";
+            case 'rejected':
+                return "{$authorOrCollab} AND {$alias}.status = 'rejected' AND {$notArchived}";
+            case 'completed':
+                return "{$fullScope} AND {$alias}.status = 'completed' AND {$notArchived}";
+            default:
+                return '1=0';
+        }
+    }
+}
+
+if (!function_exists('buildAdmin2CategoryWhereSql')) {
+    /**
+     * Unified status + visibility + archive filter for Admin 2 dashboard cards and sub-pages.
+     */
+    function buildAdmin2CategoryWhereSql(string $category, int $admin2UserId, PDO $db, string $alias = 'a', string $userAlias = 'u'): string
+    {
+        $visible = buildAdmin2VisibleActivitySql((int)$admin2UserId, $alias);
+        $notArchived = buildActivityNotArchivedSql($db, $alias);
+
+        switch ($category) {
+            case 'total':
+                return "{$visible} AND {$notArchived}";
+            case 'pending':
+                return "(({$alias}.source = 'faculty' AND {$userAlias}.role != 'program_head' AND {$alias}.status IN ('submitted', 'under_review', 'resubmitted')) OR {$alias}.status = 'endorsed') AND {$notArchived}";
+            case 'approved':
+                return "{$visible} AND {$alias}.status = 'approved' AND {$notArchived}";
+            case 'returned':
+                return "{$visible} AND {$alias}.status = 'returned_for_revision' AND {$notArchived}";
+            case 'rejected':
+                return "{$visible} AND {$alias}.status = 'rejected' AND {$notArchived}";
+            case 'completed':
+                return "{$visible} AND {$alias}.status = 'completed' AND {$notArchived}";
+            default:
+                return '1=0';
+        }
+    }
+}
+
+if (!function_exists('buildDeanCategoryWhereSql')) {
+    /**
+     * Unified status + visibility + archive filter for Dean dashboard cards and sub-pages.
+     */
+    function buildDeanCategoryWhereSql(string $category, int $deanUserId, PDO $db, string $alias = 'a'): string
+    {
+        $uid = (int)$deanUserId;
+        $notArchived = buildActivityNotArchivedSql($db, $alias);
+        $collabPart = (function_exists('hasCollaboratorsTable') && hasCollaboratorsTable($db))
+            ? " OR EXISTS (SELECT 1 FROM proposal_collaborators pc WHERE pc.activity_id = {$alias}.id AND pc.user_id = {$uid} AND pc.status = 'active')"
+            : '';
+
+        switch ($category) {
+            case 'total':
+                return "({$alias}.status != 'draft' OR {$alias}.faculty_id = {$uid}{$collabPart}) AND {$notArchived}";
+            case 'pending':
+                return "{$alias}.status = 'pending_final_approval' AND {$notArchived}";
+            case 'approved':
+                return "{$alias}.status = 'approved' AND {$notArchived}";
+            case 'returned':
+                return "{$alias}.status = 'returned_for_revision' AND {$notArchived}";
+            case 'rejected':
+                return "{$alias}.status = 'rejected' AND {$notArchived}";
+            case 'completed':
+                return "{$alias}.status = 'completed' AND {$notArchived}";
+            default:
+                return '1=0';
+        }
+    }
+}
+
 /**
  * Determine if a user has access to view or modify an activity.
  * @param int $activityId

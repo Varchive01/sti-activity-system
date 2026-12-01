@@ -30,18 +30,8 @@ if ($user['role'] === 'program_head') {
     $where  = "EXISTS (SELECT 1 FROM users u_creator WHERE u_creator.id = a.faculty_id AND {$deptCond}) AND a.status IN ('approved', 'completed')";
     $params = [];
 } else {
-    $facultyConditions = ["a.faculty_id = ?"];
-    $params = [$user['id']];
-
-    if ($hasCollabTable) {
-        $facultyConditions[] = "EXISTS (SELECT 1 FROM proposal_collaborators pc WHERE pc.activity_id = a.id AND pc.user_id = ? AND pc.status = 'active')";
-        $params[] = $user['id'];
-    }
-    if ($hasTasksTable) {
-        $facultyConditions[] = "(a.status IN ('approved', 'completed') AND EXISTS (SELECT 1 FROM faculty_tasks ft WHERE ft.activity_id = a.id AND ft.assigned_user_id = ?))";
-        $params[] = $user['id'];
-    }
-    $where = "(" . implode(" OR ", $facultyConditions) . ")";
+    $where  = buildFacultyVisibleScopeSql((int)$user['id'], $db, 'a', true) . " AND (a.status != 'draft' OR a.faculty_id = " . (int)$user['id'] . ")";
+    $params = [];
 }
 
 if ($search) {

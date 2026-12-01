@@ -9,9 +9,8 @@ $db   = getDB();
 
 // Admin 2 (Events Committee Head) Returned for Revision Proposals
 $search = sanitize($_GET['q'] ?? '');
-$admin2VisibleSql = buildAdmin2VisibleActivitySql((int)$user['id'], 'a');
-$where = "al.reviewer_id = ? AND al.action IN ('returned', 'returned_for_revision') AND a.status = 'returned_for_revision' AND {$admin2VisibleSql}";
-$params = [$user['id']];
+$where = buildAdmin2CategoryWhereSql('returned', (int)$user['id'], $db, 'a', 'u');
+$params = [];
 
 if ($search) {
     $where .= " AND (a.title LIKE ? OR u.name LIKE ?)";
@@ -29,10 +28,10 @@ try {
                ) as reviewer_notes,
                (SELECT rev.name FROM approval_logs al2 JOIN users rev ON al2.reviewer_id = rev.id WHERE al2.activity_id = a.id AND al2.action IN ('returned', 'returned_for_revision') ORDER BY al2.id DESC LIMIT 1) as returned_by_name,
                (SELECT rev.role FROM approval_logs al2 JOIN users rev ON al2.reviewer_id = rev.id WHERE al2.activity_id = a.id AND al2.action IN ('returned', 'returned_for_revision') ORDER BY al2.id DESC LIMIT 1) as returned_by_role,
-               MAX(al.acted_at) as returned_at
+               COALESCE(MAX(al.acted_at), a.updated_at) as returned_at
         FROM activities a 
         JOIN users u ON a.faculty_id = u.id 
-        JOIN approval_logs al ON a.id = al.activity_id 
+        LEFT JOIN approval_logs al ON a.id = al.activity_id AND al.action IN ('returned', 'returned_for_revision')
         WHERE {$where} 
         GROUP BY a.id, u.name, u.department
         ORDER BY returned_at DESC

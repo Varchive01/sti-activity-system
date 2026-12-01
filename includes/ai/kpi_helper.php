@@ -415,17 +415,33 @@ if (!function_exists('getInstitutionalKpiSummary')) {
         $rawStats = [];
         try {
             // 1. Activity Statistics: Comprehensive institutional oversight across all submitted proposals
-            // Counts all non-draft activities regardless of which approver acted on them (parity with Dean All Activities)
+            // Synchronized with Dean list pages via buildDeanCategoryWhereSql
+            $uid = (int)($deanId ?? 0);
+            if (function_exists('buildDeanCategoryWhereSql')) {
+                $dTotal     = buildDeanCategoryWhereSql('total', $uid, $db, 'a');
+                $dPending   = buildDeanCategoryWhereSql('pending', $uid, $db, 'a');
+                $dApproved  = buildDeanCategoryWhereSql('approved', $uid, $db, 'a');
+                $dCompleted = buildDeanCategoryWhereSql('completed', $uid, $db, 'a');
+                $dReturned  = buildDeanCategoryWhereSql('returned', $uid, $db, 'a');
+                $dRejected  = buildDeanCategoryWhereSql('rejected', $uid, $db, 'a');
+            } else {
+                $dTotal     = "a.status != 'draft'";
+                $dPending   = "a.status = 'pending_final_approval'";
+                $dApproved  = "a.status = 'approved'";
+                $dCompleted = "a.status = 'completed'";
+                $dReturned  = "a.status = 'returned_for_revision'";
+                $dRejected  = "a.status = 'rejected'";
+            }
             $statsStmt = $db->prepare("
                 SELECT
-                    COUNT(*) as total,
-                    SUM(CASE WHEN a.status = 'pending_final_approval' THEN 1 ELSE 0 END) as pending,
-                    SUM(CASE WHEN a.status = 'approved' THEN 1 ELSE 0 END) as approved,
-                    SUM(CASE WHEN a.status = 'completed' THEN 1 ELSE 0 END) as completed,
-                    SUM(CASE WHEN a.status = 'returned_for_revision' THEN 1 ELSE 0 END) as returned,
-                    SUM(CASE WHEN a.status = 'rejected' THEN 1 ELSE 0 END) as rejected
+                    SUM(CASE WHEN ({$dTotal}) THEN 1 ELSE 0 END) as total,
+                    SUM(CASE WHEN ({$dPending}) THEN 1 ELSE 0 END) as pending,
+                    SUM(CASE WHEN ({$dApproved}) THEN 1 ELSE 0 END) as approved,
+                    SUM(CASE WHEN ({$dCompleted}) THEN 1 ELSE 0 END) as completed,
+                    SUM(CASE WHEN ({$dReturned}) THEN 1 ELSE 0 END) as returned,
+                    SUM(CASE WHEN ({$dRejected}) THEN 1 ELSE 0 END) as rejected
                 FROM activities a
-                WHERE {$where} AND a.status != 'draft'
+                WHERE {$where}
             ");
             $statsStmt->execute($params);
             $rawStats = $statsStmt->fetch(PDO::FETCH_ASSOC) ?: [];

@@ -34,8 +34,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 
 $search = sanitize($_GET['q'] ?? '');
 
-$where = "WHERE a.faculty_id = ? AND a.status = 'draft'";
-$params = [(int)$user['id']];
+$where = "WHERE " . buildFacultyCategoryWhereSql('drafts', (int)$user['id'], $db, 'a');
+$params = [];
 
 if ($search) {
     $where .= " AND a.title LIKE ?";

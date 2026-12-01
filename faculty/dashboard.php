@@ -27,40 +27,30 @@ try {
 $stats = null;
 $s = [];
 try {
-    $stats = $db->prepare("
+    $uid = (int)$user['id'];
+    $wTotal     = buildFacultyCategoryWhereSql('total', $uid, $db, 'a');
+    $wDrafts    = buildFacultyCategoryWhereSql('drafts', $uid, $db, 'a');
+    $wPending   = buildFacultyCategoryWhereSql('pending', $uid, $db, 'a');
+    $wApproved  = buildFacultyCategoryWhereSql('approved', $uid, $db, 'a');
+    $wReturned  = buildFacultyCategoryWhereSql('returned', $uid, $db, 'a');
+    $wRejected  = buildFacultyCategoryWhereSql('rejected', $uid, $db, 'a');
+    $wCompleted = buildFacultyCategoryWhereSql('completed', $uid, $db, 'a');
+
+    $stats = $db->query("
         SELECT
-            COUNT(*) as total,
-            SUM(status='draft') as drafts,
-            SUM(status='submitted' OR status='under_review' OR status='endorsed' OR status='pending_final_approval' OR status='resubmitted') as pending,
-            SUM(status='approved') as approved,
-            SUM(status='returned_for_revision') as revisions,
-            SUM(status='rejected') as rejected,
-            SUM(status='completed') as completed
-        FROM activities 
-        WHERE (faculty_id = ? OR id IN (SELECT activity_id FROM proposal_collaborators WHERE user_id = ? AND status = 'active'))
+            SUM(CASE WHEN ({$wTotal}) THEN 1 ELSE 0 END) as total,
+            SUM(CASE WHEN ({$wDrafts}) THEN 1 ELSE 0 END) as drafts,
+            SUM(CASE WHEN ({$wPending}) THEN 1 ELSE 0 END) as pending,
+            SUM(CASE WHEN ({$wApproved}) THEN 1 ELSE 0 END) as approved,
+            SUM(CASE WHEN ({$wReturned}) THEN 1 ELSE 0 END) as revisions,
+            SUM(CASE WHEN ({$wRejected}) THEN 1 ELSE 0 END) as rejected,
+            SUM(CASE WHEN ({$wCompleted}) THEN 1 ELSE 0 END) as completed
+        FROM activities a
     ");
-    $stats->execute([$user['id'], $user['id']]);
     $s = $stats->fetch() ?: [];
 } catch (\Throwable $e) {
-    // Graceful fallback if proposal_collaborators table does not exist
-    try {
-        $stats = $db->prepare("
-            SELECT
-                COUNT(*) as total,
-                SUM(status='draft') as drafts,
-                SUM(status='submitted' OR status='under_review' OR status='endorsed' OR status='pending_final_approval' OR status='resubmitted') as pending,
-                SUM(status='approved') as approved,
-                SUM(status='returned_for_revision') as revisions,
-            SUM(status='rejected') as rejected,
-                SUM(status='completed') as completed
-            FROM activities 
-            WHERE faculty_id = ?
-        ");
-        $stats->execute([$user['id']]);
-        $s = $stats->fetch() ?: [];
-    } catch (\Throwable $e2) {
-        $s = [];
-    }
+    error_log("Faculty dashboard stats error: " . $e->getMessage());
+    $s = [];
 }
 
 $tot = max(1, (int)($s['total'] ?? 0));

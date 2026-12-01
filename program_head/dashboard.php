@@ -52,15 +52,23 @@ if (function_exists('checkTaskProgressReminders')) {
 $stats = [];
 try {
     $userId = (int)$user['id'];
+    $phNotArch    = buildActivityNotArchivedSql($db, 'a');
+    $phDrafts     = buildFacultyCategoryWhereSql('drafts', $userId, $db, 'a');
+    $phPending    = buildFacultyCategoryWhereSql('pending', $userId, $db, 'a');
+    $phApproved   = buildFacultyCategoryWhereSql('approved', $userId, $db, 'a');
+    $phReturned   = buildFacultyCategoryWhereSql('returned', $userId, $db, 'a');
+    $phRejected   = buildFacultyCategoryWhereSql('rejected', $userId, $db, 'a');
+    $phCompleted  = buildFacultyCategoryWhereSql('completed', $userId, $db, 'a');
+
     $statsStmt = $db->prepare("
         SELECT
-            COUNT(DISTINCT CASE WHEN a.status IN ('approved', 'completed') AND ({$deptSqlU}) THEN a.id END) as total,
-            SUM(CASE WHEN a.status = 'draft' AND a.faculty_id = {$userId} THEN 1 ELSE 0 END) as drafts,
-            SUM(CASE WHEN a.status IN ('submitted', 'under_review', 'endorsed', 'pending_final_approval', 'resubmitted') AND (a.faculty_id = {$userId} OR EXISTS (SELECT 1 FROM proposal_collaborators pc WHERE pc.activity_id = a.id AND pc.user_id = {$userId} AND pc.status = 'active')) THEN 1 ELSE 0 END) as pending,
-            SUM(CASE WHEN a.status = 'approved' AND (a.faculty_id = {$userId} OR EXISTS (SELECT 1 FROM proposal_collaborators pc WHERE pc.activity_id = a.id AND pc.user_id = {$userId} AND pc.status = 'active')) THEN 1 ELSE 0 END) as approved,
-            SUM(CASE WHEN a.status = 'returned_for_revision' AND (a.faculty_id = {$userId} OR EXISTS (SELECT 1 FROM proposal_collaborators pc WHERE pc.activity_id = a.id AND pc.user_id = {$userId} AND pc.status = 'active')) THEN 1 ELSE 0 END) as revisions,
-            SUM(CASE WHEN a.status = 'rejected' AND (a.faculty_id = {$userId} OR EXISTS (SELECT 1 FROM proposal_collaborators pc WHERE pc.activity_id = a.id AND pc.user_id = {$userId} AND pc.status = 'active')) THEN 1 ELSE 0 END) as rejected,
-            SUM(CASE WHEN a.status = 'completed' AND (a.faculty_id = {$userId} OR EXISTS (SELECT 1 FROM proposal_collaborators pc WHERE pc.activity_id = a.id AND pc.user_id = {$userId} AND pc.status = 'active')) THEN 1 ELSE 0 END) as completed
+            COUNT(DISTINCT CASE WHEN a.status IN ('approved', 'completed') AND ({$deptSqlU}) AND ({$phNotArch}) THEN a.id END) as total,
+            SUM(CASE WHEN ({$phDrafts}) THEN 1 ELSE 0 END) as drafts,
+            SUM(CASE WHEN ({$phPending}) THEN 1 ELSE 0 END) as pending,
+            SUM(CASE WHEN ({$phApproved}) THEN 1 ELSE 0 END) as approved,
+            SUM(CASE WHEN ({$phReturned}) THEN 1 ELSE 0 END) as revisions,
+            SUM(CASE WHEN ({$phRejected}) THEN 1 ELSE 0 END) as rejected,
+            SUM(CASE WHEN ({$phCompleted}) THEN 1 ELSE 0 END) as completed
         FROM activities a
         JOIN users u ON a.faculty_id = u.id
         WHERE (
@@ -70,9 +78,13 @@ try {
                 SELECT 1 FROM proposal_collaborators pc
                 WHERE pc.activity_id = a.id AND pc.user_id = ? AND pc.status = 'active'
             )
+            OR (a.status IN ('approved', 'completed') AND EXISTS (
+                SELECT 1 FROM faculty_tasks ft
+                WHERE ft.activity_id = a.id AND ft.assigned_user_id = ?
+            ))
         )
     ");
-    $statsStmt->execute([$userId, $userId]);
+    $statsStmt->execute([$userId, $userId, $userId]);
     $stats = $statsStmt->fetch(PDO::FETCH_ASSOC) ?: [];
 } catch (\Throwable $e) {
     error_log("Program Head dashboard stats error: " . $e->getMessage());

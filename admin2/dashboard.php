@@ -114,19 +114,24 @@ $pending = [];
 $kpi = [];
 $actions = [];
 
-$admin2VisibleSql = buildAdmin2VisibleActivitySql((int)$user['id'], 'a');
+$a2Total     = buildAdmin2CategoryWhereSql('total', (int)$user['id'], $db, 'a', 'u');
+$a2Pending   = buildAdmin2CategoryWhereSql('pending', (int)$user['id'], $db, 'a', 'u');
+$a2Approved  = buildAdmin2CategoryWhereSql('approved', (int)$user['id'], $db, 'a', 'u');
+$a2Returned  = buildAdmin2CategoryWhereSql('returned', (int)$user['id'], $db, 'a', 'u');
+$a2Rejected  = buildAdmin2CategoryWhereSql('rejected', (int)$user['id'], $db, 'a', 'u');
+$a2Completed = buildAdmin2CategoryWhereSql('completed', (int)$user['id'], $db, 'a', 'u');
 try {
     $statsStmt = $db->prepare("
       SELECT
-        SUM((a.source = 'faculty' AND u.role != 'program_head' AND a.status IN ('submitted','under_review','resubmitted')) OR a.status = 'endorsed') as pending,
-        SUM(a.status='approved') as approved,
-        SUM(a.status='returned_for_revision') as returned,
-        SUM(a.status='rejected') as rejected,
-        SUM(a.status='completed') as completed,
-        COUNT(*) as total
+        SUM(CASE WHEN ({$a2Pending}) THEN 1 ELSE 0 END) as pending,
+        SUM(CASE WHEN ({$a2Approved}) THEN 1 ELSE 0 END) as approved,
+        SUM(CASE WHEN ({$a2Returned}) THEN 1 ELSE 0 END) as returned,
+        SUM(CASE WHEN ({$a2Rejected}) THEN 1 ELSE 0 END) as rejected,
+        SUM(CASE WHEN ({$a2Completed}) THEN 1 ELSE 0 END) as completed,
+        SUM(CASE WHEN ({$a2Total}) THEN 1 ELSE 0 END) as total
       FROM activities a
       JOIN users u ON a.faculty_id = u.id
-      WHERE {$whereClause} AND {$admin2VisibleSql}
+      WHERE {$whereClause}
     ");
     $statsStmt->execute($params);
     $stats = $statsStmt->fetch() ?: [];
@@ -138,7 +143,7 @@ try {
     $pendingStmt = $db->prepare("
       SELECT a.*, u.name as faculty_name FROM activities a
       JOIN users u ON a.faculty_id=u.id
-      WHERE ((a.source = 'faculty' AND u.role != 'program_head' AND a.status IN ('submitted','under_review','resubmitted')) OR a.status = 'endorsed') AND {$whereClause}
+      WHERE ({$a2Pending}) AND {$whereClause}
       ORDER BY a.submitted_at DESC LIMIT 10
     ");
     $pendingStmt->execute($params);

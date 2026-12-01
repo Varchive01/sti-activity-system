@@ -17,13 +17,7 @@ try {
 // User department resolution
 $userDept = resolveUserDepartment($db, $user);
 
-// Pending proposals are strictly scoped to proposals where the user is the primary author/owner
-// or an explicitly added active co-author/collaborator. Colleagues' proposals do not leak into personal pending lists.
-if ($hasCollabTable) {
-  $where = "WHERE (a.faculty_id = {$user['id']} OR EXISTS (SELECT 1 FROM proposal_collaborators pc WHERE pc.activity_id = a.id AND pc.user_id = {$user['id']} AND pc.status = 'active')) AND a.status IN ('submitted', 'under_review', 'endorsed', 'pending_final_approval', 'resubmitted')";
-} else {
-  $where = "WHERE a.faculty_id = {$user['id']} AND a.status IN ('submitted', 'under_review', 'endorsed', 'pending_final_approval', 'resubmitted')";
-}
+$where = "WHERE " . buildFacultyCategoryWhereSql('pending', (int)$user['id'], $db, 'a');
 
 $activities = $db->query("SELECT a.*,u.name as faculty_name FROM activities a JOIN users u ON a.faculty_id=u.id $where ORDER BY a.updated_at DESC")->fetchAll();
 ?>

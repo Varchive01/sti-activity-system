@@ -8,7 +8,7 @@ $user = currentUser();
 $db   = getDB();
 
 $search = sanitize($_GET['q'] ?? '');
-$where  = "a.status = 'pending_final_approval'";
+$where  = buildDeanCategoryWhereSql('pending', (int)$user['id'], $db, 'a');
 $params = [];
 if ($search) {
   $where .= " AND (a.title LIKE ? OR u.name LIKE ?)";

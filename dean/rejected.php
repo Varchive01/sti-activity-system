@@ -9,7 +9,7 @@ $db   = getDB();
 
 // Institutional Rejected Proposals register
 $search = sanitize($_GET['q'] ?? '');
-$where = "a.status = 'rejected'";
+$where = buildDeanCategoryWhereSql('rejected', (int)$user['id'], $db, 'a');
 $params = [];
 
 if ($search) {

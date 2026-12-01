@@ -24,10 +24,7 @@ $totalRejected = 0;
 
 try {
     $params = [];
-    // Rejected proposals page strictly scoped to own proposals (or active collaborator)
-    $collabClause = $hasCollabTable ? "OR EXISTS (SELECT 1 FROM proposal_collaborators pc WHERE pc.activity_id = a.id AND pc.user_id = ? AND pc.status = 'active')" : "";
-    $where = "WHERE (a.faculty_id = ? {$collabClause}) AND a.status = 'rejected'";
-    $params = $hasCollabTable ? [(int)$user['id'], (int)$user['id']] : [(int)$user['id']];
+    $where = "WHERE " . buildFacultyCategoryWhereSql('rejected', (int)$user['id'], $db, 'a');
 
     $stmt = $db->prepare("
         SELECT a.*, u.name as faculty_name, u.department as faculty_dept,

@@ -6,16 +6,14 @@ require_once __DIR__ . '/../includes/functions.php';
 requireRole('admin2');
 $user = currentUser();
 $db = getDB();
+$a2ApprovedWhere = buildAdmin2CategoryWhereSql('approved', (int)$user['id'], $db, 'a', 'u');
 $acts = $db->prepare("
-    SELECT DISTINCT a.*, u.name as fn FROM activities a
+    SELECT a.*, u.name as fn FROM activities a
     JOIN users u ON a.faculty_id = u.id
-    JOIN approval_logs al ON a.id = al.activity_id
-    WHERE al.reviewer_id = ?
-      AND al.action IN ('forwarded', 'approved')
-      AND a.status NOT IN ('rejected', 'returned_for_revision', 'draft')
+    WHERE {$a2ApprovedWhere}
     ORDER BY a.updated_at DESC
 ");
-$acts->execute([$user['id']]);
+$acts->execute();
 $acts = $acts->fetchAll();
 ?>
 <!DOCTYPE html><html lang="en"><head>

@@ -8,7 +8,7 @@ $user = currentUser();
 $db   = getDB();
 
 $search = sanitize($_GET['q'] ?? '');
-$where  = "((a.source = 'faculty' AND u.role != 'program_head' AND a.status IN ('submitted', 'under_review', 'resubmitted')) OR a.status = 'endorsed')";
+$where  = buildAdmin2CategoryWhereSql('pending', (int)$user['id'], $db, 'a', 'u');
 $params = [];
 if ($search) {
   $where .= " AND (a.title LIKE ? OR u.name LIKE ?)";

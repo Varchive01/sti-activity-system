@@ -9,7 +9,7 @@ $db   = getDB();
 
 // Institutional Returned for Revision register (Separated from rejected proposals; formerly 'returned_for_revision', 'rejected')
 $search = sanitize($_GET['q'] ?? '');
-$where = "a.status = 'returned_for_revision'";
+$where = buildDeanCategoryWhereSql('returned', (int)$user['id'], $db, 'a');
 $params = [];
 
 if ($search) {

@@ -7,8 +7,8 @@ requireRole('dean');
 $user = currentUser();
 $db   = getDB();
 
-// Fetch all activities relevant to this role
-$where = "WHERE a.status IN ('approved', 'completed')";
+// Fetch all activities relevant to this role (synchronized with Dean Approved card)
+$where = "WHERE " . buildDeanCategoryWhereSql('approved', (int)$user['id'], $db, 'a');
 
 $activities = $db->query("SELECT a.*,u.name as faculty_name FROM activities a JOIN users u ON a.faculty_id=u.id $where ORDER BY a.updated_at DESC")->fetchAll();
 ?>
