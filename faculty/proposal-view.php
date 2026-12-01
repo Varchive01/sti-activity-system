@@ -1436,10 +1436,16 @@ $proposalPdfData = [
       </div>
 
     <!-- Proposal Collaborators & Contribution History (Task 14) -->
-    <div class="card">
+    <?php
+      $hasAddedContributors = !empty(array_filter($collaborators, static function ($c) {
+          return empty($c['is_owner']) && (($c['role'] ?? '') !== 'owner');
+      }));
+    ?>
+    <?php if ($hasAddedContributors): ?>
+    <div class="card" id="proposalCollabHistoryCard">
       <div class="card-header" style="display:flex; justify-content:space-between; align-items:center;">
         <h2>👥 Proposal Collaborators &amp; Contribution History</h2>
-        <span class="badge badge-secondary"><?= count($collaborators) ?> Member<?= count($collaborators) > 1 ? 's' : '' ?></span>
+        <span class="badge badge-secondary" id="collabMemberCountBadge"><?= count($collaborators) ?> Member<?= count($collaborators) > 1 ? 's' : '' ?></span>
       </div>
       <div class="card-body">
         <h4 style="font-size:0.95rem; font-weight:700; margin-bottom:12px; color:var(--text-main);">Assigned Collaborators</h4>
@@ -1468,6 +1474,7 @@ $proposalPdfData = [
         </div>
 
         <h4 style="font-size:0.95rem; font-weight:700; margin-bottom:12px; color:var(--text-main);">Recorded Contribution History</h4>
+        <div id="contribHistoryContainer">
         <?php if (!empty($contributionLogs)): ?>
           <div class="table-wrap contribution-history-table-wrap">
             <table class="detail-table contribution-history-table">
@@ -1480,11 +1487,16 @@ $proposalPdfData = [
                   <th>Details</th>
                 </tr>
               </thead>
-              <tbody>
-                <?php foreach ($contributionLogs as $log): ?>
+              <tbody id="contribHistoryTbody">
+                <?php foreach ($contributionLogs as $log):
+                  $logTs = !empty($log['created_at']) ? strtotime($log['created_at']) : false;
+                  $logIso = $logTs ? date('c', $logTs) : '';
+                  $logFormatted = $logTs ? date('M j, Y • g:i A', $logTs) : '—';
+                ?>
                   <tr class="contrib-history-row">
                     <td class="col-contrib-date" style="white-space:nowrap; font-size:0.82rem; color:var(--text-muted);">
-                      <span class="contrib-datetime-val"><?= date('M j, Y • g:i A', strtotime($log['created_at'])) ?></span>
+                      <span class="contrib-datetime-val" data-timestamp="<?= htmlspecialchars($logIso) ?>"><?= $logFormatted ?></span>
+                      <span class="contrib-rel-time" data-timestamp="<?= htmlspecialchars($logIso) ?>" style="display:block; font-size:0.72rem; color:var(--text-muted); opacity:0.85;"></span>
                     </td>
                     <td class="col-contrib-user" style="font-weight:600; color:var(--text-main);">
                       <span class="contrib-user-name"><?= htmlspecialchars($log['user_name'] ?? 'Faculty') ?></span>
@@ -1514,8 +1526,86 @@ $proposalPdfData = [
             No contribution logs recorded yet for this proposal.
           </p>
         <?php endif; ?>
+        </div>
       </div>
     </div>
+    <script>
+      (function () {
+        function formatRelativeTime(isoStr) {
+          if (!isoStr) return '';
+          var ms = Date.parse(isoStr);
+          if (isNaN(ms)) return '';
+          var diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+          if (diffSec < 60) return 'Just now';
+          if (diffSec < 3600) return Math.floor(diffSec / 60) + 'm ago';
+          if (diffSec < 86400) return Math.floor(diffSec / 3600) + 'h ago';
+          if (diffSec < 604800) return Math.floor(diffSec / 86400) + 'd ago';
+          return '';
+        }
+
+        function refreshContribRelativeTimes() {
+          document.querySelectorAll('#proposalCollabHistoryCard .contrib-rel-time[data-timestamp]').forEach(function (el) {
+            var rel = formatRelativeTime(el.getAttribute('data-timestamp'));
+            el.textContent = rel;
+            el.style.display = rel ? 'block' : 'none';
+          });
+        }
+
+        function esc(s) {
+          return String(s == null ? '' : s)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+        }
+
+        function pollContribHistory() {
+          if (document.hidden) return;
+          fetch('<?= BASE_URL ?>/api/collaborators.php?activity_id=<?= (int)$id ?>', { credentials: 'same-origin' })
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (data) {
+              if (!data || !data.success || !Array.isArray(data.contribution_logs)) return;
+              var badge = document.getElementById('collabMemberCountBadge');
+              if (badge && typeof data.collaborator_count === 'number') {
+                badge.textContent = data.collaborator_count + ' Member' + (data.collaborator_count > 1 ? 's' : '');
+              }
+              var tbody = document.getElementById('contribHistoryTbody');
+              if (!tbody || data.contribution_logs.length === 0) return;
+              tbody.innerHTML = data.contribution_logs.map(function (log) {
+                var iso = esc(log.iso_time || '');
+                var fmt = esc(log.formatted_time || '—');
+                return '<tr class="contrib-history-row">' +
+                  '<td class="col-contrib-date" style="white-space:nowrap; font-size:0.82rem; color:var(--text-muted);">' +
+                    '<span class="contrib-datetime-val" data-timestamp="' + iso + '">' + fmt + '</span>' +
+                    '<span class="contrib-rel-time" data-timestamp="' + iso + '" style="display:block; font-size:0.72rem; color:var(--text-muted); opacity:0.85;"></span>' +
+                  '</td>' +
+                  '<td class="col-contrib-user" style="font-weight:600; color:var(--text-main);">' +
+                    '<span class="contrib-user-name">' + esc(log.user_name || 'Faculty') + '</span> ' +
+                    '<span class="contrib-role-badge" style="font-size:0.75rem; color:var(--text-muted); display:inline-block; font-weight:normal;">(' + esc(log.role_display || 'Contributor') + ')</span>' +
+                  '</td>' +
+                  '<td class="col-contrib-action" style="font-weight:500; font-size:0.85rem;">' +
+                    '<span class="contrib-mobile-lbl">Action: </span>' +
+                    '<span class="contrib-action-badge">' + esc(log.action_label || '') + '</span>' +
+                  '</td>' +
+                  '<td class="col-contrib-section" style="color:var(--text-muted); font-size:0.85rem;">' +
+                    '<span class="contrib-mobile-lbl">Section: </span>' +
+                    '<span class="contrib-section-name">' + esc(log.section || 'General') + '</span>' +
+                  '</td>' +
+                  '<td class="col-contrib-details" style="font-size:0.82rem; color:var(--text-muted);">' +
+                    '<span class="contrib-mobile-lbl">Details: </span>' +
+                    '<span class="contrib-details-text">' + esc(log.details || '—') + '</span>' +
+                  '</td>' +
+                '</tr>';
+              }).join('');
+              refreshContribRelativeTimes();
+            })
+            .catch(function () {});
+        }
+
+        refreshContribRelativeTimes();
+        setInterval(refreshContribRelativeTimes, 15000);
+        setInterval(pollContribHistory, 15000);
+      })();
+    </script>
+    <?php endif; ?>
 
     </div><!-- content -->
   </div><!-- main-wrap -->

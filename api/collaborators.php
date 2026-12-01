@@ -97,6 +97,14 @@ if ($action === 'list') {
 
     $collaborators = getProposalCollaborators($activityId, $db);
     $logs = getProposalContributionLogs($activityId, 30, $db);
+    foreach ($logs as &$logItem) {
+        $ts = !empty($logItem['created_at']) ? strtotime($logItem['created_at']) : false;
+        $logItem['formatted_time'] = $ts ? date('M j, Y • g:i A', $ts) : '—';
+        $logItem['iso_time']       = $ts ? date('c', $ts) : '';
+        $logItem['action_label']   = ucwords(str_replace('_', ' ', (string)($logItem['action'] ?? '')));
+        $logItem['role_display']   = $logItem['role_label'] ?? formatCollaboratorRole($logItem['user_role'] ?? 'contributor');
+    }
+    unset($logItem);
 
     echo json_encode([
         'success'           => true,
