@@ -3448,25 +3448,16 @@ $s8SelectStyle = $s8Editable ? '' : 'style="pointer-events: none; background:var
                   <?php endif; ?>
                   <span class="field-error" id="e_theme">Theme is required.</span>
                 </div>
-                <div class="form-group col-span-2">
-                  <label class="form-label">Event Poster <span style="font-size:0.85em; font-weight:normal; color:var(--text-muted);">(Optional)</span></label>
-                  <?php if (!empty($activity['poster_path'])): ?>
-                    <div style="margin-bottom:8px;">
-                      <?php
-                        $posterUrl = str_starts_with($activity['poster_path'], 'http') 
-                            ? $activity['poster_path'] 
-                            : BASE_URL . '/api/document-download.php?activity_id=' . (int)$activity['id'] . '&type=poster';
-                      ?>
-                      <a href="<?= htmlspecialchars($posterUrl) ?>" target="_blank" class="btn btn-outline btn-sm">View Current Poster</a>
-                    </div>
-                    <input type="file" name="poster_file" id="f1_poster_file" class="form-control" accept=".jpg,.jpeg,.png,.webp,.gif,image/jpeg,image/png,image/webp,image/gif" <?= $s1Attr ?>>
-                    <small style="color: var(--text-muted);">Upload a new image poster to replace the current one (JPG, PNG, WEBP, GIF). Videos are not allowed.</small>
-                  <?php else: ?>
-                    <input type="file" name="poster_file" id="f1_poster_file" class="form-control" accept=".jpg,.jpeg,.png,.webp,.gif,image/jpeg,image/png,image/webp,image/gif" <?= $s1Attr ?>>
-                    <small style="color: var(--text-muted);">Optional: Upload an image poster for this event (JPG, PNG, WEBP, GIF). Videos are not allowed.</small>
-                  <?php endif; ?>
-                  <span class="field-error" id="e_poster_file">Invalid poster format or size exceeds limit.</span>
-                </div>
+                <?php
+                  $posterEditable = !empty($s1Editable);
+                  $existingPosterUrl = '';
+                  if (!empty($activity['poster_path'])) {
+                      $existingPosterUrl = str_starts_with($activity['poster_path'], 'http')
+                          ? $activity['poster_path']
+                          : BASE_URL . '/api/document-download.php?activity_id=' . (int)$activity['id'] . '&type=poster';
+                  }
+                  include __DIR__ . '/../includes/poster-upload-widget.php';
+                ?>
               </div>
             </div>
           </div>
@@ -9530,6 +9521,7 @@ $s8SelectStyle = $s8Editable ? '' : 'style="pointer-events: none; background:var
   </script>
   <script>window.PROPOSAL_CURRENT_USER_NAME = <?= json_encode($user['name'] ?? '') ?>;</script>
   <script src="<?= BASE_URL ?>/assets/js/standard-time-display.js?v=<?= time() ?>"></script>
+  <script src="<?= BASE_URL ?>/assets/js/poster-studio.js?v=<?= time() ?>"></script>
   <?php include __DIR__ . '/../includes/phase2-proposal-enhancements.php'; ?>
 </body>
 
