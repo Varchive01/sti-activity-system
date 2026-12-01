@@ -20,11 +20,9 @@ if (!canUserAccessActivity((int)$id, 'view', (int)$user['id'], $user['role'], $u
 }
 
 $currStatus = trim(strtolower($activity['status'] ?? ''));
-$authorRole = trim(strtolower($activity['author_role'] ?? ''));
-$isProgramHeadAuthor = ($authorRole === 'program_head');
 $isReviewable = (
     $currStatus === 'endorsed' ||
-    ((($activity['source'] ?? '') === 'faculty') && !$isProgramHeadAuthor && in_array($currStatus, ['submitted', 'under_review', 'resubmitted'], true))
+    ((($activity['source'] ?? '') === 'faculty') && in_array($currStatus, ['submitted', 'under_review', 'resubmitted'], true))
 );
 
 // Auto-transition to 'under_review' upon opening review shortcut

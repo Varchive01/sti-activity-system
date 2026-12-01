@@ -154,7 +154,7 @@ $acts=$db->prepare("SELECT a.*,u.name as fn, u.role as author_role FROM activiti
                         <?php
                         $canAdmin2Review =
                             $a['status'] === 'endorsed'
-                            || ($a['source'] === 'faculty' && ($a['author_role'] ?? '') !== 'program_head' && in_array($a['status'], ['submitted', 'under_review', 'resubmitted'], true));
+                            || ($a['source'] === 'faculty' && in_array($a['status'], ['submitted', 'under_review', 'resubmitted'], true));
                         if ($canAdmin2Review): ?>
                           <a href="<?= BASE_URL ?>/admin2/review.php?id=<?= $a['id'] ?>" class="btn btn-primary btn-sm">Review</a>
                         <?php endif; ?>

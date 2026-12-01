@@ -11,15 +11,14 @@ $db   = getDB();
 $id = (int)($_GET['id'] ?? 0);
 if (!$id) { header('Location: '.BASE_URL.'/admin1/dashboard.php'); exit; }
 
-$act = $db->prepare("SELECT a.*,u.name as faculty_name,u.email as faculty_email,u.role as author_role FROM activities a JOIN users u ON a.faculty_id=u.id WHERE a.id=? AND (a.source='student_org' OR u.role='program_head')");
+$act = $db->prepare("SELECT a.*,u.name as faculty_name,u.email as faculty_email,u.role as author_role FROM activities a JOIN users u ON a.faculty_id=u.id WHERE a.id=? AND a.source='student_org'");
 $act->execute([$id]);
 $activity = $act->fetch();
 if (!$activity) { die('Activity not found or not accessible.'); }
 
 $currStatus = trim(strtolower($activity['status'] ?? ''));
 $isStudentOrg = (($activity['source'] ?? '') === 'student_org');
-$isProgramHeadAuthor = (trim(strtolower($activity['author_role'] ?? '')) === 'program_head');
-$isReviewable = ($isStudentOrg || $isProgramHeadAuthor) && in_array($currStatus, ['under_review', 'submitted', 'resubmitted'], true);
+$isReviewable = $isStudentOrg && in_array($currStatus, ['under_review', 'submitted', 'resubmitted'], true);
 
 // Auto-transition to 'under_review' upon opening review shortcut
 if ($currStatus === 'submitted' && $isReviewable) {

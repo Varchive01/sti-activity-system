@@ -123,7 +123,7 @@ if (in_array($activity['status'], ['submitted', 'under_review', 'resubmitted']))
       <?php if (in_array($activity['status'], ['draft', 'returned_for_revision'], true) && canUserAccessActivity((int)$id, 'modify', (int)$user['id'], $user['role'], $user['dept'] ?? '')): ?>
         <a href="<?= BASE_URL ?>/faculty/proposal-edit.php?id=<?= $id ?>" class="btn btn-primary btn-sm">Edit Proposal</a>
       <?php endif; ?>
-      <?php if (in_array($activity['status'], ['under_review', 'submitted', 'resubmitted'], true) && (($activity['source'] ?? '') === 'student_org' || ($activity['author_role'] ?? '') === 'program_head')): ?>
+      <?php if (in_array($activity['status'], ['under_review', 'submitted', 'resubmitted'], true) && ($activity['source'] ?? '') === 'student_org'): ?>
         <a href="<?= BASE_URL ?>/admin1/review.php?id=<?= $activity['id'] ?>" class="btn btn-primary btn-sm">Review Proposal</a>
       <?php endif; ?>
       <button type="button" id="exportPdfBtn" class="btn btn-outline btn-sm" onclick="exportProposalPdf()" title="Download formal PDF document" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">📄 Export PDF</button>
@@ -139,7 +139,7 @@ if (in_array($activity['status'], ['submitted', 'under_review', 'resubmitted']))
       <?php if (in_array($activity['status'], ['draft', 'returned_for_revision'], true) && canUserAccessActivity((int)$id, 'modify', (int)$user['id'], $user['role'], $user['dept'] ?? '')): ?>
         <a href="<?= BASE_URL ?>/faculty/proposal-edit.php?id=<?= $id ?>" class="btn btn-primary btn-sm">Edit Proposal</a>
       <?php endif; ?>
-      <?php if (in_array($activity['status'], ['under_review', 'submitted', 'resubmitted'], true) && (($activity['source'] ?? '') === 'student_org' || ($activity['author_role'] ?? '') === 'program_head')): ?>
+      <?php if (in_array($activity['status'], ['under_review', 'submitted', 'resubmitted'], true) && ($activity['source'] ?? '') === 'student_org'): ?>
         <a href="<?= BASE_URL ?>/admin1/review.php?id=<?= $activity['id'] ?>" class="btn btn-primary btn-sm">Review Proposal</a>
       <?php endif; ?>
       <button type="button" class="btn btn-outline btn-sm" onclick="exportProposalPdf()" title="Download formal PDF document">📄 Export PDF</button>

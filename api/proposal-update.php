@@ -1313,25 +1313,24 @@ $db->beginTransaction();
         $lastReturn = $logStmt->fetch();
 
         $currSource = $activity['source'] ?? $source ?? 'faculty';
-        $isProgramHeadSubmitter = (($user['role'] ?? '') === 'program_head');
         if ($lastReturn) {
             if ($lastReturn['role'] === 'admin1') {
                 $nextStatus = 'submitted';
                 $notifyRole = 'admin1';
             } elseif ($lastReturn['role'] === 'admin2') {
-                $nextStatus = ($currSource === 'student_org' || $isProgramHeadSubmitter) ? 'endorsed' : 'submitted';
+                $nextStatus = ($currSource === 'student_org') ? 'endorsed' : 'submitted';
                 $notifyRole = 'admin2';
             } elseif ($lastReturn['role'] === 'dean') {
                 $nextStatus = 'pending_final_approval';
                 $notifyRole = 'dean';
             } else {
                 $nextStatus = 'submitted';
-                $notifyRole = ($currSource === 'student_org' || $isProgramHeadSubmitter) ? 'admin1' : 'admin2';
+                $notifyRole = ($currSource === 'student_org') ? 'admin1' : 'admin2';
             }
         } else {
-            // Default routing by source or submitter role if no previous return log: goes to 'submitted' until approver opens
+            // Default routing by source: student_org -> admin1; faculty / program_head -> admin2
             $nextStatus = 'submitted';
-            $notifyRole = ($currSource === 'student_org' || $isProgramHeadSubmitter) ? 'admin1' : 'admin2';
+            $notifyRole = ($currSource === 'student_org') ? 'admin1' : 'admin2';
         }
 
         $db->prepare("UPDATE activities SET status=?, revision_sections=NULL WHERE id=?")->execute([$nextStatus,$id]);

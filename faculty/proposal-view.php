@@ -1369,7 +1369,7 @@ $proposalPdfData = [
                   </div>
                 <?php else: ?>
                   <div style="font-weight:600; font-size:0.95rem; color:var(--text-muted); margin-bottom:2px;">
-                    Student Org Head / Events Committee
+                    <?= (($activity['source'] ?? 'faculty') === 'student_org') ? 'Student Org Head / Events Committee' : 'Events Committee Head (Ian Jade Barangan)' ?>
                   </div>
                   <div style="font-size:0.8rem; color:var(--text-muted); margin-bottom:8px;">
                     Committee Verification in Progress

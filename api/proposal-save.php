@@ -942,7 +942,6 @@ $db->beginTransaction();
     if ($status === 'submitted') {
         $source = $_POST['source'] ?? 'faculty';
         $userRole = $user['role'] ?? 'faculty';
-        $isProgramHeadSubmitter = ($userRole === 'program_head');
 
         if ($userRole === 'admin2') {
             // Events Committee Head (admin2) submits own proposal -> routed directly to Dean for final approval
@@ -954,11 +953,12 @@ $db->beginTransaction();
             $nextStatus = 'endorsed';
             $notifyRole = 'admin2';
             $statusDisplayName = 'Endorsed for Review';
-        } elseif ($source === 'student_org' || $isProgramHeadSubmitter) {
+        } elseif ($source === 'student_org') {
             $nextStatus = 'submitted';
             $notifyRole = 'admin1';
             $statusDisplayName = 'Submitted';
         } else {
+            // Faculty and Program Head proposals route directly to Events Committee Head (admin2)
             $nextStatus = 'submitted';
             $notifyRole = 'admin2';
             $statusDisplayName = 'Submitted';

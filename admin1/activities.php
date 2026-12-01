@@ -16,7 +16,7 @@ $offset     = ($page - 1) * $perPage;
 $params = [];
 $hasArchivedCol = hasActivityArchiveColumn($db);
 if ($filterStat === 'archived') {
-  $where  = "(a.source = 'student_org' OR EXISTS (SELECT 1 FROM users u_ph WHERE u_ph.id = a.faculty_id AND u_ph.role = 'program_head') OR a.faculty_id = {$user['id']} OR EXISTS (SELECT 1 FROM proposal_collaborators pc WHERE pc.activity_id = a.id AND pc.user_id = {$user['id']} AND pc.status = 'active')) AND (a.status != 'draft' OR a.faculty_id = {$user['id']} OR EXISTS (SELECT 1 FROM proposal_collaborators pc WHERE pc.activity_id = a.id AND pc.user_id = {$user['id']} AND pc.status = 'active'))";
+  $where  = "(a.source = 'student_org' OR a.faculty_id = {$user['id']} OR EXISTS (SELECT 1 FROM proposal_collaborators pc WHERE pc.activity_id = a.id AND pc.user_id = {$user['id']} AND pc.status = 'active')) AND (a.status != 'draft' OR a.faculty_id = {$user['id']} OR EXISTS (SELECT 1 FROM proposal_collaborators pc WHERE pc.activity_id = a.id AND pc.user_id = {$user['id']} AND pc.status = 'active'))";
   if ($hasArchivedCol) {
     $where .= " AND a.is_archived = 1";
   } else {
@@ -153,7 +153,7 @@ $activities = $acts->fetchAll();
                         <?php elseif ($a['status'] === 'completed'): ?>
                           <button type="button" class="btn btn-outline btn-sm" onclick="confirmArchiveSingleActivity(<?= (int)$a['id'] ?>, '<?= htmlspecialchars(addslashes($a['title']), ENT_QUOTES) ?>')">Archive</button>
                         <?php endif; ?>
-                        <?php if (in_array($a['status'], ['under_review', 'submitted', 'resubmitted'], true) && (($a['source'] ?? '') === 'student_org' || ($a['author_role'] ?? '') === 'program_head')): ?>
+                        <?php if (in_array($a['status'], ['under_review', 'submitted', 'resubmitted'], true) && ($a['source'] ?? '') === 'student_org'): ?>
                           <a href="<?= BASE_URL ?>/admin1/review.php?id=<?= $a['id'] ?>" class="btn btn-primary btn-sm">Review</a>
                         <?php endif; ?>
                       </div>
