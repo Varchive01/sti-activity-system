@@ -89,6 +89,11 @@
       if (mql.addEventListener) mql.addEventListener('change', apply);
       else if (mql.addListener) mql.addListener(apply);
     }
+    // Automatically wrap dynamically added time inputs (e.g., new Program Flow rows)
+    var programBody = document.getElementById('program-body');
+    if (programBody && typeof MutationObserver !== 'undefined') {
+      new MutationObserver(function () { apply(); }).observe(programBody, { childList: true });
+    }
   }
 
   if (document.readyState === 'loading') {

@@ -106,14 +106,14 @@ echo "\n=== 7. Form Time Dropdown Parity Verification ===\n";
 $createCode = file_get_contents(__DIR__ . '/../faculty/proposal-create.php');
 assertCondition("proposal-create.php has input type='time' for start_time", str_contains($createCode, '<input type="time" name="start_time" id="f1_start_time"'));
 assertCondition("proposal-create.php has input type='time' for end_time", str_contains($createCode, '<input type="time" name="end_time" id="f1_end_time"'));
-assertCondition("proposal-create.php has select name='prog_time[]'", str_contains($createCode, '<select name="prog_time[]"'));
-assertCondition("proposal-create.php dynamic row has select name='prog_time[]'", str_contains($createCode, '<select name="prog_time[]" class="form-control prog-field">${standardTimeOptionsHtml}</select>'));
+assertCondition("proposal-create.php has input type='time' for prog_time[]", str_contains($createCode, '<input type="time" name="prog_time[]"'));
+assertCondition("proposal-create.php dynamic row has input type='time' for prog_time[]", str_contains($createCode, '<input type="time" name="prog_time[]" class="form-control prog-field">'));
 
 $editCode = file_get_contents(__DIR__ . '/../faculty/proposal-edit.php');
 assertCondition("proposal-edit.php has input type='time' for start_time", str_contains($editCode, '<input type="time" name="start_time" id="f1_start_time"'));
 assertCondition("proposal-edit.php has input type='time' for end_time", str_contains($editCode, '<input type="time" name="end_time" id="f1_end_time"'));
-assertCondition("proposal-edit.php has select name='prog_time[]'", str_contains($editCode, '<select name="prog_time[]"'));
-assertCondition("proposal-edit.php dynamic row has select name='prog_time[]'", str_contains($editCode, '<select name="prog_time[]" class="form-control prog-field">${standardTimeOptionsHtml}</select>'));
+assertCondition("proposal-edit.php has input type='time' for prog_time[]", str_contains($editCode, '<input type="time" name="prog_time[]"'));
+assertCondition("proposal-edit.php dynamic row has input type='time' for prog_time[]", str_contains($editCode, '<input type="time" name="prog_time[]" class="form-control prog-field">'));
 
 echo "\n=== 8. GeminiProposalGuidanceService Schedule Output Tests ===\n";
 require_once __DIR__ . '/../services/GeminiProposalGuidanceService.php';

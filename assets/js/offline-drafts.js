@@ -285,7 +285,31 @@
       const val = draftData[key];
       if (key === 'activity_id' && (!val || val === '0')) continue;
 
-      // Handle arrays (e.g. kpi_indicator, ft_task, mat_item, etc.)
+      const normalizeTimeForInput = (raw) => {
+        if (typeof raw !== 'string' || !raw.trim()) return '';
+        const trimmed = raw.trim();
+        const match12 = trimmed.match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*([ap]m)$/i);
+        if (match12) {
+          let h = parseInt(match12[1], 10);
+          const m = match12[2].padStart(2, '0');
+          const meridiem = match12[3].toLowerCase();
+          if (meridiem === 'am') {
+            h = (h === 12) ? 0 : h;
+          } else {
+            h = (h === 12) ? 12 : h + 12;
+          }
+          return String(h).padStart(2, '0') + ':' + m;
+        }
+        const match24 = trimmed.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
+        if (match24) {
+          const h = parseInt(match24[1], 10);
+          const m = match24[2].padStart(2, '0');
+          return String(h).padStart(2, '0') + ':' + m;
+        }
+        return trimmed;
+      };
+
+      // Handle arrays (e.g. kpi_indicator, ft_task, mat_item, prog_time, etc.)
       if (Array.isArray(val)) {
         const arrayInputs = formEl.querySelectorAll(`[name="${key}[]"]`);
         val.forEach((itemVal, idx) => {
@@ -302,6 +326,8 @@
                 const matchIso = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})/);
                 arrayInputs[idx].value = matchIso ? `${matchIso[1]}-${matchIso[2]}-${matchIso[3]}` : trimmed;
               }
+            } else if (arrayInputs[idx].type === 'time') {
+              arrayInputs[idx].value = normalizeTimeForInput(itemVal);
             } else {
               arrayInputs[idx].value = itemVal;
             }
@@ -337,32 +363,7 @@
           input.value = '';
         }
       } else if (input.type === 'time') {
-        if (typeof val === 'string' && val.trim()) {
-          const trimmed = val.trim();
-          const match12 = trimmed.match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*([ap]m)$/i);
-          if (match12) {
-            let h = parseInt(match12[1], 10);
-            const m = match12[2].padStart(2, '0');
-            const meridiem = match12[3].toLowerCase();
-            if (meridiem === 'am') {
-              h = (h === 12) ? 0 : h;
-            } else {
-              h = (h === 12) ? 12 : h + 12;
-            }
-            input.value = String(h).padStart(2, '0') + ':' + m;
-          } else {
-            const match24 = trimmed.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
-            if (match24) {
-              const h = parseInt(match24[1], 10);
-              const m = match24[2].padStart(2, '0');
-              input.value = String(h).padStart(2, '0') + ':' + m;
-            } else {
-              input.value = trimmed;
-            }
-          }
-        } else {
-          input.value = '';
-        }
+        input.value = normalizeTimeForInput(val);
       } else {
         input.value = val;
       }

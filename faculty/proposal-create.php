@@ -3856,7 +3856,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
                     </thead>
                     <tbody id="program-body">
                       <tr>
-                        <td><select name="prog_time[]" class="form-control prog-field"><?= renderStandardTimeOptions('', 30, '-- Select Time --') ?></select></td>
+                        <td><input type="time" name="prog_time[]" class="form-control prog-field"></td>
                         <td><input type="text" name="prog_segment[]" class="form-control prog-field" placeholder="e.g. Invocation"></td>
                         <td><input type="text" name="prog_desc[]" class="form-control prog-field" placeholder="Description"></td>
                         <td><input type="text" name="prog_pic[]" class="form-control prog-field" placeholder="Name"></td>
@@ -6478,7 +6478,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         </tr>`,
       program: `
         <tr>
-          <td><select name="prog_time[]" class="form-control prog-field">${standardTimeOptionsHtml}</select></td>
+          <td><input type="time" name="prog_time[]" class="form-control prog-field"></td>
           <td><input type="text" name="prog_segment[]" class="form-control prog-field" placeholder="e.g. Invocation"></td>
           <td><input type="text" name="prog_desc[]" class="form-control prog-field" placeholder="Description"></td>
           <td><input type="text" name="prog_pic[]" class="form-control prog-field" placeholder="Name"></td>

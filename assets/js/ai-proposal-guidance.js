@@ -2817,8 +2817,9 @@ const AIProposalGuidance = (function () {
               tbody.innerHTML = '';
               schDataToApply.forEach((s) => {
                 const tr = document.createElement('tr');
+                const progTimeVal = convertTo24h(s.time) || '';
                 tr.innerHTML = `
-                  <td><select name="prog_time[]" class="form-control prog-field">${renderStandardTimeSelectOptions(s.time)}</select></td>
+                  <td><input type="time" name="prog_time[]" class="form-control prog-field" value="${escapeHtml(progTimeVal)}"></td>
                   <td><input type="text" name="prog_segment[]" class="form-control prog-field" placeholder="Segment" value="${escapeHtml(s.segment || '')}"></td>
                   <td><input type="text" name="prog_desc[]" class="form-control prog-field" placeholder="Description" value="${escapeHtml(s.desc || '')}"></td>
                   <td><input type="text" name="prog_pic[]" class="form-control prog-field" placeholder="Name" value="${escapeHtml(s.pic || '')}"></td>

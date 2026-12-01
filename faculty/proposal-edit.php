@@ -4200,7 +4200,7 @@ $s8SelectStyle = $s8Editable ? '' : 'style="pointer-events: none; background:var
                     <tbody id="program-body">
                       <?php if (empty($program)): ?>
                         <tr>
-                          <td><select name="prog_time[]" class="form-control prog-field" <?= $s6Attr ?>><?= renderStandardTimeOptions('', 30, '-- Select Time --') ?></select></td>
+                          <td><input type="time" name="prog_time[]" class="form-control prog-field" <?= $s6Attr ?>></td>
                           <td><input type="text" name="prog_segment[]" class="form-control prog-field" <?= $s6Attr ?>></td>
                           <td><input type="text" name="prog_desc[]" class="form-control prog-field" <?= $s6Attr ?>></td>
                           <td><input type="text" name="prog_pic[]" class="form-control prog-field" <?= $s6Attr ?>></td>
@@ -4210,9 +4210,12 @@ $s8SelectStyle = $s8Editable ? '' : 'style="pointer-events: none; background:var
                             <?php endif; ?>
                           </td>
                         </tr>
-                        <?php else: foreach ($program as $p): ?>
+                        <?php else: foreach ($program as $p):
+                          $progTime24 = !empty($p['time_slot']) ? (to24HourTime($p['time_slot']) ?? '') : '';
+                          $progTimeVal = $progTime24 !== '' ? substr($progTime24, 0, 5) : '';
+                        ?>
                           <tr>
-                            <td><select name="prog_time[]" class="form-control prog-field" <?= $s6Attr ?>><?= renderStandardTimeOptions($p['time_slot'] ?? '', 30, '-- Select Time --') ?></select></td>
+                            <td><input type="time" name="prog_time[]" class="form-control prog-field" value="<?= htmlspecialchars($progTimeVal) ?>" <?= $s6Attr ?>></td>
                             <td><input type="text" name="prog_segment[]" class="form-control prog-field" value="<?= htmlspecialchars($p['segment']) ?>" <?= $s6Attr ?>></td>
                             <td><input type="text" name="prog_desc[]" class="form-control prog-field" value="<?= htmlspecialchars($p['description'] ?? '') ?>" <?= $s6Attr ?>></td>
                             <td><input type="text" name="prog_pic[]" class="form-control prog-field" value="<?= htmlspecialchars($p['person_ic'] ?? '') ?>" <?= $s6Attr ?>></td>
@@ -5980,7 +5983,7 @@ $s8SelectStyle = $s8Editable ? '' : 'style="pointer-events: none; background:var
         </tr>`,
       program: `
         <tr>
-          <td><select name="prog_time[]" class="form-control prog-field">${standardTimeOptionsHtml}</select></td>
+          <td><input type="time" name="prog_time[]" class="form-control prog-field"></td>
           <td><input type="text" name="prog_segment[]" class="form-control prog-field" placeholder="e.g. Invocation"></td>
           <td><input type="text" name="prog_desc[]" class="form-control prog-field" placeholder="Description"></td>
           <td><input type="text" name="prog_pic[]" class="form-control prog-field" placeholder="Name"></td>

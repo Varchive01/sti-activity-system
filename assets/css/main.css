@@ -2159,6 +2159,12 @@ input[type="time"].std-time-active[readonly] + .std-time-label,
 input[type="time"].std-time-active:disabled + .std-time-label {
   color: var(--text-muted);
 }
+.dynamic-table input[type="time"].prog-field,
+.dynamic-table .std-time-wrap {
+  min-width: 145px;
+  width: 100%;
+  box-sizing: border-box;
+}
 
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
 .form-grid.three { grid-template-columns: 1fr 1fr 1fr; }
