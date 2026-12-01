@@ -948,8 +948,8 @@ $db->beginTransaction();
             $nextStatus = 'pending_final_approval';
             $notifyRole = 'dean';
             $statusDisplayName = 'Pending Final Approval';
-        } elseif ($userRole === 'admin1') {
-            // Student Org Head (admin1) submits own proposal -> endorsed, routed to Events Committee Head (admin2)
+        } elseif ($userRole === 'admin1' && $source === 'student_org') {
+            // Student Org Head (admin1) submits Student Org / IT Club proposal -> auto-endorsed to Events Committee Head (admin2)
             $nextStatus = 'endorsed';
             $notifyRole = 'admin2';
             $statusDisplayName = 'Endorsed for Review';
@@ -958,7 +958,7 @@ $db->beginTransaction();
             $notifyRole = 'admin1';
             $statusDisplayName = 'Submitted';
         } else {
-            // Faculty and Program Head proposals route directly to Events Committee Head (admin2)
+            // Faculty, Program Head, and admin1 Faculty-headed proposals route directly to Events Committee Head (admin2)
             $nextStatus = 'submitted';
             $notifyRole = 'admin2';
             $statusDisplayName = 'Submitted';

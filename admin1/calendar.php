@@ -51,7 +51,7 @@ $upcoming = $db->prepare("
     FROM activities a JOIN users u ON a.faculty_id=u.id
     WHERE a.status IN ('approved', 'ongoing', 'completed') 
       AND (a.event_date >= CURDATE() OR (a.end_date IS NOT NULL AND a.end_date >= CURDATE()))
-    ORDER BY a.event_date ASC LIMIT 8
+    ORDER BY a.event_date ASC, a.start_time ASC LIMIT 8
 ");
 $upcoming->execute();
 $upcomingList = $upcoming->fetchAll();
@@ -196,6 +196,7 @@ $todayYear  = (int)date('Y');
                 ?>
                   <div class="cal-event"
                     data-status="<?= $resolvedStatus ?>"
+                    title="<?= htmlspecialchars($ev['title']) ?>"
                     style="background:<?= $cfg['bg'] ?>;color:<?= $cfg['color'] ?>;"
                     data-event='<?= $eventJson ?>'
                     onclick="handleCalendarEventClick(this, event)">

@@ -16,7 +16,7 @@ $offset     = ($page - 1) * $perPage;
 $params = [];
 $hasArchivedCol = hasActivityArchiveColumn($db);
 if ($filterStat === 'archived') {
-  $where  = "(a.source = 'student_org' OR a.faculty_id = {$user['id']} OR EXISTS (SELECT 1 FROM proposal_collaborators pc WHERE pc.activity_id = a.id AND pc.user_id = {$user['id']} AND pc.status = 'active')) AND (a.status != 'draft' OR a.faculty_id = {$user['id']} OR EXISTS (SELECT 1 FROM proposal_collaborators pc WHERE pc.activity_id = a.id AND pc.user_id = {$user['id']} AND pc.status = 'active'))";
+  $where = "a.source = 'student_org' AND a.status != 'draft'";
   if ($hasArchivedCol) {
     $where .= " AND a.is_archived = 1";
   } else {

@@ -1934,20 +1934,13 @@ if (!function_exists('buildAdmin1NotArchivedSql')) {
 if (!function_exists('buildAdmin1AllActivitiesWhereSql')) {
     /**
      * Unified visibility filter for Admin 1 "All Activities" / "Total Proposals" card and list.
-     * Excludes archived items and other users' drafts while keeping Admin 1's own/collaborated drafts.
+     * Strictly scoped to Student Organization proposals (excluding drafts and archived items);
+     * Admin 1's own personal/faculty proposals live under "My Proposals" (faculty/activities.php).
      */
     function buildAdmin1AllActivitiesWhereSql(int $admin1UserId, PDO $db, string $alias = 'a'): string
     {
-        $uid = (int)$admin1UserId;
         $notArchived = buildAdmin1NotArchivedSql($db, $alias);
-        return "({$alias}.source = 'student_org'
-            OR {$alias}.faculty_id = {$uid}
-            OR EXISTS (SELECT 1 FROM proposal_collaborators pc WHERE pc.activity_id = {$alias}.id AND pc.user_id = {$uid} AND pc.status = 'active')
-        ) AND (
-            {$alias}.status != 'draft'
-            OR {$alias}.faculty_id = {$uid}
-            OR EXISTS (SELECT 1 FROM proposal_collaborators pc WHERE pc.activity_id = {$alias}.id AND pc.user_id = {$uid} AND pc.status = 'active')
-        ) AND {$notArchived}";
+        return "{$alias}.source = 'student_org' AND {$alias}.status != 'draft' AND {$notArchived}";
     }
 }
 

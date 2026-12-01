@@ -643,10 +643,13 @@ if (!function_exists('sidebarIcon')) {
       <div class="nav-group">
         <div class="nav-label"><?= $section['group'] ?></div>
         <?php foreach ($section['links'] as $link):
-          $linkBase = basename($link['href']);
-          $currentScript = basename($_SERVER['PHP_SELF']);
-          $isPostEventSub = (in_array($currentScript, ['post-event-view.php', 'post-event-form.php'], true) && $linkBase === 'post-event.php');
-          $active = ($currentScript === $linkBase || $isPostEventSub) ? 'active' : ''; ?>
+          $linkPath = parse_url($link['href'], PHP_URL_PATH) ?: $link['href'];
+          $currentPath = $_SERVER['PHP_SELF'] ?? '';
+          $linkBase = basename($linkPath);
+          $currentScript = basename($currentPath);
+          $sameDir = (dirname($linkPath) === dirname($currentPath));
+          $isPostEventSub = ($sameDir && in_array($currentScript, ['post-event-view.php', 'post-event-form.php'], true) && $linkBase === 'post-event.php');
+          $active = ($currentPath === $linkPath || $isPostEventSub) ? 'active' : ''; ?>
           <a href="<?= $link['href'] ?>" class="sidebar-nav-item <?= $active ?>" aria-label="<?= htmlspecialchars($link['label']) ?>">
             <span class="nav-icon"><?= sidebarIcon($link['icon']) ?></span>
             <span class="nav-label-text"><?= $link['label'] ?></span>

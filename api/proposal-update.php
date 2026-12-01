@@ -1313,10 +1313,11 @@ $db->beginTransaction();
         $lastReturn = $logStmt->fetch();
 
         $currSource = $activity['source'] ?? $source ?? 'faculty';
+        $submitterRole = $user['role'] ?? 'faculty';
         if ($lastReturn) {
             if ($lastReturn['role'] === 'admin1') {
-                $nextStatus = 'submitted';
-                $notifyRole = 'admin1';
+                $nextStatus = ($submitterRole === 'admin1' && $currSource === 'student_org') ? 'endorsed' : (($currSource === 'student_org') ? 'submitted' : 'submitted');
+                $notifyRole = ($submitterRole === 'admin1') ? 'admin2' : (($currSource === 'student_org') ? 'admin1' : 'admin2');
             } elseif ($lastReturn['role'] === 'admin2') {
                 $nextStatus = ($currSource === 'student_org') ? 'endorsed' : 'submitted';
                 $notifyRole = 'admin2';
@@ -1324,13 +1325,18 @@ $db->beginTransaction();
                 $nextStatus = 'pending_final_approval';
                 $notifyRole = 'dean';
             } else {
+                $nextStatus = ($submitterRole === 'admin1' && $currSource === 'student_org') ? 'endorsed' : 'submitted';
+                $notifyRole = ($submitterRole === 'admin1') ? 'admin2' : (($currSource === 'student_org') ? 'admin1' : 'admin2');
+            }
+        } else {
+            // Default routing by source & submitter: admin1+student_org auto-endorses to admin2; admin1+faculty routes to admin2
+            if ($submitterRole === 'admin1' && $currSource === 'student_org') {
+                $nextStatus = 'endorsed';
+                $notifyRole = 'admin2';
+            } else {
                 $nextStatus = 'submitted';
                 $notifyRole = ($currSource === 'student_org') ? 'admin1' : 'admin2';
             }
-        } else {
-            // Default routing by source: student_org -> admin1; faculty / program_head -> admin2
-            $nextStatus = 'submitted';
-            $notifyRole = ($currSource === 'student_org') ? 'admin1' : 'admin2';
         }
 
         $db->prepare("UPDATE activities SET status=?, revision_sections=NULL WHERE id=?")->execute([$nextStatus,$id]);

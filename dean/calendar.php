@@ -457,6 +457,7 @@ $todayYear  = (int)date('Y');
                 ?>
                   <div class="cal-event"
                     data-status="<?= $resolvedStatus ?>"
+                    title="<?= htmlspecialchars($ev['title']) ?>"
                     style="background:<?= $cfg['bg'] ?>;color:<?= $cfg['color'] ?>;"
                     data-event='<?= $eventJson ?>'
                     onclick="handleCalendarEventClick(this, event)">

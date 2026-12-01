@@ -3259,7 +3259,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
 
                 <div class="form-group">
                   <label class="form-label">Headed by <span class="text-danger">*</span></label>
-                  <?php $defaultSource = ($user['role'] === 'admin1') ? 'student_org' : (($user['role'] === 'admin2') ? 'faculty' : ''); ?>
+                  <?php $defaultSource = ($user['role'] === 'admin2') ? 'faculty' : ''; ?>
                   <select name="source" id="f1_source" class="form-control">
                     <option value="">Select who heads the activity...</option>
                     <option value="student_org" <?= ($defaultSource === 'student_org') ? 'selected' : '' ?>>Student Organization</option>
