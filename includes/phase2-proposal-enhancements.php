@@ -32,20 +32,60 @@
         <label for="bulkPresetSelect" style="display:block; font-size:0.8rem; font-weight:700; color:#475569; margin-bottom:6px;">Option 1: Quick Academic Group Preset</label>
         <select id="bulkPresetSelect" class="form-control" onchange="applyBulkPreset(this.value)" style="font-size:0.85rem; padding:8px 12px; border-radius:6px; border:1px solid #cbd5e1; width:100%;">
           <option value="">-- Choose a standard academic cohort preset --</option>
-          <optgroup label="🎓 Tertiary / College Programs (Sections: 101, 201, 301, 401, 501, 601, 701, 801)">
-            <option value="BSIT_ALL">BS Information Technology (BSIT: 101, 201, 301, 401, 501, 601, 701, 801)</option>
-            <option value="BSCS_ALL">BS Computer Science (BSCS: 101, 201, 301, 401, 501, 601, 701, 801)</option>
-            <option value="BSTM_ALL">BS Tourism Management (BSTM: 101, 201, 301, 401, 501, 601, 701, 801)</option>
-            <option value="HRS_ALL">Hospitality &amp; Restaurant Services (HRS: 101, 201, 301, 401, 501, 601, 701, 801)</option>
-            <option value="COLLEGE_ALL">All College Programs Combined (BSIT, BSCS, BSTM, HRS)</option>
+          <optgroup label="🎓 By Year Level (Across All College Programs)">
+            <option value="COLLEGE_Y1">All 1st Year College (BSIT, BSCS, BSTM, HRS: 101, 201)</option>
+            <option value="COLLEGE_Y2">All 2nd Year College (BSIT, BSCS, BSTM, HRS: 301, 401)</option>
+            <option value="COLLEGE_Y3">All 3rd Year College (BSIT, BSCS, BSTM, HRS: 501, 601)</option>
+            <option value="COLLEGE_Y4">All 4th Year College (BSIT, BSCS, BSTM, HRS: 701, 801)</option>
+            <option value="COLLEGE_ALL">All College Programs Combined (BSIT, BSCS, BSTM, HRS: 101–801)</option>
           </optgroup>
-          <optgroup label="🏫 Senior High School Programs (Grade 11 &amp; Grade 12)">
-            <option value="SHS_ALL">All SHS Strands Combined (HTCUA, HTTO, ASSH, B&amp;E, ICT-SCPT)</option>
-            <option value="SHS_ICT">ICT Support &amp; Computer Programming Technologies (ICT-SCPT)</option>
-            <option value="SHS_HTCUA">Hospitality &amp; Tourism - Culinary Arts (HTCUA)</option>
-            <option value="SHS_HTTO">Hospitality &amp; Tourism - Tourism Operations (HTTO)</option>
-            <option value="SHS_ASSH">Arts, Social Sciences, and Humanities (ASSH)</option>
-            <option value="SHS_BE">Business and Entrepreneurship (B&amp;E)</option>
+          <optgroup label="💻 BS Information Technology (BSIT)">
+            <option value="BSIT_ALL">BSIT – All Year Levels (101, 201, 301, 401, 501, 601, 701, 801)</option>
+            <option value="BSIT_Y1">BSIT 1st Year (101, 201)</option>
+            <option value="BSIT_Y2">BSIT 2nd Year (301, 401)</option>
+            <option value="BSIT_Y3">BSIT 3rd Year (501, 601)</option>
+            <option value="BSIT_Y4">BSIT 4th Year (701, 801)</option>
+          </optgroup>
+          <optgroup label="🖥️ BS Computer Science (BSCS)">
+            <option value="BSCS_ALL">BSCS – All Year Levels (101, 201, 301, 401, 501, 601, 701, 801)</option>
+            <option value="BSCS_Y1">BSCS 1st Year (101, 201)</option>
+            <option value="BSCS_Y2">BSCS 2nd Year (301, 401)</option>
+            <option value="BSCS_Y3">BSCS 3rd Year (501, 601)</option>
+            <option value="BSCS_Y4">BSCS 4th Year (701, 801)</option>
+          </optgroup>
+          <optgroup label="✈️ BS Tourism Management (BSTM)">
+            <option value="BSTM_ALL">BSTM – All Year Levels (101, 201, 301, 401, 501, 601, 701, 801)</option>
+            <option value="BSTM_Y1">BSTM 1st Year (101, 201)</option>
+            <option value="BSTM_Y2">BSTM 2nd Year (301, 401)</option>
+            <option value="BSTM_Y3">BSTM 3rd Year (501, 601)</option>
+            <option value="BSTM_Y4">BSTM 4th Year (701, 801)</option>
+          </optgroup>
+          <optgroup label="🍽️ Hospitality &amp; Restaurant Services (HRS)">
+            <option value="HRS_ALL">HRS – All Year Levels (101, 201, 301, 401, 501, 601, 701, 801)</option>
+            <option value="HRS_Y1">HRS 1st Year (101, 201)</option>
+            <option value="HRS_Y2">HRS 2nd Year (301, 401)</option>
+            <option value="HRS_Y3">HRS 3rd Year (501, 601)</option>
+            <option value="HRS_Y4">HRS 4th Year (701, 801)</option>
+          </optgroup>
+          <optgroup label="🏫 Senior High School (All Strands &amp; Grade Levels)">
+            <option value="SHS_ALL">All SHS Strands Combined (Grade 11 &amp; Grade 12)</option>
+            <option value="SHS_G11">All SHS Grade 11 (HTCUA, HTTO, ASSH, B&amp;E, ICT-SCPT)</option>
+            <option value="SHS_G12">All SHS Grade 12 (HTCUA, HTTO, ASSH, B&amp;E, ICT-SCPT)</option>
+            <option value="SHS_ICT">ICT-SCPT – All Grades (11-A, 11-B, 12-A, 12-B)</option>
+            <option value="SHS_ICT_G11">ICT-SCPT Grade 11 (11-A, 11-B)</option>
+            <option value="SHS_ICT_G12">ICT-SCPT Grade 12 (12-A, 12-B)</option>
+            <option value="SHS_HTCUA">HTCUA – All Grades (11-A, 11-B, 12-A, 12-B)</option>
+            <option value="SHS_HTCUA_G11">HTCUA Grade 11 (11-A, 11-B)</option>
+            <option value="SHS_HTCUA_G12">HTCUA Grade 12 (12-A, 12-B)</option>
+            <option value="SHS_HTTO">HTTO – All Grades (11-A, 11-B, 12-A, 12-B)</option>
+            <option value="SHS_HTTO_G11">HTTO Grade 11 (11-A, 11-B)</option>
+            <option value="SHS_HTTO_G12">HTTO Grade 12 (12-A, 12-B)</option>
+            <option value="SHS_ASSH">ASSH – All Grades (11-A, 11-B, 12-A, 12-B)</option>
+            <option value="SHS_ASSH_G11">ASSH Grade 11 (11-A, 11-B)</option>
+            <option value="SHS_ASSH_G12">ASSH Grade 12 (12-A, 12-B)</option>
+            <option value="SHS_BE">B&amp;E – All Grades (11-A, 11-B, 12-A, 12-B)</option>
+            <option value="SHS_BE_G11">B&amp;E Grade 11 (11-A, 11-B)</option>
+            <option value="SHS_BE_G12">B&amp;E Grade 12 (12-A, 12-B)</option>
           </optgroup>
         </select>
       </div>
@@ -2014,27 +2054,66 @@ function closeBulkAddSectionsModal() {
   }
 }
 
+function buildBulkPresetsMap(defaultCount = 35) {
+  const count = parseInt(defaultCount, 10) || 35;
+  const collegePrograms = ['BSIT', 'BSCS', 'BSTM', 'HRS'];
+  const collegeYears = {
+    Y1: ['101', '201'],
+    Y2: ['301', '401'],
+    Y3: ['501', '601'],
+    Y4: ['701', '801'],
+  };
+  const allSections = ['101', '201', '301', '401', '501', '601', '701', '801'];
+  const formatLines = (items) => items.map(s => `${s}, ${count}`).join('\n');
+
+  const presets = {};
+
+  // Per-program & per-year college presets
+  collegePrograms.forEach(prog => {
+    presets[`${prog}_ALL`] = formatLines(allSections.map(sec => `${prog} ${sec}`));
+    Object.keys(collegeYears).forEach(yr => {
+      presets[`${prog}_${yr}`] = formatLines(collegeYears[yr].map(sec => `${prog} ${sec}`));
+    });
+  });
+
+  // Cross-program year-level presets & all-college combined
+  Object.keys(collegeYears).forEach(yr => {
+    const lines = [];
+    collegePrograms.forEach(prog => {
+      collegeYears[yr].forEach(sec => lines.push(`${prog} ${sec}`));
+    });
+    presets[`COLLEGE_${yr}`] = formatLines(lines);
+  });
+  presets['COLLEGE_ALL'] = formatLines(
+    collegePrograms.flatMap(prog => allSections.map(sec => `${prog} ${sec}`))
+  );
+
+  // Senior High School strands & grade-level presets
+  const shsStrands = [
+    { key: 'SHS_ICT',   code: 'ICT-SCPT' },
+    { key: 'SHS_HTCUA', code: 'HTCUA' },
+    { key: 'SHS_HTTO',  code: 'HTTO' },
+    { key: 'SHS_ASSH',  code: 'ASSH' },
+    { key: 'SHS_BE',    code: 'B&E' },
+  ];
+  shsStrands.forEach(({ key, code }) => {
+    presets[key]          = formatLines([`${code} 11-A`, `${code} 11-B`, `${code} 12-A`, `${code} 12-B`]);
+    presets[`${key}_G11`] = formatLines([`${code} 11-A`, `${code} 11-B`]);
+    presets[`${key}_G12`] = formatLines([`${code} 12-A`, `${code} 12-B`]);
+  });
+  presets['SHS_G11'] = formatLines(shsStrands.flatMap(({ code }) => [`${code} 11-A`, `${code} 11-B`]));
+  presets['SHS_G12'] = formatLines(shsStrands.flatMap(({ code }) => [`${code} 12-A`, `${code} 12-B`]));
+  presets['SHS_ALL'] = formatLines(shsStrands.flatMap(({ code }) => [`${code} 11`, `${code} 12`]));
+
+  return presets;
+}
+
 function applyBulkPreset(key) {
   const input = document.getElementById('bulkPasteInput');
   if (!input) return;
 
-  const presets = {
-    // Tertiary / College: 101, 201, 301, 401, 501, 601, 701, 801
-    'BSIT_ALL': "BSIT 101, 35\nBSIT 201, 35\nBSIT 301, 35\nBSIT 401, 35\nBSIT 501, 35\nBSIT 601, 35\nBSIT 701, 35\nBSIT 801, 35",
-    'BSCS_ALL': "BSCS 101, 35\nBSCS 201, 35\nBSCS 301, 35\nBSCS 401, 35\nBSCS 501, 35\nBSCS 601, 35\nBSCS 701, 35\nBSCS 801, 35",
-    // Tourism Management (BSTM) & Hospitality (HRS) separated
-    'BSTM_ALL': "BSTM 101, 35\nBSTM 201, 35\nBSTM 301, 35\nBSTM 401, 35\nBSTM 501, 35\nBSTM 601, 35\nBSTM 701, 35\nBSTM 801, 35",
-    'HRS_ALL': "HRS 101, 35\nHRS 201, 35\nHRS 301, 35\nHRS 401, 35\nHRS 501, 35\nHRS 601, 35\nHRS 701, 35\nHRS 801, 35",
-    'COLLEGE_ALL': "BSIT 101, 35\nBSIT 201, 35\nBSIT 301, 35\nBSIT 401, 35\nBSIT 501, 35\nBSIT 601, 35\nBSIT 701, 35\nBSIT 801, 35\nBSCS 101, 35\nBSCS 201, 35\nBSCS 301, 35\nBSCS 401, 35\nBSCS 501, 35\nBSCS 601, 35\nBSCS 701, 35\nBSCS 801, 35\nBSTM 101, 35\nBSTM 201, 35\nBSTM 301, 35\nBSTM 401, 35\nBSTM 501, 35\nBSTM 601, 35\nBSTM 701, 35\nBSTM 801, 35\nHRS 101, 35\nHRS 201, 35\nHRS 301, 35\nHRS 401, 35\nHRS 501, 35\nHRS 601, 35\nHRS 701, 35\nHRS 801, 35",
-
-    // Senior High School: Grade 11 & Grade 12 for each strand
-    'SHS_ALL': "HTCUA 11, 35\nHTCUA 12, 35\nHTTO 11, 35\nHTTO 12, 35\nASSH 11, 35\nASSH 12, 35\nB&E 11, 35\nB&E 12, 35\nICT-SCPT 11, 35\nICT-SCPT 12, 35",
-    'SHS_ICT': "ICT-SCPT 11-A, 35\nICT-SCPT 11-B, 35\nICT-SCPT 12-A, 35\nICT-SCPT 12-B, 35",
-    'SHS_HTCUA': "HTCUA 11-A, 35\nHTCUA 11-B, 35\nHTCUA 12-A, 35\nHTCUA 12-B, 35",
-    'SHS_HTTO': "HTTO 11-A, 35\nHTTO 11-B, 35\nHTTO 12-A, 35\nHTTO 12-B, 35",
-    'SHS_ASSH': "ASSH 11-A, 35\nASSH 11-B, 35\nASSH 12-A, 35\nASSH 12-B, 35",
-    'SHS_BE': "B&E 11-A, 35\nB&E 11-B, 35\nB&E 12-A, 35\nB&E 12-B, 35"
-  };
+  const defaultCountInput = document.getElementById('bulkDefaultCount');
+  const presets = buildBulkPresetsMap(defaultCountInput?.value || 35);
 
   if (presets[key]) {
     input.value = presets[key];
