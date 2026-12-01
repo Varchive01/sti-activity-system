@@ -397,7 +397,7 @@ $todayYear  = (int)date('Y');
                     'proponent'     => $ev['faculty_name'] ?? 'Faculty Proponent',
                     'visibility'    => 'STI College',
                     'description'   => $ev['description'] ?? '',
-                    'viewUrl'       => BASE_URL . '/faculty/proposal-view.php?id=' . (int)$ev['id'],
+                    'viewUrl'       => BASE_URL . '/faculty/proposal-view.php?id=' . (int)$ev['id'] . '&from=calendar',
                     'editUrl'       => null,
                     'canDelete'     => false
                   ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP), ENT_QUOTES, 'UTF-8');
@@ -452,7 +452,7 @@ $todayYear  = (int)date('Y');
                   $resolvedStatus = resolveCalendarStatus($ev['status'], $ev['event_date'], $ev['end_date'] ?? null);
                   $cfg            = $statusConfig[$resolvedStatus] ?? $statusConfig['approved'];
                 ?>
-                  <div class="upcoming-item" onclick="location.href='<?= BASE_URL ?>/faculty/proposal-view.php?id=<?= $ev['id'] ?>'">
+                  <div class="upcoming-item" onclick="location.href='<?= BASE_URL ?>/faculty/proposal-view.php?id=<?= $ev['id'] ?>&from=calendar'">
                     <div class="upcoming-date-box">
                       <div class="month"><?= date('M', strtotime($ev['event_date'])) ?></div>
                       <div class="day"><?= date('j', strtotime($ev['event_date'])) ?></div>

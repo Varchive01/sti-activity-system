@@ -871,7 +871,8 @@ $history = $logs->fetchAll();
     <header class="topbar">
       <div class="page-title">Activity Detail</div>
       <div class="topbar-right">
-        <a href="<?= BASE_URL ?>/faculty/activities.php" class="btn btn-outline btn-sm">← Back</a>
+        <?php $facViewBack = (($_GET['from'] ?? '') === 'calendar') ? BASE_URL . '/faculty/calendar.php' : BASE_URL . '/faculty/activities.php'; ?>
+        <a href="<?= $facViewBack ?>" class="btn btn-outline btn-sm">← Back</a>
         <?php if ($activity['status'] === 'completed'): ?>
           <a href="<?= BASE_URL ?>/faculty/generate-report.php?activity_id=<?= $id ?>" class="btn btn-outline btn-sm">📊 KPI Report</a>
         <?php endif; ?>
@@ -888,7 +889,7 @@ $history = $logs->fetchAll();
 
       <!-- Mobile Page Action Toolbar (Rendered cleanly below topbar on mobile) -->
       <div class="mobile-page-actions">
-        <a href="<?= BASE_URL ?>/faculty/activities.php" class="btn btn-outline btn-sm">← Back</a>
+        <a href="<?= $facViewBack ?>" class="btn btn-outline btn-sm">← Back</a>
         <?php if ($activity['status'] === 'completed'): ?>
           <a href="<?= BASE_URL ?>/faculty/generate-report.php?activity_id=<?= $id ?>" class="btn btn-outline btn-sm">📊 KPI Report</a>
         <?php endif; ?>

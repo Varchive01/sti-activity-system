@@ -2170,6 +2170,14 @@ function canUserAccessActivity(int $activityId, string $action = 'view', ?int $u
         return false;
     }
 
+    // CAMPUS-WIDE READ-ONLY CALENDAR VISIBILITY RULE:
+    // Approved, Ongoing, and Completed events are shared campus-wide on the Activity Calendar.
+    // Any authenticated user may view their full details in read-only mode ('view'), while
+    // modification ('modify') remains strictly restricted to creators, collaborators, and authorized approvers.
+    if ($action === 'view' && in_array($actStatus, ['approved', 'ongoing', 'completed'], true)) {
+        return true;
+    }
+
     // 1. Admin 1 (Student Organization Head) reviewer access rules:
     // Admin 1 is strictly restricted to student organization proposals (source = 'student_org').
     // Faculty-initiated proposals bypass Admin 1 entirely and go straight to Admin 2 (Events Committee Head).

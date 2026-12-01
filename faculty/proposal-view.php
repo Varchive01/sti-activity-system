@@ -666,13 +666,24 @@ $proposalPdfData = [
     <div class="page-title">View Proposal</div>
     <div class="topbar-right">
       <?php
-      $roleBackMap = [
-          'admin1'       => '/admin1/activities.php',
-          'admin2'       => '/admin2/activities.php',
-          'program_head' => '/program_head/dashboard.php',
-          'faculty'      => '/faculty/activities.php',
-      ];
-      $backUrl = BASE_URL . ($roleBackMap[$user['role']] ?? '/faculty/activities.php');
+      if (($_GET['from'] ?? '') === 'calendar') {
+          $calRoleMap = [
+              'admin1'       => '/admin1/calendar.php',
+              'admin2'       => '/admin2/calendar.php',
+              'dean'         => '/dean/calendar.php',
+              'program_head' => '/faculty/calendar.php',
+              'faculty'      => '/faculty/calendar.php',
+          ];
+          $backUrl = BASE_URL . ($calRoleMap[$user['role']] ?? '/faculty/calendar.php');
+      } else {
+          $roleBackMap = [
+              'admin1'       => '/admin1/activities.php',
+              'admin2'       => '/admin2/activities.php',
+              'program_head' => '/program_head/dashboard.php',
+              'faculty'      => '/faculty/activities.php',
+          ];
+          $backUrl = BASE_URL . ($roleBackMap[$user['role']] ?? '/faculty/activities.php');
+      }
       ?>
       <a href="<?= $backUrl ?>" class="btn btn-outline btn-sm">← Back</a>
       <button type="button" id="exportPdfBtn" class="btn btn-outline btn-sm" onclick="exportProposalPdf()" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">

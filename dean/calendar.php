@@ -452,7 +452,7 @@ $todayYear  = (int)date('Y');
                     'proponent'     => $ev['faculty_name'] ?? 'Faculty Proponent',
                     'visibility'    => 'STI College',
                     'description'   => $ev['description'] ?? '',
-                    'viewUrl'       => BASE_URL . '/dean/view-activity.php?id=' . (int)$ev['id']
+                    'viewUrl'       => BASE_URL . '/dean/view-activity.php?id=' . (int)$ev['id'] . '&from=calendar'
                   ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP), ENT_QUOTES, 'UTF-8');
                 ?>
                   <div class="cal-event"
@@ -505,7 +505,7 @@ $todayYear  = (int)date('Y');
                   $resolvedStatus = resolveCalendarStatus($ev['status'], $ev['event_date'], $ev['end_date'] ?? null);
                   $cfg            = $statusConfig[$resolvedStatus] ?? $statusConfig['approved'];
                 ?>
-                  <div class="upcoming-item" onclick="location.href='<?= BASE_URL ?>/dean/view-activity.php?id=<?= $ev['id'] ?>'">
+                  <div class="upcoming-item" onclick="location.href='<?= BASE_URL ?>/dean/view-activity.php?id=<?= $ev['id'] ?>&from=calendar'">
                     <div class="upcoming-date-box">
                       <div class="month"><?= date('M', strtotime($ev['event_date'])) ?></div>
                       <div class="day"><?= date('j', strtotime($ev['event_date'])) ?></div>
@@ -572,7 +572,7 @@ $todayYear  = (int)date('Y');
       document.getElementById('popupStatus').textContent = status;
       document.getElementById('popupStatus').style.background = bg;
       document.getElementById('popupStatus').style.color = color;
-      document.getElementById('popupViewBtn').href = BASE_URL + '/dean/view-activity.php?id=' + id;
+      document.getElementById('popupViewBtn').href = BASE_URL + '/dean/view-activity.php?id=' + id + '&from=calendar';
 
       const venueRow = document.getElementById('popupVenueRow');
       document.getElementById('popupVenue').textContent = venue || 'Venue TBD';

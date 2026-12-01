@@ -118,7 +118,8 @@ if (in_array($activity['status'], ['submitted', 'under_review', 'resubmitted']))
     <div class="page-title">Activity Detail</div>
     <div class="topbar-right" style="display:flex;align-items:center;gap:10px;">
         <?php include __DIR__ . '/../includes/notification-topbar-widget.php'; ?>
-      <a href="<?= BASE_URL ?>/admin1/activities.php" class="btn btn-outline btn-sm">← Back</a>
+      <?php $a1ViewBack = (($_GET['from'] ?? '') === 'calendar') ? BASE_URL . '/admin1/calendar.php' : BASE_URL . '/admin1/activities.php'; ?>
+      <a href="<?= $a1ViewBack ?>" class="btn btn-outline btn-sm">← Back</a>
       <?php if (in_array($activity['status'], ['draft', 'returned_for_revision'], true) && canUserAccessActivity((int)$id, 'modify', (int)$user['id'], $user['role'], $user['dept'] ?? '')): ?>
         <a href="<?= BASE_URL ?>/faculty/proposal-edit.php?id=<?= $id ?>" class="btn btn-primary btn-sm">Edit Proposal</a>
       <?php endif; ?>
@@ -134,7 +135,7 @@ if (in_array($activity['status'], ['submitted', 'under_review', 'resubmitted']))
 
     <!-- Mobile Page Action Toolbar (Rendered cleanly below topbar on mobile) -->
     <div class="mobile-page-actions">
-      <a href="<?= BASE_URL ?>/admin1/activities.php" class="btn btn-outline btn-sm">← Back</a>
+      <a href="<?= $a1ViewBack ?>" class="btn btn-outline btn-sm">← Back</a>
       <?php if (in_array($activity['status'], ['draft', 'returned_for_revision'], true) && canUserAccessActivity((int)$id, 'modify', (int)$user['id'], $user['role'], $user['dept'] ?? '')): ?>
         <a href="<?= BASE_URL ?>/faculty/proposal-edit.php?id=<?= $id ?>" class="btn btn-primary btn-sm">Edit Proposal</a>
       <?php endif; ?>

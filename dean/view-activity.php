@@ -130,7 +130,8 @@ body, body *, h1, h2, h3, h4, h5, h6, .page-title, .card-header h2, .card-header
     <div class="page-title">Activity Detail</div>
     <div class="topbar-right">
         <?php include __DIR__ . '/../includes/notification-topbar-widget.php'; ?>
-      <a href="<?= BASE_URL ?>/dean/activities.php" class="btn btn-outline btn-sm">← Back</a>
+      <?php $deanViewBack = (($_GET['from'] ?? '') === 'calendar') ? BASE_URL . '/dean/calendar.php' : BASE_URL . '/dean/activities.php'; ?>
+      <a href="<?= $deanViewBack ?>" class="btn btn-outline btn-sm">← Back</a>
       <?php if ($activity['status'] === 'pending_final_approval'): ?>
         <a href="<?= BASE_URL ?>/dean/review.php?id=<?= $activity['id'] ?>" class="btn btn-primary btn-sm">Review Proposal</a>
       <?php endif; ?>
@@ -143,7 +144,7 @@ body, body *, h1, h2, h3, h4, h5, h6, .page-title, .card-header h2, .card-header
 
     <!-- Mobile Page Action Toolbar (Rendered cleanly below topbar on mobile) -->
     <div class="mobile-page-actions">
-      <a href="<?= BASE_URL ?>/dean/activities.php" class="btn btn-outline btn-sm">← Back</a>
+      <a href="<?= $deanViewBack ?>" class="btn btn-outline btn-sm">← Back</a>
       <?php if ($activity['status'] === 'pending_final_approval'): ?>
         <a href="<?= BASE_URL ?>/dean/review.php?id=<?= $activity['id'] ?>" class="btn btn-primary btn-sm">Review Proposal</a>
       <?php endif; ?>
