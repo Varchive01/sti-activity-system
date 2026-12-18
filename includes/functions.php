@@ -812,10 +812,15 @@ function parseTimeToMinutes(?string $timeStr): ?int
 
 /**
  * Validates a start and end time range for an activity schedule.
- * Rule: End time must be strictly later than start time on the same calendar day.
+ * Rules:
+ * - Events must be scheduled between 6:00 AM (360 min) and 8:00 PM (1200 min).
+ * - End time must be strictly later than start time on the same calendar day.
  */
 function validateScheduleTimeRange(?string $startTime, ?string $endTime, bool $isRequired = true): array
 {
+    $minMinutes = 360;  // 06:00 (6:00 AM)
+    $maxMinutes = 1200; // 20:00 (8:00 PM)
+
     $startTrimmed = trim((string)$startTime);
     $endTrimmed = trim((string)$endTime);
 
@@ -840,10 +845,28 @@ function validateScheduleTimeRange(?string $startTime, ?string $endTime, bool $i
         }
         // Incomplete draft with only end time
         $em = parseTimeToMinutes($endTrimmed);
+        if ($em === null) {
+            return [
+                'valid' => false,
+                'error' => 'End time is invalid.',
+                'code' => 'invalid_end',
+                'start_minutes' => null,
+                'end_minutes' => null
+            ];
+        }
+        if ($em < $minMinutes || $em > $maxMinutes) {
+            return [
+                'valid' => false,
+                'error' => 'Events must be scheduled between 6:00 AM and 8:00 PM.',
+                'code' => 'out_of_hours',
+                'start_minutes' => null,
+                'end_minutes' => $em
+            ];
+        }
         return [
-            'valid' => ($em !== null),
-            'error' => ($em === null) ? 'End time is invalid.' : null,
-            'code' => ($em === null) ? 'invalid_end' : null,
+            'valid' => true,
+            'error' => null,
+            'code' => null,
             'start_minutes' => null,
             'end_minutes' => $em
         ];
@@ -859,10 +882,28 @@ function validateScheduleTimeRange(?string $startTime, ?string $endTime, bool $i
         }
         // Incomplete draft with only start time
         $sm = parseTimeToMinutes($startTrimmed);
+        if ($sm === null) {
+            return [
+                'valid' => false,
+                'error' => 'Start time is invalid.',
+                'code' => 'invalid_start',
+                'start_minutes' => null,
+                'end_minutes' => null
+            ];
+        }
+        if ($sm < $minMinutes || $sm > $maxMinutes) {
+            return [
+                'valid' => false,
+                'error' => 'Events must be scheduled between 6:00 AM and 8:00 PM.',
+                'code' => 'out_of_hours',
+                'start_minutes' => $sm,
+                'end_minutes' => null
+            ];
+        }
         return [
-            'valid' => ($sm !== null),
-            'error' => ($sm === null) ? 'Start time is invalid.' : null,
-            'code' => ($sm === null) ? 'invalid_start' : null,
+            'valid' => true,
+            'error' => null,
+            'code' => null,
             'start_minutes' => $sm,
             'end_minutes' => null
         ];
@@ -883,6 +924,16 @@ function validateScheduleTimeRange(?string $startTime, ?string $endTime, bool $i
             'valid' => false,
             'error' => 'End time is invalid.',
             'code' => 'invalid_end'
+        ];
+    }
+
+    if ($startMinutes < $minMinutes || $startMinutes > $maxMinutes || $endMinutes < $minMinutes || $endMinutes > $maxMinutes) {
+        return [
+            'valid' => false,
+            'error' => 'Events must be scheduled between 6:00 AM and 8:00 PM.',
+            'code' => 'out_of_hours',
+            'start_minutes' => $startMinutes,
+            'end_minutes' => $endMinutes
         ];
     }
 
@@ -930,11 +981,11 @@ function validateScheduleRows(array $rows, bool $isRequired = true): array
 
 /**
  * Objective 6: Proposal Escalation Alerts Helper
- * 
+ *
  * Inspects pending proposals exceeding 3 days of inactivity (updated_at < NOW() - INTERVAL 3 DAY)
  * and dispatches escalation alerts (both in-app notification and email) to both the stalled reviewer
  * and the faculty proponent according to the workflow.
- * 
+ *
  * Deduplicates notifications so the same inactivity window does not generate repeated alerts.
  */
 function checkProposalEscalations(PDO $db, ?int $userId = null, ?string $role = null): array
@@ -1159,7 +1210,7 @@ function getUserNotifications(PDO $db, int $userId, int $limit = 10): array
             FROM notifications n
             LEFT JOIN activities a ON n.activity_id = a.id
             WHERE n.user_id = ?
-            ORDER BY n.created_at DESC
+            ORDER BY n.created_at DESC, n.id DESC
             LIMIT {$limit}
         ");
         $stmt->execute([$userId]);
@@ -1873,7 +1924,7 @@ if (!function_exists('buildAdmin2VisibleActivitySql')) {
      * 1. Unsubmitted drafts (unless Admin 2 is creator or active collaborator).
      * 2. Student Organization proposals still at Stage 1 (submitted, under_review, resubmitted) awaiting Admin 1 endorsement.
      * 3. Proposals returned for revision or rejected by the first reviewer (Admin 1) that never reached or were returned/rejected at Stage 1.
-     */
+ */
     function buildAdmin2VisibleActivitySql(int $admin2UserId, string $alias = 'a'): string
     {
         $uid = (int)$admin2UserId;
@@ -1911,7 +1962,7 @@ if (!function_exists('buildAdmin2VisibleActivitySql')) {
 if (!function_exists('buildAdmin1ScopeSql')) {
     /**
      * Base organization/proponent scope for Student Organization Head (Admin 1) review queues.
-     */
+ */
     function buildAdmin1ScopeSql(string $alias = 'a', string $userAlias = 'u'): string
     {
         return "{$alias}.source = 'student_org'";
@@ -1921,7 +1972,7 @@ if (!function_exists('buildAdmin1ScopeSql')) {
 if (!function_exists('buildAdmin1NotArchivedSql')) {
     /**
      * Archive visibility condition shared by Admin 1 dashboard cards and proposal lists.
-     */
+ */
     function buildAdmin1NotArchivedSql(PDO $db, string $alias = 'a'): string
     {
         if (function_exists('hasActivityArchiveColumn') && hasActivityArchiveColumn($db)) {
@@ -1936,7 +1987,7 @@ if (!function_exists('buildAdmin1AllActivitiesWhereSql')) {
      * Unified visibility filter for Admin 1 "All Activities" / "Total Proposals" card and list.
      * Strictly scoped to Student Organization proposals (excluding drafts and archived items);
      * Admin 1's own personal/faculty proposals live under "My Proposals" (faculty/activities.php).
-     */
+ */
     function buildAdmin1AllActivitiesWhereSql(int $admin1UserId, PDO $db, string $alias = 'a'): string
     {
         $notArchived = buildAdmin1NotArchivedSql($db, $alias);
@@ -1948,11 +1999,18 @@ if (!function_exists('buildAdmin1StatusWhereSql')) {
     /**
      * Unified status + scope + archive filter for Admin 1 dashboard summary cards and sub-pages
      * (pending, approved, returned, rejected) so card counts always match list row counts.
-     */
-    function buildAdmin1StatusWhereSql(string $category, PDO $db, string $alias = 'a', string $userAlias = 'u'): string
+ */
+    function buildAdmin1StatusWhereSql(string $category, PDO $db, string $alias = 'a', string $userAlias = 'u', ?int $excludeUserId = null): string
     {
         $scope = buildAdmin1ScopeSql($alias, $userAlias);
         $notArchived = buildAdmin1NotArchivedSql($db, $alias);
+        if ($excludeUserId === null && function_exists('currentUser')) {
+            $curr = currentUser();
+            if (($curr['role'] ?? '') === 'admin1') {
+                $excludeUserId = (int)($curr['id'] ?? 0);
+            }
+        }
+        $excludeSelf = ($excludeUserId && $excludeUserId > 0) ? " AND {$alias}.faculty_id != " . (int)$excludeUserId : '';
         $statusMap = [
             'pending'  => "{$alias}.status IN ('under_review', 'submitted', 'resubmitted')",
             'approved' => "{$alias}.status IN ('approved', 'endorsed', 'pending_final_approval', 'pending_dean_approval', 'completed')",
@@ -1960,14 +2018,14 @@ if (!function_exists('buildAdmin1StatusWhereSql')) {
             'rejected' => "{$alias}.status = 'rejected'",
         ];
         $statusSql = $statusMap[$category] ?? '1=0';
-        return "{$scope} AND {$statusSql} AND {$notArchived}";
+        return "{$scope} AND {$statusSql} AND {$notArchived}{$excludeSelf}";
     }
 }
 
 if (!function_exists('buildActivityNotArchivedSql')) {
     /**
      * Global archive visibility condition shared across all role dashboards and list pages.
-     */
+ */
     function buildActivityNotArchivedSql(PDO $db, string $alias = 'a'): string
     {
         return buildAdmin1NotArchivedSql($db, $alias);
@@ -1977,7 +2035,7 @@ if (!function_exists('buildActivityNotArchivedSql')) {
 if (!function_exists('buildFacultyVisibleScopeSql')) {
     /**
      * Base ownership / collaborator / assigned-task scope for Faculty & Program Head personal lists.
-     */
+ */
     function buildFacultyVisibleScopeSql(int $userId, PDO $db, string $alias = 'a', bool $includeAssignedTasks = true): string
     {
         $uid = (int)$userId;
@@ -1995,7 +2053,7 @@ if (!function_exists('buildFacultyVisibleScopeSql')) {
 if (!function_exists('buildFacultyCategoryWhereSql')) {
     /**
      * Unified status + ownership + archive filter for Faculty & Program Head dashboard cards and sub-pages.
-     */
+ */
     function buildFacultyCategoryWhereSql(string $category, int $userId, PDO $db, string $alias = 'a'): string
     {
         $uid = (int)$userId;
@@ -2027,25 +2085,27 @@ if (!function_exists('buildFacultyCategoryWhereSql')) {
 if (!function_exists('buildAdmin2CategoryWhereSql')) {
     /**
      * Unified status + visibility + archive filter for Admin 2 dashboard cards and sub-pages.
-     */
+ */
     function buildAdmin2CategoryWhereSql(string $category, int $admin2UserId, PDO $db, string $alias = 'a', string $userAlias = 'u'): string
     {
-        $visible = buildAdmin2VisibleActivitySql((int)$admin2UserId, $alias);
+        $uid = (int)$admin2UserId;
+        $visible = buildAdmin2VisibleActivitySql($uid, $alias);
         $notArchived = buildActivityNotArchivedSql($db, $alias);
+        $excludeSelf = "{$alias}.faculty_id != {$uid}";
 
         switch ($category) {
             case 'total':
-                return "{$visible} AND {$notArchived}";
+                return "{$visible} AND {$excludeSelf} AND {$notArchived}";
             case 'pending':
-                return "(({$alias}.source = 'faculty' AND {$alias}.status IN ('submitted', 'under_review', 'resubmitted')) OR {$alias}.status = 'endorsed') AND {$notArchived}";
+                return "(({$alias}.source = 'faculty' AND {$alias}.status IN ('submitted', 'under_review', 'resubmitted')) OR {$alias}.status = 'endorsed') AND {$excludeSelf} AND {$notArchived}";
             case 'approved':
-                return "{$visible} AND {$alias}.status = 'approved' AND {$notArchived}";
+                return "{$visible} AND {$alias}.status = 'approved' AND {$excludeSelf} AND {$notArchived}";
             case 'returned':
-                return "{$visible} AND {$alias}.status = 'returned_for_revision' AND {$notArchived}";
+                return "{$visible} AND {$alias}.status = 'returned_for_revision' AND {$excludeSelf} AND {$notArchived}";
             case 'rejected':
-                return "{$visible} AND {$alias}.status = 'rejected' AND {$notArchived}";
+                return "{$visible} AND {$alias}.status = 'rejected' AND {$excludeSelf} AND {$notArchived}";
             case 'completed':
-                return "{$visible} AND {$alias}.status = 'completed' AND {$notArchived}";
+                return "{$visible} AND {$alias}.status = 'completed' AND {$excludeSelf} AND {$notArchived}";
             default:
                 return '1=0';
         }
@@ -2055,7 +2115,7 @@ if (!function_exists('buildAdmin2CategoryWhereSql')) {
 if (!function_exists('buildDeanCategoryWhereSql')) {
     /**
      * Unified status + visibility + archive filter for Dean dashboard cards and sub-pages.
-     */
+ */
     function buildDeanCategoryWhereSql(string $category, int $deanUserId, PDO $db, string $alias = 'a'): string
     {
         $uid = (int)$deanUserId;
@@ -2391,9 +2451,7 @@ function requireActivityAccess(int $activityId, string $action = 'view'): void
     }
 }
 
-// ══════════════════════════════════════════════════════════════════════════════
-// COLLABORATIVE PROPOSAL FUNCTIONS (TASK 14)
-// ══════════════════════════════════════════════════════════════════════════════
+// COLLABORATIVE PROPOSAL FUNCTIONS
 
 if (!function_exists('formatCollaboratorRole')) {
     function formatCollaboratorRole(?string $role = 'contributor'): string {
@@ -2405,12 +2463,12 @@ if (!function_exists('formatCollaboratorRole')) {
             case 'editor':
             case 'co_author':
             case 'co-author':
-                return 'Can Edit';
+                return 'Collaborator (Can Edit)';
             case 'can_view':
             case 'viewer':
             case 'contributor':
             default:
-                return 'Can View';
+                return 'Collaborator (Can View)';
         }
     }
 }
@@ -2463,9 +2521,10 @@ if (!function_exists('getRoleReportTitle')) {
 
 if (!function_exists('getProposalCollaborators')) {
     /**
-     * Retrieves all collaborators for an activity, including the proposal owner.
+     * Retrieves active assigned collaborators for an activity, strictly excluding the proposal owner
+     * unless $includeOwner is explicitly requested (e.g., for internal change notifications).
      */
-    function getProposalCollaborators(int $activityId, ?PDO $db = null): array {
+    function getProposalCollaborators(int $activityId, ?PDO $db = null, bool $includeOwner = false): array {
         if ($activityId <= 0) return [];
         $db = $db ?? (function_exists('getDB') ? getDB() : null);
         if (!$db) return [];
@@ -2482,28 +2541,32 @@ if (!function_exists('getProposalCollaborators')) {
         $owner = $actStmt->fetch(PDO::FETCH_ASSOC);
         if (!$owner) return [];
 
+        $ownerId  = (int)$owner['faculty_id'];
+        $ownerKey = function_exists('cleanFacultyNameKey') ? cleanFacultyNameKey((string)$owner['name']) : strtolower(trim((string)$owner['name']));
+        $seenKeys = $ownerKey !== '' ? [$ownerKey => true] : [];
         $collaborators = [];
 
-        // Add owner as the first collaborator
-        $collaborators[] = [
-            'id'             => 0,
-            'activity_id'    => $activityId,
-            'user_id'        => (int)$owner['faculty_id'],
-            'role'           => 'owner',
-            'role_label'     => 'Proposal Owner',
-            'name'           => $owner['name'],
-            'email'          => $owner['email'],
-            'department'     => $owner['department'],
-            'system_role'    => $owner['system_role'],
-            'added_by'       => (int)$owner['faculty_id'],
-            'added_by_name'  => $owner['name'],
-            'added_at'       => null,
-            'is_owner'       => true,
-            'can_remove'     => false,
-            'status'         => 'active'
-        ];
+        if ($includeOwner) {
+            $collaborators[] = [
+                'id'             => 0,
+                'activity_id'    => $activityId,
+                'user_id'        => $ownerId,
+                'role'           => 'owner',
+                'role_label'     => 'Proposal Owner',
+                'name'           => $owner['name'],
+                'email'          => $owner['email'],
+                'department'     => $owner['department'],
+                'system_role'    => $owner['system_role'],
+                'added_by'       => $ownerId,
+                'added_by_name'  => $owner['name'],
+                'added_at'       => null,
+                'is_owner'       => true,
+                'can_remove'     => false,
+                'status'         => 'active'
+            ];
+        }
 
-        // 2. Fetch assigned collaborators from proposal_collaborators
+        // 2. Fetch assigned collaborators from proposal_collaborators (strictly excluding owner)
         try {
             $collabStmt = $db->prepare("
                 SELECT pc.id, pc.activity_id, pc.user_id, pc.role, pc.added_by, pc.added_at, pc.status,
@@ -2512,19 +2575,34 @@ if (!function_exists('getProposalCollaborators')) {
                 FROM proposal_collaborators pc
                 JOIN users u ON pc.user_id = u.id
                 LEFT JOIN users ab ON pc.added_by = ab.id
-                WHERE pc.activity_id = ? AND pc.status = 'active' AND pc.user_id != ?
+                WHERE pc.activity_id = ?
+                  AND COALESCE(pc.status, 'active') = 'active'
+                  AND pc.user_id != ?
+                  AND LOWER(COALESCE(pc.role, '')) != 'owner'
                 ORDER BY pc.added_at ASC, pc.id ASC
             ");
-            $collabStmt->execute([$activityId, (int)$owner['faculty_id']]);
+            $collabStmt->execute([$activityId, $ownerId]);
             $rows = $collabStmt->fetchAll(PDO::FETCH_ASSOC);
 
             foreach ($rows as $r) {
+                $rUid = (int)$r['user_id'];
+                if ($rUid <= 0 || $rUid === $ownerId) continue;
+                $rKey = function_exists('cleanFacultyNameKey') ? cleanFacultyNameKey((string)($r['name'] ?? '')) : strtolower(trim((string)($r['name'] ?? '')));
+                if ($rKey !== '' && isset($seenKeys[$rKey])) {
+                    continue;
+                }
+                if ($rKey !== '') $seenKeys[$rKey] = true;
+
+                $collabRole = strtolower(trim((string)($r['role'] ?? 'contributor')));
+                if ($collabRole === 'owner' || $collabRole === '') {
+                    $collabRole = 'contributor';
+                }
                 $collaborators[] = [
                     'id'             => (int)$r['id'],
                     'activity_id'    => $activityId,
-                    'user_id'        => (int)$r['user_id'],
-                    'role'           => $r['role'],
-                    'role_label'     => formatCollaboratorRole($r['role']),
+                    'user_id'        => $rUid,
+                    'role'           => $collabRole,
+                    'role_label'     => formatCollaboratorRole($collabRole),
                     'name'           => $r['name'],
                     'email'          => $r['email'],
                     'department'     => $r['department'],
@@ -2592,7 +2670,7 @@ if (!function_exists('cleanFacultyNameKey')) {
     /**
      * Normalizes a faculty member's name for comparison and deduplication:
      * strips common academic titles, professional suffixes, middle initials, and non-alphanumeric characters.
-     */
+ */
     function cleanFacultyNameKey(string $name): string {
         $clean = preg_replace('/\b(Mr|Ms|Mrs|Dr|Prof|Dean|Atty|Engr|LPT|MAEd|PE|RN|MBA)\b\.?/i', '', $name);
         $clean = preg_replace('/\b[a-zA-Z]\b\.?/i', ' ', $clean);
@@ -2607,7 +2685,7 @@ if (!function_exists('cleanFacultyNameKey')) {
 if (!function_exists('normalizeFacultyDepartment')) {
     /**
      * Standardizes department names to official department labels (e.g. 'IT Department', 'THM Department', 'G.E. Department').
-     */
+ */
     function normalizeFacultyDepartment(?string $dept): string {
         $d = trim($dept ?? '');
         if ($d === '' || strcasecmp($d, 'general') === 0) {
@@ -2633,7 +2711,7 @@ if (!function_exists('getOfficialFacultyRoster')) {
     /**
      * Official 28 faculty members transcribed from the STI College Marikina organizational charts.
      * Excludes Dr. Frederic D. Yulo (Dean).
-     */
+ */
     function getOfficialFacultyRoster(): array {
         return [
             'IT Department' => [
@@ -2680,7 +2758,7 @@ if (!function_exists('getEligibleFacultyMembers')) {
      * Includes active faculty, program heads, Student Organization Head (admin1),
      * and Events Committee Head (admin2) from database records.
      * Excludes test, dummy, and Dean accounts, and strictly deduplicates each person.
-     */
+ */
     function getEligibleFacultyMembers(?PDO $db = null): array {
         $db = $db ?? (function_exists('getDB') ? getDB() : null);
         if (!$db) return [];
@@ -2702,8 +2780,18 @@ if (!function_exists('getEligibleFacultyMembers')) {
             }
         }
 
+        static $hasIsActiveCol = null;
+        if ($hasIsActiveCol === null) {
+            try {
+                $acCheck = $db->query("SHOW COLUMNS FROM users LIKE 'is_active'")->fetch();
+                $hasIsActiveCol = !empty($acCheck);
+            } catch (\Throwable $e) {
+                $hasIsActiveCol = false;
+            }
+        }
+
         $sql = "
-            SELECT id, name, email, department, role" . ($hasStatusCol ? ", status" : "") . "
+            SELECT id, name, email, department, role" . ($hasStatusCol ? ", status" : "") . ($hasIsActiveCol ? ", COALESCE(is_active, 1) AS is_active" : "") . "
             FROM users 
             WHERE role IN ('faculty', 'program_head', 'admin1', 'admin2')
               AND LOWER(name) NOT LIKE '%bad email%'
@@ -2712,7 +2800,6 @@ if (!function_exists('getEligibleFacultyMembers')) {
               AND LOWER(name) NOT LIKE '%dummy%'
               AND LOWER(name) NOT LIKE '%test%'
               AND LOWER(name) NOT LIKE '%frederic%yulo%'
-              AND LOWER(TRIM(name)) NOT IN ('van', 'rain', 'hilary', 'shaira')
               AND email NOT LIKE '%@invalid%'
               AND email NOT LIKE '%@test.com%'
               AND email NOT LIKE 'simulated_%'
@@ -2720,6 +2807,9 @@ if (!function_exists('getEligibleFacultyMembers')) {
         ";
         if ($hasStatusCol) {
             $sql .= " AND (status = 'active' OR status IS NULL) ";
+        }
+        if ($hasIsActiveCol) {
+            $sql .= " AND COALESCE(is_active, 1) = 1 ";
         }
         $sql .= " ORDER BY 
             CASE WHEN email LIKE '%@marikina.sti.edu.ph' OR email LIKE '%@sti.edu%' THEN 0 ELSE 1 END ASC,
@@ -2760,7 +2850,7 @@ if (!function_exists('getEligibleFacultyMembers')) {
                 'faculty'      => 'Faculty'
             ];
 
-            $excludedNames = ['van', 'rain', 'hilary', 'shaira', 'fredericyulo', 'drfredericyulo'];
+            $excludedNames = ['fredericyulo', 'drfredericyulo'];
             $uniqueList = [];
             $seenIds    = [];
             $seenKeys   = []; // cleanKey => index in $uniqueList
@@ -2813,8 +2903,10 @@ if (!function_exists('getEligibleFacultyMembers')) {
                         $canonicalDept = function_exists('normalizeFacultyDepartment')
                             ? normalizeFacultyDepartment($rawDept)
                             : $rawDept;
+                    } elseif (preg_match('/administration/i', $rawDept)) {
+                        $canonicalDept = 'Administration';
                     } else {
-                        $canonicalDept = 'G.E. Department';
+                        $canonicalDept = 'Other Faculty';
                     }
                 }
 
@@ -2881,7 +2973,7 @@ if (!function_exists('ensureOfficialFacultyAccountsExist')) {
     /**
      * Globally ensures all 28 official faculty members from the STI organizational charts
      * have active user accounts in the database so all names are clickable in contributor selection.
-     */
+ */
     function ensureOfficialFacultyAccountsExist(?PDO $db = null): void {
         $db = $db ?? (function_exists('getDB') ? getDB() : null);
         if (!$db) return;
@@ -2992,8 +3084,8 @@ if (!function_exists('getEligibleFacultyForDropdown')) {
      * - Already assigned collaborators appear as disabled options labeled "Already Assigned".
      * - Completely excludes Dr. Frederic D. Yulo.
      * - Deduplicates accounts and eliminates test accounts.
-     */
-    function getEligibleFacultyForDropdown(?PDO $db = null, array $excludeIds = [], string $search = ''): array {
+ */
+    function getEligibleFacultyForDropdown(?PDO $db = null, array $excludeIds = [], string $search = '', ?int $ownerId = null): array {
         $db = $db ?? (function_exists('getDB') ? getDB() : null);
         if (!$db) return [];
         if (function_exists('ensureOfficialFacultyAccountsExist')) {
@@ -3001,8 +3093,32 @@ if (!function_exists('getEligibleFacultyForDropdown')) {
         }
 
         $cleanExcludeIds = array_unique(array_filter(array_map('intval', $excludeIds)));
+        $ownerUid = (int)($ownerId ?? 0);
+        $ownerKey = '';
+        if ($ownerUid > 0) {
+            try {
+                $owStmt = $db->prepare("SELECT name FROM users WHERE id = ? LIMIT 1");
+                $owStmt->execute([$ownerUid]);
+                $owName = trim((string)$owStmt->fetchColumn());
+                if ($owName !== '') {
+                    $ownerKey = cleanFacultyNameKey($owName);
+                }
+            } catch (\Throwable $e) {}
+        }
+        $excludeKeys = [];
+        if (!empty($cleanExcludeIds)) {
+            try {
+                $ph = implode(',', array_fill(0, count($cleanExcludeIds), '?'));
+                $exStmt = $db->prepare("SELECT id, name FROM users WHERE id IN ({$ph})");
+                $exStmt->execute(array_values($cleanExcludeIds));
+                foreach ($exStmt->fetchAll(PDO::FETCH_ASSOC) as $exRow) {
+                    $ek = cleanFacultyNameKey((string)($exRow['name'] ?? ''));
+                    if ($ek !== '') $excludeKeys[$ek] = true;
+                }
+            } catch (\Throwable $e) {}
+        }
 
-        // Check if status column exists in users table
+        // Check if status and is_active columns exist in users table
         static $hasStatusCol = null;
         if ($hasStatusCol === null) {
             try {
@@ -3013,20 +3129,34 @@ if (!function_exists('getEligibleFacultyForDropdown')) {
             }
         }
 
+        static $hasIsActiveCol = null;
+        if ($hasIsActiveCol === null) {
+            try {
+                $acCheck = $db->query("SHOW COLUMNS FROM users LIKE 'is_active'")->fetch();
+                $hasIsActiveCol = !empty($acCheck);
+            } catch (\Throwable $e) {
+                $hasIsActiveCol = false;
+            }
+        }
+
         // Fetch users from database, excluding test accounts and Dr. Frederic D. Yulo
         $sql = "
-            SELECT id, name, email, department, role" . ($hasStatusCol ? ", status" : "") . "
+            SELECT id, name, email, department, role" . ($hasStatusCol ? ", status" : "") . ($hasIsActiveCol ? ", COALESCE(is_active, 1) AS is_active" : "") . "
             FROM users 
             WHERE LOWER(name) NOT LIKE '%bad email%'
               AND LOWER(name) NOT LIKE '%unrelated%'
               AND LOWER(name) NOT LIKE '%placeholder%'
               AND LOWER(name) NOT LIKE '%dummy%'
               AND LOWER(name) NOT LIKE '%test%'
-              AND LOWER(TRIM(name)) NOT IN ('van', 'rain', 'hilary', 'shaira')
               AND email NOT LIKE '%@invalid%'
               AND email NOT LIKE 'simulated_%'
               AND email NOT LIKE 'fac_unrelated_%'
-            ORDER BY (CASE WHEN email LIKE '%@sti.edu%' OR email LIKE '%@marikina.sti.edu.ph%' THEN 0 ELSE 1 END) ASC, id ASC
+            ORDER BY (CASE
+                        WHEN LOWER(email) IN ('faculty@sti.edu','dave@sti.edu','tan@sti.edu','aldwin@sti.edu','arjay@sti.edu','ian@sti.edu') THEN 0
+                        WHEN email LIKE '%@marikina.sti.edu.ph%' THEN 1
+                        WHEN email LIKE '%@sti.edu%' THEN 2
+                        ELSE 3
+                      END) ASC, id ASC
         ";
 
         try {
@@ -3048,6 +3178,8 @@ if (!function_exists('getEligibleFacultyForDropdown')) {
         $roster = getOfficialFacultyRoster();
         $search = trim($search);
         $cleanList = [];
+        $matchedUserIds = [];
+        $matchedKeys = [];
 
         foreach ($roster as $dept => $names) {
             foreach ($names as $officialName) {
@@ -3058,6 +3190,7 @@ if (!function_exists('getEligibleFacultyForDropdown')) {
                 }
 
                 $offKey = cleanFacultyNameKey($officialName);
+                $matchedKeys[$offKey] = true;
                 $matchedUser = null;
 
                 // 1. Exact normalized match
@@ -3093,8 +3226,12 @@ if (!function_exists('getEligibleFacultyForDropdown')) {
                         'display_text' => "{$officialName} ({$dept}) — Account Not Registered"
                     ];
                 } else {
+                    $matchedUserIds[(int)$matchedUser['id']] = true;
+                    $matchedKeys[cleanFacultyNameKey($matchedUser['name'])] = true;
+
                     $userStatus = $hasStatusCol ? ($matchedUser['status'] ?? 'active') : 'active';
-                    if ($userStatus !== 'active') {
+                    $userActiveFlag = $hasIsActiveCol ? ((int)($matchedUser['is_active'] ?? 1) === 1) : true;
+                    if ($userStatus !== 'active' || !$userActiveFlag) {
                         $cleanList[] = [
                             'id'           => null,
                             'name'         => $officialName,
@@ -3105,6 +3242,13 @@ if (!function_exists('getEligibleFacultyForDropdown')) {
                             'disabled'     => true,
                             'display_text' => "{$officialName} ({$dept}) — Account Inactive"
                         ];
+                        continue;
+                    }
+
+                    $isMatchedOwner = ($ownerUid > 0 && (int)$matchedUser['id'] === $ownerUid)
+                        || ($ownerKey !== '' && ($offKey === $ownerKey || cleanFacultyNameKey($matchedUser['name']) === $ownerKey));
+                    if ($isMatchedOwner) {
+                        // Never list the proposal owner in the Add Collaborator dropdown
                         continue;
                     }
 
@@ -3121,7 +3265,7 @@ if (!function_exists('getEligibleFacultyForDropdown')) {
                             'disabled'     => true,
                             'display_text' => "{$officialName} ({$dept}) — Not Eligible"
                         ];
-                    } elseif (in_array((int)$matchedUser['id'], $cleanExcludeIds, true)) {
+                    } elseif (in_array((int)$matchedUser['id'], $cleanExcludeIds, true) || isset($excludeKeys[$offKey]) || isset($excludeKeys[cleanFacultyNameKey($matchedUser['name'])])) {
                         // Excluded: Proposal Owner or already active collaborator on this proposal
                         $cleanList[] = [
                             'id'           => null,
@@ -3150,7 +3294,135 @@ if (!function_exists('getEligibleFacultyForDropdown')) {
             }
         }
 
-        return $cleanList;
+        // Dynamically include all active eligible users from live `users` table (e.g. newly added by System Admin)
+        foreach ($validUsers as $u) {
+            $uid = (int)($u['id'] ?? 0);
+            if ($uid <= 0 || isset($matchedUserIds[$uid])) {
+                continue;
+            }
+            $uRole = strtolower(trim((string)($u['role'] ?? '')));
+            if (!in_array($uRole, ['faculty', 'program_head', 'admin1', 'admin2'], true)) {
+                continue;
+            }
+            $userStatus = $hasStatusCol ? ($u['status'] ?? 'active') : 'active';
+            $userActiveFlag = $hasIsActiveCol ? ((int)($u['is_active'] ?? 1) === 1) : true;
+            if ($userStatus !== 'active' || !$userActiveFlag) {
+                continue;
+            }
+
+            $uName = trim((string)($u['name'] ?? ''));
+            if ($uName === '') {
+                continue;
+            }
+            $uKey = cleanFacultyNameKey($uName);
+            if ($uKey !== '' && isset($matchedKeys[$uKey])) {
+                continue;
+            }
+            // Fuzzy deduplicate against roster names to avoid adding duplicate rows for org-chart faculty
+            $isRosterDup = false;
+            if ($uKey !== '') {
+                foreach ($roster as $rNames) {
+                    foreach ($rNames as $rName) {
+                        $pct = 0.0;
+                        similar_text($uKey, cleanFacultyNameKey($rName), $pct);
+                        if ($pct >= 85) {
+                            $isRosterDup = true;
+                            break 2;
+                        }
+                    }
+                }
+            }
+            if ($isRosterDup) {
+                continue;
+            }
+            if ($uKey !== '') {
+                $matchedKeys[$uKey] = true;
+            }
+            $matchedUserIds[$uid] = true;
+
+            $rawDept = trim((string)($u['department'] ?? ''));
+            if ($rawDept === '') {
+                $deptLabel = 'Other Faculty';
+            } elseif (preg_match('/administration/i', $rawDept)) {
+                $deptLabel = 'Administration';
+            } else {
+                $deptLabel = normalizeFacultyDepartment($rawDept);
+            }
+
+            if ($search !== '') {
+                if (stripos($uName, $search) === false && stripos($deptLabel, $search) === false) {
+                    continue;
+                }
+            }
+
+            if (($ownerUid > 0 && $uid === $ownerUid) || ($ownerKey !== '' && $uKey === $ownerKey)) {
+                // Never list the proposal owner in the Add Collaborator dropdown
+                continue;
+            }
+
+            if (in_array($uid, $cleanExcludeIds, true) || ($uKey !== '' && isset($excludeKeys[$uKey]))) {
+                $cleanList[] = [
+                    'id'           => null,
+                    'name'         => $uName,
+                    'department'   => $deptLabel,
+                    'role'         => $uRole,
+                    'status'       => 'already_assigned',
+                    'status_label' => 'Already Assigned',
+                    'disabled'     => true,
+                    'display_text' => "{$uName} ({$deptLabel}) — Already Assigned"
+                ];
+            } else {
+                $cleanList[] = [
+                    'id'           => $uid,
+                    'name'         => $uName,
+                    'department'   => $deptLabel,
+                    'role'         => $uRole,
+                    'status'       => 'eligible',
+                    'status_label' => null,
+                    'disabled'     => false,
+                    'display_text' => "{$uName} ({$deptLabel})"
+                ];
+            }
+        }
+
+        // Keep department optgroups contiguous so UI renders one <optgroup> per department
+        $deptOrder = [
+            'IT Department'   => 1,
+            'THM Department'  => 2,
+            'G.E. Department' => 3,
+            'Administration'  => 4,
+            'Other Faculty'   => 5,
+        ];
+        $grouped = [];
+        foreach ($cleanList as $item) {
+            $d = $item['department'] ?: 'Other Faculty';
+            $grouped[$d][] = $item;
+        }
+        uksort($grouped, function (string $a, string $b) use ($deptOrder): int {
+            $pa = $deptOrder[$a] ?? 10;
+            $pb = $deptOrder[$b] ?? 10;
+            if ($pa !== $pb) return $pa <=> $pb;
+            return strcasecmp($a, $b);
+        });
+        $sortedList = [];
+        foreach ($grouped as $items) {
+            foreach ($items as $item) {
+                $sortedList[] = $item;
+            }
+        }
+
+        return $sortedList;
+    }
+}
+
+if (!function_exists('isProposalEditableStatus')) {
+    /**
+     * Returns true when an activity proposal status permits collaborative editing and
+     * adding/updating/removing faculty collaborators (aligned with proposal-edit.php).
+     */
+    function isProposalEditableStatus(?string $status): bool {
+        $norm = strtolower(trim((string)$status));
+        return in_array($norm, ['draft', 'returned_for_revision', 'submitted', ''], true);
     }
 }
 
@@ -3168,7 +3440,7 @@ if (!function_exists('addProposalCollaborator')) {
         }
 
         // Only editable proposals can have collaborators added
-        if (!in_array($activity['status'], ['draft', 'returned_for_revision'], true)) {
+        if (!isProposalEditableStatus($activity['status'] ?? '')) {
             return ['success' => false, 'error' => 'Cannot add collaborators: This proposal is currently locked under review or completed.'];
         }
 
@@ -3259,7 +3531,7 @@ if (!function_exists('addProposalCollaborator')) {
         $roleLabel = formatCollaboratorRole($cleanRole);
         logProposalContribution($activityId, $addedBy, 'added_collaborator', 'Collaborators', "Added {$targetUser['name']} as {$roleLabel}", $db);
 
-        // 5. Dispatch real-time in-system & email notifications (Task 18)
+        // 5. Dispatch real-time in-system & email notifications
         try {
             if (function_exists('dispatchCollaboratorNotification')) {
                 dispatchCollaboratorNotification($activityId, $addedBy, 'collaborator_added', [
@@ -3284,6 +3556,91 @@ if (!function_exists('addProposalCollaborator')) {
             'role_label' => $roleLabel
         ];
     }
+
+    /**
+     * Update an active collaborator's role on an editable proposal.
+ */
+    function updateProposalCollaboratorRole(int $activityId, int $targetUserId, string $role, int $updatedBy, ?PDO $db = null): array {
+        $db = $db ?? (function_exists('getDB') ? getDB() : null);
+        if (!$db) return ['success' => false, 'error' => 'Database unavailable.'];
+
+        $actStmt = $db->prepare("SELECT id, faculty_id, title, status FROM activities WHERE id = ? LIMIT 1");
+        $actStmt->execute([$activityId]);
+        $activity = $actStmt->fetch(PDO::FETCH_ASSOC);
+        if (!$activity) {
+            return ['success' => false, 'error' => 'Activity proposal not found.'];
+        }
+
+        if (!isProposalEditableStatus($activity['status'] ?? '')) {
+            return ['success' => false, 'error' => 'Cannot update collaborator role: This proposal is currently locked under review or completed.'];
+        }
+
+        $ownerId = (int)$activity['faculty_id'];
+        $userRole = null;
+        if (function_exists('currentUser')) {
+            $cur = currentUser();
+            $userRole = $cur['role'] ?? null;
+        }
+        $isAuthorized = ($updatedBy === $ownerId || in_array($userRole, ['program_head', 'dean', 'admin1', 'admin2'], true));
+        if (!$isAuthorized) {
+            return ['success' => false, 'error' => 'Unauthorized: Only the proposal owner or authorized leads may update collaborator roles.'];
+        }
+
+        if ($targetUserId === $ownerId) {
+            return ['success' => false, 'error' => 'The proposal owner role cannot be changed.'];
+        }
+
+        $roleNorm = strtolower(trim((string)$role));
+        $cleanRole = in_array($roleNorm, ['can_edit', 'editor', 'co_author', 'co-author'], true)
+            ? 'co_author'
+            : 'contributor';
+
+        $checkStmt = $db->prepare("
+            SELECT pc.id, pc.role, u.name
+            FROM proposal_collaborators pc
+            JOIN users u ON pc.user_id = u.id
+            WHERE pc.activity_id = ? AND pc.user_id = ? AND pc.status = 'active'
+            LIMIT 1
+        ");
+        $checkStmt->execute([$activityId, $targetUserId]);
+        $existing = $checkStmt->fetch(PDO::FETCH_ASSOC);
+        if (!$existing) {
+            return ['success' => false, 'error' => 'Collaborator not found on this proposal.'];
+        }
+
+        $roleLabel = formatCollaboratorRole($cleanRole);
+        if ($existing['role'] === $cleanRole) {
+            return [
+                'success'    => true,
+                'message'    => "{$existing['name']} already has the {$roleLabel} role.",
+                'user_id'    => $targetUserId,
+                'name'       => $existing['name'],
+                'role'       => $cleanRole,
+                'role_label' => $roleLabel
+            ];
+        }
+
+        $upd = $db->prepare("UPDATE proposal_collaborators SET role = ? WHERE id = ?");
+        $upd->execute([$cleanRole, (int)$existing['id']]);
+
+        logProposalContribution(
+            $activityId,
+            $updatedBy,
+            'updated_collaborator_role',
+            'Collaborators',
+            "Changed {$existing['name']}'s role to {$roleLabel}",
+            $db
+        );
+
+        return [
+            'success'    => true,
+            'message'    => "Updated {$existing['name']}'s role to {$roleLabel}.",
+            'user_id'    => $targetUserId,
+            'name'       => $existing['name'],
+            'role'       => $cleanRole,
+            'role_label' => $roleLabel
+        ];
+    }
 }
 
 if (!function_exists('removeProposalCollaborator')) {
@@ -3298,7 +3655,7 @@ if (!function_exists('removeProposalCollaborator')) {
             return ['success' => false, 'error' => 'Activity proposal not found.'];
         }
 
-        if (!in_array($activity['status'], ['draft', 'returned_for_revision'], true)) {
+        if (!isProposalEditableStatus($activity['status'] ?? '')) {
             return ['success' => false, 'error' => 'Cannot remove collaborators: This proposal is currently locked under review or completed.'];
         }
 
@@ -3329,7 +3686,7 @@ if (!function_exists('removeProposalCollaborator')) {
 
         logProposalContribution($activityId, $removedBy, 'removed_collaborator', 'Collaborators', "Removed {$targetName} from proposal collaborators", $db);
 
-        // Dispatch real-time in-system & email notifications (Task 18)
+        // Dispatch real-time in-system & email notifications
         try {
             if (function_exists('dispatchCollaboratorNotification')) {
                 dispatchCollaboratorNotification($activityId, $removedBy, 'collaborator_removed', [
@@ -3394,7 +3751,7 @@ if (!function_exists('getProposalContributionLogs')) {
 
 if (!function_exists('dispatchCollaboratorNotification')) {
     /**
-     * Dispatches real-time in-system and email notifications for collaborative proposal events (Task 18).
+     * Dispatches real-time in-system and email notifications for collaborative proposal events.
      *
      * @param int $activityId Proposal ID
      * @param int $actorId ID of user performing the action (strictly excluded from receiving self-notifications)
@@ -3411,7 +3768,7 @@ if (!function_exists('dispatchCollaboratorNotification')) {
      *      - event_key (string)
      * @param PDO|null $db
      * @return array Summary of dispatch results ['in_system_count' => int, 'email_count' => int, 'skipped_count' => int, 'recipients' => array]
-     */
+ */
     function dispatchCollaboratorNotification(
         int $activityId,
         int $actorId,
@@ -3448,8 +3805,8 @@ if (!function_exists('dispatchCollaboratorNotification')) {
             }
         }
 
-        // 3. Resolve active collaborators list (includes Owner)
-        $collaborators = getProposalCollaborators($activityId, $db);
+        // 3. Resolve active collaborators list (including Owner for internal change notifications)
+        $collaborators = getProposalCollaborators($activityId, $db, true);
         $collabMap = [];
         foreach ($collaborators as $c) {
             $collabMap[(int)$c['user_id']] = $c;
@@ -3740,7 +4097,7 @@ if (!function_exists('calculateAttendanceRate')) {
      * @param mixed $target Target attendance count
      * @param int $precision Decimal precision for rounding (default 1)
      * @return float|null Attendance percentage between 0.0 and 100.0, or null if target is invalid
-     */
+ */
     function calculateAttendanceRate(mixed $actual, mixed $target, int $precision = 1): ?float
     {
         if ($target === null || !is_numeric($target) || (float)$target <= 0) {
@@ -3845,6 +4202,18 @@ function hasCollaboratorsTable(PDO $db): bool
 if (!function_exists('getGeminiApiKeySecure')) {
     function getGeminiApiKeySecure(): string
     {
+        try {
+            if (function_exists('getDB')) {
+                $db = getDB();
+                if ($db instanceof PDO) {
+                    $dbKey = getSystemConfigValue($db, 'gemini_api_key', '');
+                    if (is_string($dbKey) && trim($dbKey) !== '') {
+                        return trim($dbKey);
+                    }
+                }
+            }
+        } catch (\Throwable $e) {}
+
         $key = getenv('GEMINI_API_KEY');
         if (!$key && defined('GEMINI_API_KEY')) {
             $key = GEMINI_API_KEY;
@@ -3868,10 +4237,1363 @@ if (!function_exists('getGeminiApiKeySecure')) {
     }
 }
 
+if (!function_exists('buildProposalSignatoryData')) {
+    /**
+     * Resolves deduplicated Lead Proponent, Contributors/Co-Authors (excluding lead author),
+     * and role-accurate, full-name Approver signatory cards for Print & PDF exports.
+     */
+    function buildProposalSignatoryData(PDO $db, int $activityId, array $activity, array $history = []): array
+    {
+        $ownerId = (int)($activity['faculty_id'] ?? 0);
+        $ownerName = trim((string)($activity['faculty_name'] ?? ($activity['fn'] ?? '')));
+        $ownerRole = trim(strtolower((string)($activity['author_role'] ?? '')));
+        $ownerDept = trim((string)($activity['department'] ?? ($activity['faculty_dept'] ?? '')));
+
+        if ($ownerId > 0 && ($ownerName === '' || $ownerRole === '' || $ownerDept === '')) {
+            try {
+                $oStmt = $db->prepare("SELECT name, role, department FROM users WHERE id = ? LIMIT 1");
+                $oStmt->execute([$ownerId]);
+                $oRow = $oStmt->fetch(PDO::FETCH_ASSOC);
+                if ($oRow) {
+                    if ($ownerName === '') $ownerName = trim((string)$oRow['name']);
+                    if ($ownerRole === '') $ownerRole = trim(strtolower((string)$oRow['role']));
+                    if ($ownerDept === '') $ownerDept = trim((string)$oRow['department']);
+                }
+            } catch (\Throwable $e) {}
+        }
+
+        if ($ownerName === '') $ownerName = 'Faculty Proponent';
+        if ($ownerRole === '') $ownerRole = 'faculty';
+        if ($ownerDept === '') $ownerDept = 'Academic Department';
+
+        $createdDate = !empty($activity['created_at']) ? date('M j, Y', strtotime($activity['created_at'])) : '—';
+        $leadCard = [
+            'name' => $ownerName,
+            'role' => 'Project Author / Lead Proponent',
+            'sub'  => "Prepared & Submitted ({$createdDate})",
+        ];
+
+        $ownerKey = function_exists('cleanFacultyNameKey') ? cleanFacultyNameKey($ownerName) : strtolower(trim($ownerName));
+        $seenKeys = [$ownerKey => true];
+        $seenIds  = $ownerId > 0 ? [$ownerId => true] : [];
+        $collaboratorCards = [];
+
+        if ($activityId > 0) {
+            try {
+                $cStmt = $db->prepare("
+                    SELECT pc.user_id, pc.role, u.name, u.department
+                    FROM proposal_collaborators pc
+                    JOIN users u ON pc.user_id = u.id
+                    WHERE pc.activity_id = ?
+                      AND COALESCE(pc.status, 'active') = 'active'
+                    ORDER BY pc.id ASC
+                ");
+                $cStmt->execute([$activityId]);
+                foreach ($cStmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                    $cid = (int)($row['user_id'] ?? 0);
+                    $cname = trim((string)($row['name'] ?? ''));
+                    if ($cname === '') continue;
+                    $ckey = function_exists('cleanFacultyNameKey') ? cleanFacultyNameKey($cname) : strtolower($cname);
+                    if (($cid > 0 && isset($seenIds[$cid])) || ($ckey !== '' && isset($seenKeys[$ckey]))) {
+                        continue;
+                    }
+                    if ($cid > 0) $seenIds[$cid] = true;
+                    if ($ckey !== '') $seenKeys[$ckey] = true;
+
+                    $rNorm = strtolower(trim((string)($row['role'] ?? 'contributor')));
+                    $rLabel = ($rNorm === 'co_author' || $rNorm === 'can_edit') ? 'Co-Proponent / Co-Author' : 'Contributor';
+                    $collaboratorCards[] = [
+                        'user_id'    => $cid,
+                        'name'       => $cname,
+                        'role'       => $rLabel,
+                        'sub'        => trim((string)($row['department'] ?? '')) ?: 'Collaborator',
+                    ];
+                }
+            } catch (\Throwable $e) {}
+        }
+
+        // Index approval history by reviewer role for status/date stamps and actual reviewer names
+        $historyByRole = [];
+        foreach ($history as $h) {
+            $r = strtolower(trim((string)($h['reviewer_role'] ?? ($h['role'] ?? ''))));
+            if ($r !== '') {
+                $historyByRole[$r] = $h;
+            }
+        }
+
+        $findOfficerName = static function (string $targetRole, ?string $dept = null) use ($db, $historyByRole): string {
+            if (!empty($historyByRole[$targetRole])) {
+                $hName = trim((string)($historyByRole[$targetRole]['reviewer_name'] ?? ($historyByRole[$targetRole]['name'] ?? '')));
+                if ($hName !== '' && stripos($hName, 'System Administrator') === false) return $hName;
+            }
+            try {
+                if ($targetRole === 'program_head' && $dept !== null && $dept !== '') {
+                    $cond = function_exists('buildDepartmentSqlCondition') ? buildDepartmentSqlCondition('department', $dept) : 'department = ?';
+                    $stmt = $db->prepare("SELECT name FROM users WHERE role = 'program_head' AND COALESCE(is_active, 1) = 1 AND {$cond} ORDER BY id ASC LIMIT 1");
+                    $stmt->execute(function_exists('buildDepartmentSqlCondition') ? [] : [$dept]);
+                    $name = $stmt->fetchColumn();
+                    if ($name) return trim((string)$name);
+                }
+                $stmt = $db->prepare("SELECT name FROM users WHERE role = ? AND COALESCE(is_active, 1) = 1 AND LOWER(TRIM(name)) NOT LIKE '%system administrator%' ORDER BY id ASC LIMIT 1");
+                $stmt->execute([$targetRole]);
+                $name = $stmt->fetchColumn();
+                if ($name && stripos((string)$name, 'System Administrator') === false) return trim((string)$name);
+            } catch (\Throwable $e) {}
+            return '';
+        };
+
+        $formatOfficerStamp = static function (string $targetRole, string $pendingLabel) use ($historyByRole): string {
+            if (!empty($historyByRole[$targetRole])) {
+                $h = $historyByRole[$targetRole];
+                $act = ucwords(str_replace('_', ' ', strtolower((string)($h['action'] ?? 'Reviewed'))));
+                $dt = !empty($h['acted_at']) ? date('M j, Y', strtotime($h['acted_at'])) : '';
+                return $dt !== '' ? "{$act} ({$dt})" : $act;
+            }
+            return $pendingLabel;
+        };
+
+        $sigCfg = function_exists('getDynamicSignatories') ? getDynamicSignatories($db) : [
+            'dean_name'         => 'Dr. Frederic D. Yulo',
+            'dean_title'        => 'Academic Head / Dean',
+            'events_head_title' => 'Events Committee Head',
+            'org_head_title'    => 'Student Organization Head',
+        ];
+
+        $source = strtolower(trim((string)($activity['source'] ?? 'faculty')));
+        $status = strtolower(trim((string)($activity['status'] ?? 'draft')));
+        $approverCards = [];
+
+        $addProgramHead = static function () use (&$approverCards, $findOfficerName, $formatOfficerStamp, $ownerDept) {
+            $name = $findOfficerName('program_head', $ownerDept) ?: ($ownerDept . ' Program Head');
+            $approverCards[] = [
+                'name' => $name,
+                'role' => 'Endorsed by / Program Head',
+                'sub'  => $formatOfficerStamp('program_head', 'Pending Departmental Review'),
+            ];
+        };
+
+        $addOrgHead = static function () use (&$approverCards, $findOfficerName, $formatOfficerStamp, $sigCfg) {
+            $name = $findOfficerName('admin1') ?: $sigCfg['org_head_title'];
+            $approverCards[] = [
+                'name' => $name,
+                'role' => 'Endorsed by / ' . $sigCfg['org_head_title'],
+                'sub'  => $formatOfficerStamp('admin1', 'Pending Organization Review'),
+            ];
+        };
+
+        $addEventsHead = static function () use (&$approverCards, $findOfficerName, $formatOfficerStamp, $sigCfg) {
+            $name = $findOfficerName('admin2') ?: $sigCfg['events_head_title'];
+            $approverCards[] = [
+                'name' => $name,
+                'role' => 'Reviewed & Endorsed by / ' . $sigCfg['events_head_title'],
+                'sub'  => $formatOfficerStamp('admin2', 'Pending Events Committee Review'),
+            ];
+        };
+
+        $addDean = static function () use (&$approverCards, $findOfficerName, $formatOfficerStamp, $sigCfg, $status) {
+            $name = $findOfficerName('dean');
+            if ($name === '' || stripos($name, 'System Administrator') !== false) {
+                $name = trim((string)($sigCfg['dean_name'] ?? '')) ?: 'Dr. Frederic D. Yulo';
+            }
+            if (stripos($name, 'System Administrator') !== false) {
+                $name = 'Dr. Frederic D. Yulo';
+            }
+            $defaultSub = ($status === 'approved') ? 'Officially Approved' : 'Pending Final Approval';
+            $approverCards[] = [
+                'name' => $name,
+                'role' => 'Approved by / ' . ($sigCfg['dean_title'] ?? 'Academic Head / Dean'),
+                'sub'  => $formatOfficerStamp('dean', $defaultSub),
+            ];
+        };
+
+        if ($ownerRole === 'program_head') {
+            $addEventsHead();
+            $addDean();
+        } elseif ($ownerRole === 'admin1') {
+            if ($source === 'faculty') {
+                $addProgramHead();
+            }
+            $addEventsHead();
+            $addDean();
+        } elseif ($ownerRole === 'admin2') {
+            $addDean();
+        } elseif ($ownerRole === 'dean') {
+            $addDean();
+        } else {
+            // Faculty proponent
+            if ($source === 'student_org') {
+                $addOrgHead();
+            } else {
+                $addProgramHead();
+            }
+            $addEventsHead();
+            $addDean();
+        }
+
+        $allCards = array_merge([$leadCard], $collaboratorCards, $approverCards);
+
+        return [
+            'lead'          => $leadCard,
+            'collaborators' => $collaboratorCards,
+            'approvers'     => $approverCards,
+            'all_cards'     => $allCards,
+        ];
+    }
+}
+
+if (!function_exists('getCollaboratorNamesMap')) {
+    /**
+     * Batch-loads active collaborator full names keyed by activity_id,
+     * strictly excluding each proposal's lead owner.
+     */
+    function getCollaboratorNamesMap(PDO $db, array $activities): array
+    {
+        $ids = [];
+        $owners = [];
+        foreach ($activities as $act) {
+            $aid = (int)($act['id'] ?? 0);
+            if ($aid <= 0) continue;
+            $ids[] = $aid;
+            $ownerName = trim((string)($act['faculty_name'] ?? ($act['fn'] ?? '')));
+            $owners[$aid] = [
+                'id'  => (int)($act['faculty_id'] ?? 0),
+                'key' => function_exists('cleanFacultyNameKey') ? cleanFacultyNameKey($ownerName) : strtolower($ownerName),
+            ];
+        }
+        $ids = array_values(array_unique($ids));
+        if (empty($ids)) return [];
+
+        $map = [];
+        try {
+            $placeholders = implode(',', array_fill(0, count($ids), '?'));
+            $stmt = $db->prepare("
+                SELECT pc.activity_id, pc.user_id, u.name, a.faculty_id AS db_owner_id, u_own.name AS db_owner_name
+                FROM proposal_collaborators pc
+                JOIN users u ON pc.user_id = u.id
+                JOIN activities a ON pc.activity_id = a.id
+                LEFT JOIN users u_own ON a.faculty_id = u_own.id
+                WHERE pc.activity_id IN ({$placeholders})
+                  AND COALESCE(pc.status, 'active') = 'active'
+                  AND pc.user_id != a.faculty_id
+                  AND LOWER(COALESCE(pc.role, '')) != 'owner'
+                ORDER BY pc.id ASC
+            ");
+            $stmt->execute($ids);
+            $seenPerAct = [];
+            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                $aid = (int)$row['activity_id'];
+                $uid = (int)$row['user_id'];
+                $cname = trim((string)$row['name']);
+                if ($cname === '') continue;
+                $ckey = function_exists('cleanFacultyNameKey') ? cleanFacultyNameKey($cname) : strtolower($cname);
+                $dbOwnerId = (int)($row['db_owner_id'] ?? 0);
+                $dbOwnerKey = trim((string)($row['db_owner_name'] ?? ''));
+                $dbOwnerCanon = $dbOwnerKey !== ''
+                    ? (function_exists('cleanFacultyNameKey') ? cleanFacultyNameKey($dbOwnerKey) : strtolower($dbOwnerKey))
+                    : '';
+                $ownerInfo = $owners[$aid] ?? ['id' => 0, 'key' => ''];
+                if (($dbOwnerId > 0 && $uid === $dbOwnerId)
+                    || ($ownerInfo['id'] > 0 && $uid === $ownerInfo['id'])
+                    || ($dbOwnerCanon !== '' && $ckey === $dbOwnerCanon)
+                    || ($ownerInfo['key'] !== '' && $ckey === $ownerInfo['key'])) {
+                    continue;
+                }
+                if (isset($seenPerAct[$aid][$ckey])) continue;
+                $seenPerAct[$aid][$ckey] = true;
+                $map[$aid][] = $cname;
+            }
+        } catch (\Throwable $e) {}
+
+        return $map;
+    }
+}
+
+if (!function_exists('renderActivityOwnerSubtext')) {
+    /**
+     * Renders "Owner: [Full Name]" and conditional "Collaborators: [Names]" subtext
+     * beneath activity titles across all list views.
+     */
+    function renderActivityOwnerSubtext(array $activity, array $collabMap = [], string $fallbackName = ''): string
+    {
+        $aid = (int)($activity['id'] ?? 0);
+        $ownerName = trim((string)($activity['faculty_name'] ?? ($activity['fn'] ?? $fallbackName)));
+        if ($ownerName === '') $ownerName = 'Faculty Member';
+        $collabs = $collabMap[$aid] ?? [];
+
+        $html = '<div class="act-owner-meta" style="font-size:0.76rem; color:var(--text-muted); line-height:1.4; margin-top:2px; overflow-wrap:anywhere;">';
+        $html .= '<div>Owner: <strong style="color:var(--text-main); font-weight:600;">' . htmlspecialchars($ownerName) . '</strong></div>';
+        if (!empty($collabs)) {
+            $html .= '<div>Collaborators: <span>' . htmlspecialchars(implode(', ', $collabs)) . '</span></div>';
+        }
+        $html .= '</div>';
+        return $html;
+    }
+}
+
+if (!function_exists('ensureActivityReferenceTokenColumn')) {
+    /**
+     * Self-healing schema check: ensures activities.reference_token exists.
+     */
+    function ensureActivityReferenceTokenColumn(PDO $db): void
+    {
+        static $checked = false;
+        if ($checked) return;
+        $checked = true;
+        try {
+            $cols = $db->query("SHOW COLUMNS FROM activities LIKE 'reference_token'")->fetchAll(PDO::FETCH_COLUMN);
+            if (empty($cols)) {
+                $db->exec("ALTER TABLE activities ADD COLUMN reference_token VARCHAR(64) NULL DEFAULT NULL");
+            }
+        } catch (\Throwable $e) {
+            error_log("reference_token schema check notice: " . $e->getMessage());
+        }
+    }
+}
+
+if (!function_exists('getOrCreateProposalReferenceLink')) {
+    /**
+     * Generates (or retrieves) a unique reference token and URL for a submitted proposal.
+     */
+    function getOrCreateProposalReferenceLink(PDO $db, int $activityId): array
+    {
+        if ($activityId <= 0) return ['token' => '', 'url' => ''];
+        ensureActivityReferenceTokenColumn($db);
+
+        try {
+            $stmt = $db->prepare("SELECT reference_token FROM activities WHERE id = ? LIMIT 1");
+            $stmt->execute([$activityId]);
+            $token = trim((string)$stmt->fetchColumn());
+            if ($token === '') {
+                $token = bin2hex(random_bytes(16));
+                $db->prepare("UPDATE activities SET reference_token = ? WHERE id = ?")->execute([$token, $activityId]);
+            }
+            $base = defined('BASE_URL') ? BASE_URL : '';
+            return [
+                'token' => $token,
+                'url'   => $base . '/faculty/proposal-view.php?id=' . $activityId . '&ref=' . urlencode($token),
+            ];
+        } catch (\Throwable $e) {
+            error_log("getOrCreateProposalReferenceLink error: " . $e->getMessage());
+            return ['token' => '', 'url' => ''];
+        }
+    }
+}
+
+if (!function_exists('hasValidProposalReferenceAccess')) {
+    /**
+     * Checks whether a user has read-only reference link access via URL ?ref= token
+     * or via a dispatched Reference Link notification.
+     */
+    function hasValidProposalReferenceAccess(PDO $db, int $activityId, int $userId, string $refToken = ''): bool
+    {
+        if ($activityId <= 0 || $userId <= 0) return false;
+        ensureActivityReferenceTokenColumn($db);
+
+        try {
+            if ($refToken !== '') {
+                $stmt = $db->prepare("SELECT reference_token FROM activities WHERE id = ? LIMIT 1");
+                $stmt->execute([$activityId]);
+                $stored = trim((string)$stmt->fetchColumn());
+                if ($stored !== '' && hash_equals($stored, $refToken)) {
+                    return true;
+                }
+            }
+            $nStmt = $db->prepare("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND activity_id = ? AND message LIKE 'Reference Link%'");
+            $nStmt->execute([$userId, $activityId]);
+            return ((int)$nStmt->fetchColumn() > 0);
+        } catch (\Throwable $e) {
+            return false;
+        }
+    }
+}
+
+if (!function_exists('dispatchProposalReferenceLinks')) {
+    /**
+     * Automatically sends the proposal's event reference link to all active eligible
+     * users (Faculty, Program Heads, Student Org Heads, Events Committee Heads)
+     * who are NOT yet assigned as collaborators (or owner) on this proposal.
+     */
+    function dispatchProposalReferenceLinks(PDO $db, int $activityId, int $ownerId, string $proposalTitle, string $ownerName = 'Faculty Member'): int
+    {
+        if ($activityId <= 0 || $ownerId <= 0) return 0;
+
+        $ref = getOrCreateProposalReferenceLink($db, $activityId);
+        if (empty($ref['url'])) return 0;
+
+        // Exclude proposal owner, active assigned collaborators, and anyone already notified for this proposal
+        $excludeIds = [$ownerId => true];
+        try {
+            $collabStmt = $db->prepare("
+                SELECT user_id FROM proposal_collaborators
+                WHERE activity_id = ? AND COALESCE(status, 'active') = 'active'
+            ");
+            $collabStmt->execute([$activityId]);
+            foreach ($collabStmt->fetchAll(PDO::FETCH_COLUMN) as $cid) {
+                if ((int)$cid > 0) $excludeIds[(int)$cid] = true;
+            }
+        } catch (\Throwable $e) {}
+
+        try {
+            $alreadyStmt = $db->prepare("
+                SELECT DISTINCT user_id FROM notifications
+                WHERE activity_id = ? AND message LIKE 'Reference Link%'
+            ");
+            $alreadyStmt->execute([$activityId]);
+            foreach ($alreadyStmt->fetchAll(PDO::FETCH_COLUMN) as $nid) {
+                if ((int)$nid > 0) $excludeIds[(int)$nid] = true;
+            }
+        } catch (\Throwable $e) {}
+
+        try {
+            $eligibleStmt = $db->query("
+                SELECT id FROM users
+                WHERE role IN ('faculty', 'program_head', 'admin1', 'admin2')
+                  AND COALESCE(is_active, 1) = 1
+            ");
+            $candidateIds = $eligibleStmt ? $eligibleStmt->fetchAll(PDO::FETCH_COLUMN) : [];
+            $recipientIds = [];
+            foreach ($candidateIds as $uid) {
+                $uid = (int)$uid;
+                if ($uid > 0 && !isset($excludeIds[$uid])) {
+                    $recipientIds[] = $uid;
+                    $excludeIds[$uid] = true;
+                }
+            }
+            if (empty($recipientIds)) return 0;
+
+            $msg = "Reference Link shared by {$ownerName}: {$proposalTitle} — {$ref['url']}";
+            $notifStmt = $db->prepare("INSERT INTO notifications (user_id, activity_id, message) VALUES (?, ?, ?)");
+            $sent = 0;
+            foreach ($recipientIds as $rid) {
+                $notifStmt->execute([$rid, $activityId, $msg]);
+                $sent++;
+            }
+            return $sent;
+        } catch (\Throwable $e) {
+            error_log("dispatchProposalReferenceLinks error: " . $e->getMessage());
+            return 0;
+        }
+    }
+}
+
+if (!function_exists('resolveNotificationTargetUrl')) {
+    /**
+     * Resolves the destination URL when a user clicks a notification.
+     * Collaboration reference links and join-request notifications preserve their exact
+     * proposal-view / proposal-edit target (including any ?ref= token) across all roles.
+     */
+    function resolveNotificationTargetUrl(?int $activityId, string $userRole, string $message = '', string $baseUrl = ''): string
+    {
+        $base = $baseUrl !== '' ? rtrim($baseUrl, '/') : (defined('BASE_URL') ? rtrim((string)BASE_URL, '/') : '');
+        $msg = trim($message);
+        if ($msg !== '' && preg_match('#/(faculty/(?:proposal-view|proposal-edit)\.php\?id=\d+(?:&ref=[A-Za-z0-9_-]+)?)#i', $msg, $m)) {
+            return $base . '/' . $m[1];
+        }
+        $aid = (int)$activityId;
+        if ($aid <= 0) {
+            return '';
+        }
+        if (in_array($userRole, ['admin1', 'admin2', 'dean'], true)) {
+            if ($msg !== '' && (stripos($msg, 'post-event') !== false || stripos($msg, 'post event') !== false)) {
+                return $base . '/' . $userRole . '/post-event-view.php?id=' . $aid;
+            }
+            return $base . '/' . $userRole . '/review.php?id=' . $aid;
+        }
+        return $base . '/faculty/view-activity.php?id=' . $aid;
+    }
+}
+
+if (!function_exists('ensureProposalJoinRequestsTable')) {
+    /**
+     * Self-healing schema helper: ensures proposal_join_requests exists.
+     */
+    function ensureProposalJoinRequestsTable(PDO $db): void
+    {
+        static $created = false;
+        if ($created) return;
+        $created = true;
+        try {
+            $db->exec("
+                CREATE TABLE IF NOT EXISTS proposal_join_requests (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    activity_id INT NOT NULL,
+                    user_id INT NOT NULL,
+                    requested_role VARCHAR(40) NOT NULL DEFAULT 'co_author',
+                    status VARCHAR(30) NOT NULL DEFAULT 'pending',
+                    reviewed_by INT NULL DEFAULT NULL,
+                    reviewed_at TIMESTAMP NULL DEFAULT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE KEY uniq_join_req (activity_id, user_id),
+                    INDEX idx_join_req_act_status (activity_id, status)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            ");
+        } catch (\Throwable $e) {
+            error_log("ensureProposalJoinRequestsTable notice: " . $e->getMessage());
+        }
+    }
+}
+
+if (!function_exists('getUserJoinRequestStatus')) {
+    /**
+     * Returns 'pending', 'approved', 'declined', or null for a user's join request on a proposal.
+     */
+    function getUserJoinRequestStatus(PDO $db, int $activityId, int $userId): ?string
+    {
+        if ($activityId <= 0 || $userId <= 0) return null;
+        ensureProposalJoinRequestsTable($db);
+        try {
+            $stmt = $db->prepare("SELECT status FROM proposal_join_requests WHERE activity_id = ? AND user_id = ? LIMIT 1");
+            $stmt->execute([$activityId, $userId]);
+            $st = $stmt->fetchColumn();
+            return $st ? (string)$st : null;
+        } catch (\Throwable $e) {
+            return null;
+        }
+    }
+}
+
+if (!function_exists('getProposalJoinRequests')) {
+    /**
+     * Lists join requests for a proposal filtered by status ('pending', 'all', etc.).
+     */
+    function getProposalJoinRequests(PDO $db, int $activityId, string $status = 'pending'): array
+    {
+        if ($activityId <= 0) return [];
+        ensureProposalJoinRequestsTable($db);
+        try {
+            $sql = "
+                SELECT r.id, r.activity_id, r.user_id, r.requested_role, r.status, r.created_at,
+                       u.name, u.email, u.department, u.role AS system_role
+                FROM proposal_join_requests r
+                JOIN users u ON r.user_id = u.id
+                WHERE r.activity_id = ?
+            ";
+            $params = [$activityId];
+            if ($status !== 'all') {
+                $sql .= " AND r.status = ?";
+                $params[] = $status;
+            }
+            $sql .= " ORDER BY r.created_at DESC, r.id DESC";
+            $stmt = $db->prepare($sql);
+            $stmt->execute($params);
+            return $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+        } catch (\Throwable $e) {
+            return [];
+        }
+    }
+}
+
+if (!function_exists('requestToJoinProposal')) {
+    /**
+     * Submits a collaboration join request from an eligible user viewing a Reference Link
+     * and notifies the Proposal Owner for one-click approval.
+     */
+    function requestToJoinProposal(PDO $db, int $activityId, int $userId, string $refToken = ''): array
+    {
+        if ($activityId <= 0 || $userId <= 0) {
+            return ['success' => false, 'error' => 'Invalid proposal or user session.'];
+        }
+        ensureProposalJoinRequestsTable($db);
+
+        $actStmt = $db->prepare("SELECT id, faculty_id, title, status FROM activities WHERE id = ? LIMIT 1");
+        $actStmt->execute([$activityId]);
+        $act = $actStmt->fetch(PDO::FETCH_ASSOC);
+        if (!$act) {
+            return ['success' => false, 'error' => 'Proposal not found.'];
+        }
+        if ((int)$act['faculty_id'] === $userId) {
+            return ['success' => false, 'error' => 'You are already the Proposal Owner.'];
+        }
+        if (!isProposalEditableStatus($act['status'] ?? '')) {
+            return ['success' => false, 'error' => 'This proposal is already under review or completed and cannot accept new collaborators.'];
+        }
+
+        $uStmt = $db->prepare("SELECT id, name, role, department, COALESCE(is_active, 1) AS is_active FROM users WHERE id = ? LIMIT 1");
+        $uStmt->execute([$userId]);
+        $reqUser = $uStmt->fetch(PDO::FETCH_ASSOC);
+        if (!$reqUser || (int)$reqUser['is_active'] !== 1) {
+            return ['success' => false, 'error' => 'Your account is not active.'];
+        }
+        if (!in_array($reqUser['role'], ['faculty', 'program_head', 'admin1', 'admin2'], true)) {
+            return ['success' => false, 'error' => 'Only Faculty, Program Heads, Student Org Heads, and Events Committee Heads may request to join.'];
+        }
+
+        $hasAccess = canUserAccessActivity($activityId, 'view', $userId, $reqUser['role'], $reqUser['department'] ?? '')
+            || hasValidProposalReferenceAccess($db, $activityId, $userId, $refToken);
+        if (!$hasAccess) {
+            return ['success' => false, 'error' => 'You do not have access to request joining this proposal.'];
+        }
+
+        $cChk = $db->prepare("SELECT COUNT(*) FROM proposal_collaborators WHERE activity_id = ? AND user_id = ? AND COALESCE(status, 'active') = 'active'");
+        $cChk->execute([$activityId, $userId]);
+        if ((int)$cChk->fetchColumn() > 0) {
+            return ['success' => false, 'error' => 'You are already a collaborator on this proposal.'];
+        }
+
+        $existing = getUserJoinRequestStatus($db, $activityId, $userId);
+        if ($existing === 'pending') {
+            return ['success' => true, 'already_pending' => true, 'message' => 'Your request to join is already pending approval from the Proposal Owner.'];
+        }
+
+        $ins = $db->prepare("
+            INSERT INTO proposal_join_requests (activity_id, user_id, requested_role, status, created_at)
+            VALUES (?, ?, 'co_author', 'pending', NOW())
+            ON DUPLICATE KEY UPDATE status = 'pending', requested_role = 'co_author', reviewed_by = NULL, reviewed_at = NULL, created_at = NOW()
+        ");
+        $ins->execute([$activityId, $userId]);
+
+        $reqName = trim((string)($reqUser['name'] ?? 'Collaborator'));
+        $title = trim((string)($act['title'] ?? 'Proposal'));
+        $base = defined('BASE_URL') ? BASE_URL : '';
+        $reviewUrl = $base . '/faculty/proposal-view.php?id=' . $activityId;
+        try {
+            $nStmt = $db->prepare("INSERT INTO notifications (user_id, activity_id, message) VALUES (?, ?, ?)");
+            $nStmt->execute([
+                (int)$act['faculty_id'],
+                $activityId,
+                "Join Request: {$reqName} requested to join '{$title}' — Review & Accept: {$reviewUrl}"
+            ]);
+            logProposalContribution($activityId, $userId, 'requested_to_join', 'Collaborators', "{$reqName} requested to join as Co-Author (Can Edit)", $db);
+        } catch (\Throwable $e) {}
+
+        return [
+            'success' => true,
+            'message' => 'Join request sent to the Proposal Owner. You will be notified once approved to edit.'
+        ];
+    }
+}
+
+if (!function_exists('respondToProposalJoinRequest')) {
+    /**
+     * Allows the Proposal Owner to approve (granting Can Edit / Can View) or decline a join request.
+     */
+    function respondToProposalJoinRequest(PDO $db, int $requestId, string $decision, string $grantRole, int $reviewerId): array
+    {
+        if ($requestId <= 0 || $reviewerId <= 0) {
+            return ['success' => false, 'error' => 'Invalid join request or user.'];
+        }
+        ensureProposalJoinRequestsTable($db);
+
+        $rStmt = $db->prepare("
+            SELECT r.*, a.faculty_id AS owner_id, a.title AS proposal_title, a.status AS activity_status,
+                   u.name AS requester_name, u.role AS requester_system_role
+            FROM proposal_join_requests r
+            JOIN activities a ON r.activity_id = a.id
+            JOIN users u ON r.user_id = u.id
+            WHERE r.id = ?
+            LIMIT 1
+        ");
+        $rStmt->execute([$requestId]);
+        $req = $rStmt->fetch(PDO::FETCH_ASSOC);
+        if (!$req) {
+            return ['success' => false, 'error' => 'Join request not found.'];
+        }
+
+        $activityId = (int)$req['activity_id'];
+        $ownerId = (int)$req['owner_id'];
+        if ($reviewerId !== $ownerId) {
+            return ['success' => false, 'error' => 'Only the Proposal Owner can approve or decline join requests.'];
+        }
+
+        $decisionNorm = strtolower(trim($decision));
+        if (!in_array($decisionNorm, ['approve', 'decline'], true)) {
+            return ['success' => false, 'error' => 'Invalid decision action.'];
+        }
+
+        $base = defined('BASE_URL') ? BASE_URL : '';
+        $title = trim((string)($req['proposal_title'] ?? 'Proposal'));
+        $requesterId = (int)$req['user_id'];
+        $requesterName = trim((string)($req['requester_name'] ?? 'Collaborator'));
+
+        if ($decisionNorm === 'approve') {
+            $cleanGrant = in_array(strtolower(trim($grantRole)), ['contributor', 'can_view'], true) ? 'contributor' : 'co_author';
+            $addRes = addProposalCollaborator($activityId, $requesterId, $cleanGrant, $reviewerId, $db);
+            if (empty($addRes['success']) && stripos((string)($addRes['error'] ?? ''), 'already an active collaborator') === false) {
+                return ['success' => false, 'error' => $addRes['error'] ?? 'Could not add collaborator.'];
+            }
+            $db->prepare("UPDATE proposal_join_requests SET status = 'approved', reviewed_by = ?, reviewed_at = NOW() WHERE id = ?")
+               ->execute([$reviewerId, $requestId]);
+
+            $editUrl = $base . '/faculty/proposal-edit.php?id=' . $activityId;
+            try {
+                $db->prepare("INSERT INTO notifications (user_id, activity_id, message) VALUES (?, ?, ?)")
+                   ->execute([$requesterId, $activityId, "Join Request Accepted: You now have collaborator access to view and edit '{$title}' — {$editUrl}"]);
+            } catch (\Throwable $e) {}
+
+            return [
+                'success'     => true,
+                'activity_id' => $activityId,
+                'decision'    => 'approved',
+                'message'     => "Approved {$requesterName} as " . formatCollaboratorRole($cleanGrant) . "."
+            ];
+        }
+
+        $db->prepare("UPDATE proposal_join_requests SET status = 'declined', reviewed_by = ?, reviewed_at = NOW() WHERE id = ?")
+           ->execute([$reviewerId, $requestId]);
+        try {
+            $db->prepare("INSERT INTO notifications (user_id, activity_id, message) VALUES (?, ?, ?)")
+               ->execute([$requesterId, $activityId, "Join Request Declined: Your request to join '{$title}' was declined by the Proposal Owner."]);
+            logProposalContribution($activityId, $reviewerId, 'declined_join_request', 'Collaborators', "Declined join request from {$requesterName}", $db);
+        } catch (\Throwable $e) {}
+
+        return [
+            'success'     => true,
+            'activity_id' => $activityId,
+            'decision'    => 'declined',
+            'message'     => "Declined join request from {$requesterName}."
+        ];
+    }
+}
+
+if (!function_exists('countInvolvedFacultyForProposal')) {
+    /**
+     * Counts distinct actual faculty members involved on this specific proposal:
+     * 1. Lead Proponent / Proposal Owner (activities.faculty_id)
+     * 2. Active Assigned Collaborators (proposal_collaborators where status = 'active')
+     * Excludes manpower committees and external/duplicate task names so the count
+     * reflects true proposal collaborators only.
+     */
+    function countInvolvedFacultyForProposal(PDO $db, int $activityId): array
+    {
+        if ($activityId <= 0) {
+            return ['count' => 0, 'names' => [], 'meets_minimum' => false];
+        }
+
+        $people = [];
+        $seenIds = [];
+        $eligibleRoles = ['faculty', 'program_head', 'admin1', 'admin2'];
+
+        $addPerson = function ($userId, $rawName, $role = 'faculty') use (&$people, &$seenIds, $eligibleRoles) {
+            $uid = (int)$userId;
+            if ($uid > 0 && isset($seenIds[$uid])) {
+                return;
+            }
+            $rNorm = strtolower(trim((string)$role));
+            if ($rNorm !== '' && !in_array($rNorm, $eligibleRoles, true)) {
+                return;
+            }
+            $name = trim((string)$rawName);
+            if ($name === '') return;
+            $key = function_exists('cleanFacultyNameKey')
+                ? cleanFacultyNameKey($name)
+                : strtolower(preg_replace('/\s+/', ' ', $name));
+            if ($key === '') return;
+            if ($uid > 0) $seenIds[$uid] = true;
+            if (!isset($people[$key])) {
+                $people[$key] = $name;
+            }
+        };
+
+        $ownerCount = 0;
+        // 1. Proposal Owner (if valid active faculty/personnel account)
+        try {
+            $st = $db->prepare("
+                SELECT u.id, u.name, u.role
+                FROM activities a
+                JOIN users u ON a.faculty_id = u.id
+                WHERE a.id = ?
+                  AND COALESCE(u.is_active, 1) = 1
+                LIMIT 1
+            ");
+            $st->execute([$activityId]);
+            if ($row = $st->fetch(PDO::FETCH_ASSOC)) {
+                $beforeCnt = count($people);
+                $addPerson($row['id'], $row['name'], $row['role']);
+                if (count($people) > $beforeCnt) {
+                    $ownerCount = 1;
+                }
+            }
+        } catch (\Throwable $e) {}
+
+        // 2. Active Assigned Collaborators on this proposal
+        try {
+            $st = $db->prepare("
+                SELECT u.id, u.name, u.role
+                FROM proposal_collaborators pc
+                JOIN users u ON pc.user_id = u.id
+                WHERE pc.activity_id = ?
+                  AND COALESCE(pc.status, 'active') = 'active'
+                  AND LOWER(COALESCE(pc.role, '')) != 'owner'
+                  AND COALESCE(u.is_active, 1) = 1
+                ORDER BY pc.id ASC
+            ");
+            $st->execute([$activityId]);
+            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                $addPerson($row['id'], $row['name'], $row['role']);
+            }
+        } catch (\Throwable $e) {}
+
+        $count = count($people);
+        return [
+            'count'              => $count,
+            'owner_count'        => $ownerCount,
+            'collaborator_count' => max(0, $count - $ownerCount),
+            'names'              => array_values($people),
+            'meets_minimum'      => ($count >= 3),
+        ];
+    }
+}
+
+if (!function_exists('renderProposalCollaboratorsStrip')) {
+    /**
+     * Renders a sleek bar showing Proposal Owner + all assigned faculty collaborators
+     * across Review Proposal and Activity Detail views.
+     */
+    function renderProposalCollaboratorsStrip(PDO $db, int $activityId, array $activity = []): string
+    {
+        if ($activityId <= 0) return '';
+        $ownerName = trim((string)($activity['faculty_name'] ?? ($activity['fn'] ?? '')));
+        if ($ownerName === '') {
+            try {
+                $owQ = $db->prepare("SELECT u.name FROM activities a JOIN users u ON a.faculty_id = u.id WHERE a.id = ? LIMIT 1");
+                $owQ->execute([$activityId]);
+                $ownerName = trim((string)$owQ->fetchColumn());
+            } catch (\Throwable $e) {}
+        }
+        if ($ownerName === '') $ownerName = 'Faculty Proponent';
+
+        $collabs = function_exists('getProposalCollaborators') ? getProposalCollaborators($activityId, $db, false) : [];
+        $collabCount = count($collabs);
+
+        $ownerPill = '<span style="background:rgba(2, 132, 199, 0.12); color:#0284C7; border:1px solid #38BDF8; font-size:0.78rem; padding:4px 10px; border-radius:14px; display:inline-flex; align-items:center; gap:5px; font-weight:600;">'
+            . '👑 <strong>' . htmlspecialchars($ownerName) . '</strong>'
+            . ' <span style="opacity:0.85; font-weight:500;">(Owner)</span>'
+            . '</span>';
+
+        $pills = '';
+        foreach ($collabs as $c) {
+            $rNorm = strtolower(trim((string)($c['role'] ?? 'contributor')));
+            $isEdit = in_array($rNorm, ['co_author', 'can_edit'], true);
+            $bg = $isEdit ? 'rgba(16, 185, 129, 0.12)' : 'rgba(100, 116, 139, 0.12)';
+            $fg = $isEdit ? '#047857' : 'var(--text-main, #334155)';
+            $bd = $isEdit ? '#6EE7B7' : 'var(--border, #cbd5e1)';
+            $icon = $isEdit ? '✍️' : '👁️';
+            $label = function_exists('formatCollaboratorRole') ? formatCollaboratorRole($rNorm) : ($isEdit ? 'Can Edit' : 'Can View');
+
+            $pills .= '<span style="background:' . $bg . '; color:' . $fg . '; border:1px solid ' . $bd . '; font-size:0.78rem; padding:4px 10px; border-radius:14px; display:inline-flex; align-items:center; gap:5px; font-weight:600;">'
+                . $icon . ' <strong>' . htmlspecialchars((string)($c['name'] ?? '')) . '</strong>'
+                . ' <span style="opacity:0.85; font-weight:500;">(' . htmlspecialchars($label) . ')</span>'
+                . '</span>';
+        }
+
+        if ($collabCount === 0) {
+            $pills = '<span style="font-size:0.78rem; color:var(--text-muted, #64748b); font-style:italic;">No additional faculty collaborators assigned yet.</span>';
+        }
+
+        return '<div class="proposal-team-strip" style="display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:12px 16px; margin-bottom:16px; border:1px solid var(--border, #e2e8f0); border-left:4px solid var(--sti-blue, #0284C7); border-radius:8px; background:var(--bg-card, #ffffff);">'
+            . '<span style="font-size:0.82rem; font-weight:700; color:var(--text-main, #1e293b); display:inline-flex; align-items:center; gap:6px;">👤 Proposal Owner:</span>'
+            . $ownerPill
+            . '<span style="color:var(--border, #cbd5e1); margin:0 2px;">|</span>'
+            . '<span style="font-size:0.82rem; font-weight:700; color:var(--text-main, #1e293b); display:inline-flex; align-items:center; gap:6px;">👥 Collaborators (' . $collabCount . '):</span>'
+            . $pills
+            . '</div>';
+    }
+}
+
+if (!function_exists('renderDynamicFacultyTaskOptgroups')) {
+    /**
+     * Renders <optgroup> options for Faculty Task Assignment dropdowns,
+     * dynamically merging live database users so newly added users by System Admin
+     * automatically appear under their department.
+     */
+    function renderDynamicFacultyTaskOptgroups(array $groups, array $facultyUsers = [], $selectedUserId = null, $selectedName = null): string
+    {
+        $simplify = function (string $n): string {
+            $clean = preg_replace('/\b(Mr|Ms|Mrs|Dr|LPT|MAEd|PE|RN|MBA)\b\.?/i', '', $n);
+            return preg_replace('/[^a-zA-Z0-9]/', '', strtolower($clean));
+        };
+
+        $mergedGroups = $groups;
+        $knownKeys = [];
+        foreach ($mergedGroups as $dept => $names) {
+            foreach ($names as $facName) {
+                $k = $simplify((string)$facName);
+                if ($k !== '') $knownKeys[$k] = true;
+            }
+        }
+
+        // Merge any database users (e.g. newly created by System Admin) not already listed
+        foreach ($facultyUsers as $fu) {
+            $uName = trim((string)($fu['name'] ?? ''));
+            if ($uName === '') continue;
+            $k = $simplify($uName);
+            if ($k !== '' && isset($knownKeys[$k])) continue;
+            if ($k !== '') $knownKeys[$k] = true;
+
+            $rawDept = trim((string)($fu['department'] ?? ''));
+            $normDept = function_exists('normalizeDepartmentName') ? normalizeDepartmentName($rawDept) : $rawDept;
+            $targetGroup = match ($normDept) {
+                'IT'  => 'Information Technology Department',
+                'THM' => 'THM Department',
+                'GE'  => 'General Education Department',
+                default => ($rawDept !== '' ? $rawDept : 'Other Faculty'),
+            };
+            $mergedGroups[$targetGroup][] = $uName;
+        }
+
+        $html = '';
+        foreach ($mergedGroups as $dept => $names) {
+            if (empty($names)) continue;
+            $html .= '<optgroup label="' . htmlspecialchars($dept, ENT_QUOTES) . '">';
+            foreach ($names as $facName) {
+                $matchedId = '';
+                $target = $simplify((string)$facName);
+                foreach ($facultyUsers as $fu) {
+                    $uName = $fu['name'] ?? '';
+                    if (strcasecmp(trim($uName), trim($facName)) === 0 || ($target !== '' && $simplify($uName) === $target)) {
+                        $matchedId = (int)$fu['id'];
+                        break;
+                    }
+                }
+                $isSel = false;
+                if (!empty($selectedUserId) && $matchedId && (int)$selectedUserId === (int)$matchedId) {
+                    $isSel = true;
+                } elseif (!empty($selectedName)) {
+                    $selTarget = $simplify((string)$selectedName);
+                    if (strcasecmp(trim((string)$selectedName), trim($facName)) === 0 || ($target !== '' && $selTarget === $target)) {
+                        $isSel = true;
+                    }
+                }
+                $selAttr = $isSel ? ' selected' : '';
+                $valAttr = $matchedId ? (string)$matchedId : '';
+                $html .= '<option value="' . htmlspecialchars($valAttr, ENT_QUOTES) . '" data-name="' . htmlspecialchars($facName, ENT_QUOTES) . '"' . $selAttr . '>' . htmlspecialchars($facName, ENT_QUOTES) . '</option>';
+            }
+            $html .= '</optgroup>';
+        }
+        return $html;
+    }
+}
+
+if (!function_exists('ensureCmsTeachersTable')) {
+    /**
+     * Self-healing schema check: creates cms_teachers table and seeds initial
+     * directory entries from getOfficialFacultyRoster() on first run.
+     */
+    function ensureCmsTeachersTable(PDO $db): void
+    {
+        static $done = false;
+        if ($done) return;
+        $done = true;
+
+        try {
+            $db->exec("
+                CREATE TABLE IF NOT EXISTS cms_teachers (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    full_name VARCHAR(150) NOT NULL,
+                    department VARCHAR(120) NOT NULL DEFAULT 'IT Department',
+                    position_title VARCHAR(120) NULL DEFAULT 'Faculty',
+                    email VARCHAR(190) NULL DEFAULT NULL,
+                    is_active TINYINT(1) NOT NULL DEFAULT 1,
+                    created_by INT NULL DEFAULT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                    UNIQUE KEY uniq_teacher_name_dept (full_name, department)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            ");
+
+            $cnt = (int)$db->query("SELECT COUNT(*) FROM cms_teachers")->fetchColumn();
+            if ($cnt === 0) {
+                $seedGroups = function_exists('getOfficialFacultyRoster') ? getOfficialFacultyRoster() : [];
+                $ins = $db->prepare("
+                    INSERT IGNORE INTO cms_teachers (full_name, department, position_title, is_active)
+                    VALUES (?, ?, 'Faculty', 1)
+                ");
+                foreach ($seedGroups as $dept => $names) {
+                    foreach ($names as $tName) {
+                        $tName = trim((string)$tName);
+                        if ($tName !== '') {
+                            $ins->execute([$tName, $dept]);
+                        }
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+            error_log("ensureCmsTeachersTable notice: " . $e->getMessage());
+        }
+    }
+}
+
+if (!function_exists('getCmsTeachers')) {
+    /**
+     * Retrieves teachers managed via the CMS module.
+     */
+    function getCmsTeachers(PDO $db, bool $activeOnly = true): array
+    {
+        ensureCmsTeachersTable($db);
+        try {
+            $sql = "SELECT * FROM cms_teachers" . ($activeOnly ? " WHERE is_active = 1" : "") . " ORDER BY department ASC, full_name ASC";
+            return $db->query($sql)->fetchAll(PDO::FETCH_ASSOC) ?: [];
+        } catch (\Throwable $e) {
+            return [];
+        }
+    }
+}
+
+if (!function_exists('getDynamicFacultyDepartmentGroups')) {
+    /**
+     * Builds department-grouped teacher lists dynamically from cms_teachers
+     * (without hardcoding) so newly added teachers appear across proposal forms.
+     */
+    function getDynamicFacultyDepartmentGroups(PDO $db): array
+    {
+        $teachers = getCmsTeachers($db, true);
+        $groups = [];
+        foreach ($teachers as $t) {
+            $rawDept = trim((string)($t['department'] ?? ''));
+            $normDept = function_exists('normalizeDepartmentName') ? normalizeDepartmentName($rawDept) : $rawDept;
+            $label = match ($normDept) {
+                'IT'  => 'Information Technology Department',
+                'THM' => 'THM Department',
+                'GE'  => 'General Education Department',
+                default => ($rawDept !== '' ? $rawDept : 'Other Faculty'),
+            };
+            $name = trim((string)($t['full_name'] ?? ''));
+            if ($name !== '') {
+                $groups[$label][] = $name;
+            }
+        }
+        return $groups;
+    }
+}
+
+if (!function_exists('checkSupervisorMinimumRequirements')) {
+    /**
+     * Evaluates the 5 mandatory supervisor minimum requirements before a proposal
+     * can be accepted, endorsed, or approved by admin1, admin2, or dean.
+     */
+    function checkSupervisorMinimumRequirements(PDO $db, int $activityId): array
+    {
+        if ($activityId <= 0) {
+            return ['passed' => false, 'checks' => [], 'missing' => ['Invalid proposal ID']];
+        }
+
+        $act = null;
+        try {
+            $st = $db->prepare("SELECT * FROM activities WHERE id = ? LIMIT 1");
+            $st->execute([$activityId]);
+            $act = $st->fetch(PDO::FETCH_ASSOC);
+        } catch (\Throwable $e) {}
+
+        if (!$act) {
+            return ['passed' => false, 'checks' => [], 'missing' => ['Proposal not found']];
+        }
+
+        // 1. Schedule & Venue
+        $hasScheduleVenue = (
+            trim((string)($act['title'] ?? '')) !== ''
+            && trim((string)($act['venue'] ?? '')) !== ''
+            && !empty($act['event_date'])
+        );
+
+        // 2. Rationale & Objectives
+        $hasObj = (
+            trim((string)($act['general_objectives'] ?? '')) !== ''
+            || trim((string)($act['specific_objectives'] ?? '')) !== ''
+            || trim((string)($act['objectives'] ?? '')) !== ''
+        );
+        $hasRationaleObj = (
+            trim((string)($act['rationale'] ?? '')) !== ''
+            && $hasObj
+        );
+
+        // 3. Minimum 3 Faculty Members Involved
+        $facInfo = function_exists('countInvolvedFacultyForProposal')
+            ? countInvolvedFacultyForProposal($db, $activityId)
+            : ['count' => 0, 'meets_minimum' => false];
+        $hasThreeFaculty = !empty($facInfo['meets_minimum']);
+
+        // 4. Target Participants & Action Timeline/Tasks
+        $partCnt = 0;
+        $schedOrTaskCnt = 0;
+        try {
+            $partCnt = (int)$db->query("SELECT COUNT(*) FROM activity_participants WHERE activity_id = {$activityId}")->fetchColumn();
+        } catch (\Throwable $e) {}
+        if ($partCnt === 0 && trim((string)($act['target_participants'] ?? '')) !== '') {
+            $partCnt = 1;
+        }
+        try {
+            $schedOrTaskCnt += (int)$db->query("SELECT COUNT(*) FROM schedules WHERE activity_id = {$activityId}")->fetchColumn();
+        } catch (\Throwable $e) {}
+        try {
+            $schedOrTaskCnt += (int)$db->query("SELECT COUNT(*) FROM faculty_tasks WHERE activity_id = {$activityId}")->fetchColumn();
+        } catch (\Throwable $e) {}
+        $hasParticipantsAndPlan = ($partCnt > 0 && $schedOrTaskCnt > 0);
+
+        // 5. KPI / Evaluation Criteria
+        $kpiCnt = 0;
+        try {
+            $kpiCnt = (int)$db->query("SELECT COUNT(*) FROM kpi_evaluations WHERE activity_id = {$activityId}")->fetchColumn();
+        } catch (\Throwable $e) {}
+        if ($kpiCnt === 0 && trim((string)($act['kpi_targets'] ?? '')) !== '') {
+            $kpiCnt = 1;
+        }
+        if ($kpiCnt === 0 && !empty($act['evaluation_questions'])) {
+            $decoded = json_decode((string)$act['evaluation_questions'], true);
+            if (is_array($decoded) && count($decoded) > 0) {
+                $kpiCnt = count($decoded);
+            }
+        }
+        $hasKpi = ($kpiCnt > 0);
+
+        $facTotal  = (int)($facInfo['count'] ?? 0);
+        $facCollab = (int)($facInfo['collaborator_count'] ?? max(0, $facTotal - (int)($facInfo['owner_count'] ?? 0)));
+        $facDetail = !empty($facInfo['owner_count'])
+            ? "{$facTotal}/3 — Owner + {$facCollab} collaborator" . ($facCollab === 1 ? '' : 's')
+            : "{$facTotal}/3";
+
+        $checks = [
+            ['label' => 'Event Title, Venue & Start/End Dates', 'passed' => $hasScheduleVenue],
+            ['label' => 'Rationale & SMART Objectives', 'passed' => $hasRationaleObj],
+            ['label' => 'Minimum 3 Faculty Members Involved (' . $facDetail . ')', 'passed' => $hasThreeFaculty],
+            ['label' => 'Target Participants & Schedule/Task Plan', 'passed' => $hasParticipantsAndPlan],
+            ['label' => 'KPI / Evaluation Criteria Defined', 'passed' => $hasKpi],
+        ];
+
+        $missing = [];
+        foreach ($checks as $chk) {
+            if (empty($chk['passed'])) {
+                $missing[] = $chk['label'];
+            }
+        }
+
+        return [
+            'passed'        => empty($missing),
+            'checks'        => $checks,
+            'missing'       => $missing,
+            'faculty_count' => (int)($facInfo['count'] ?? 0),
+        ];
+    }
+}
+
+if (!function_exists('renderSupervisorRequirementsHtml')) {
+    /**
+     * Renders the shared Supervisor Minimum Requirements Checklist inside review modals.
+     */
+    function renderSupervisorRequirementsHtml(array $reqCheck): string
+    {
+        $checks = $reqCheck['checks'] ?? [];
+        if (empty($checks)) return '';
+        $allPassed = !empty($reqCheck['passed']);
+        $bg = $allPassed ? 'rgba(16, 185, 129, 0.08)' : 'rgba(239, 68, 68, 0.08)';
+        $border = $allPassed ? '#6EE7B7' : '#FCA5A5';
+        $titleColor = $allPassed ? '#047857' : '#B91C1C';
+
+        $html = '<div style="margin-bottom:14px; padding:10px 12px; border-radius:8px; background:' . $bg . '; border:1px solid ' . $border . '; font-size:0.8rem;">';
+        $html .= '<div style="font-weight:700; color:' . $titleColor . '; margin-bottom:6px;">'
+            . ($allPassed ? '✓ Supervisor Minimum Requirements Met' : '⚠️ Minimum Supervisor Requirements Not Met')
+            . '</div>';
+        $html .= '<ul style="margin:0; padding-left:18px; list-style:none;">';
+        foreach ($checks as $chk) {
+            $icon = !empty($chk['passed']) ? '✅' : '❌';
+            $html .= '<li style="margin-bottom:2px;">' . $icon . ' ' . htmlspecialchars($chk['label']) . '</li>';
+        }
+        $html .= '</ul>';
+        if (!$allPassed) {
+            $html .= '<div style="margin-top:6px; font-weight:600; color:#B91C1C;">Please return this proposal for revision until all minimum requirements are satisfied.</div>';
+        }
+        $html .= '</div>';
+        return $html;
+    }
+}
+
+if (!function_exists('getFacultyEventInitiationStats')) {
+    /**
+     * Computes initiated event counts per active faculty/proponent member
+     * and identifies the faculty member(s) who initiated the most events.
+     */
+    function getFacultyEventInitiationStats(PDO $db, ?string $deptFilter = null): array
+    {
+        $params = [];
+        $deptSql = '';
+        if ($deptFilter && $deptFilter !== 'all') {
+            $norm = function_exists('normalizeDepartmentName') ? normalizeDepartmentName($deptFilter) : $deptFilter;
+            if ($norm === 'IT') {
+                $deptSql = " AND (u.department = 'IT Department' OR u.department LIKE '%IT%' OR u.department LIKE '%Information Technology%')";
+            } elseif ($norm === 'THM') {
+                $deptSql = " AND (u.department = 'THM Department' OR u.department LIKE '%THM%' OR u.department LIKE '%Hospitality%' OR u.department LIKE '%Tourism%')";
+            } elseif ($norm === 'GE') {
+                $deptSql = " AND (u.department = 'G.E. Department' OR u.department LIKE '%G.E%' OR u.department LIKE '%General Education%')";
+            } else {
+                $deptSql = " AND u.department = ?";
+                $params[] = $deptFilter;
+            }
+        }
+
+        $rows = [];
+        try {
+            $sql = "
+                SELECT u.id, u.name, u.department, u.role,
+                       COUNT(DISTINCT CASE WHEN a.id IS NOT NULL AND a.status != 'draft' THEN a.id END) AS total_initiated,
+                       COUNT(DISTINCT CASE WHEN a.status IN ('approved', 'ongoing', 'completed') THEN a.id END) AS approved_completed,
+                       COUNT(DISTINCT CASE WHEN a.status IN ('submitted', 'under_review', 'endorsed', 'pending_final_approval', 'resubmitted') THEN a.id END) AS in_review,
+                       COUNT(DISTINCT CASE WHEN a.status = 'returned_for_revision' THEN a.id END) AS returned_cnt,
+                       (SELECT COUNT(DISTINCT pc.activity_id)
+                        FROM proposal_collaborators pc
+                        JOIN activities ac ON ac.id = pc.activity_id
+                        WHERE pc.user_id = u.id
+                          AND pc.role != 'owner'
+                          AND COALESCE(pc.status, 'active') = 'active'
+                          AND COALESCE(ac.is_archived, 0) = 0
+                          AND ac.faculty_id != u.id) AS collaborated_in
+                FROM users u
+                LEFT JOIN activities a ON a.faculty_id = u.id AND COALESCE(a.is_archived, 0) = 0
+                WHERE u.role IN ('faculty', 'program_head', 'admin1', 'admin2')
+                  AND COALESCE(u.is_active, 1) = 1
+                  {$deptSql}
+                GROUP BY u.id, u.name, u.department, u.role
+                ORDER BY total_initiated DESC, approved_completed DESC, u.name ASC
+            ";
+            $stmt = $db->prepare($sql);
+            $stmt->execute($params);
+            $rows = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+        } catch (\Throwable $e) {
+            error_log("getFacultyEventInitiationStats error: " . $e->getMessage());
+            $rows = [];
+        }
+
+        $maxInitiated = 0;
+        $totalEvents  = 0;
+        foreach ($rows as &$r) {
+            $r['total_initiated']    = (int)($r['total_initiated'] ?? 0);
+            $r['approved_completed'] = (int)($r['approved_completed'] ?? 0);
+            $r['in_review']          = (int)($r['in_review'] ?? 0);
+            $r['returned_cnt']       = (int)($r['returned_cnt'] ?? 0);
+            $r['collaborated_in']    = (int)($r['collaborated_in'] ?? 0);
+            if ($r['total_initiated'] > $maxInitiated) {
+                $maxInitiated = $r['total_initiated'];
+            }
+            $totalEvents += $r['total_initiated'];
+        }
+        unset($r);
+
+        $topInitiators = [];
+        if ($maxInitiated > 0) {
+            foreach ($rows as $r) {
+                if ($r['total_initiated'] === $maxInitiated) {
+                    $topInitiators[] = $r;
+                }
+            }
+        }
+
+        return [
+            'rows'           => $rows,
+            'top_initiators' => $topInitiators,
+            'max_initiated'  => $maxInitiated,
+            'total_events'   => $totalEvents,
+        ];
+    }
+}
+
+if (!function_exists('renderFacultyEventMonitoringCard')) {
+    /**
+     * Renders the responsive "Faculty Event Initiation Monitoring & Leaderboard" card
+     * highlighting who has initiated the most events.
+     */
+    function renderFacultyEventMonitoringCard(PDO $db, ?string $deptFilter = null): string
+    {
+        $stats = getFacultyEventInitiationStats($db, $deptFilter);
+        $rows = $stats['rows'];
+        $tops = $stats['top_initiators'];
+        $maxIni = (int)$stats['max_initiated'];
+
+        $topNames = array_map(static fn($t) => $t['name'] . (!empty($t['department']) ? ' (' . $t['department'] . ')' : ''), $tops);
+        $topSummary = !empty($topNames)
+            ? implode(', ', $topNames) . " — {$maxIni} " . ($maxIni === 1 ? 'Event' : 'Events') . ' Initiated'
+            : 'No submitted events recorded yet';
+
+        ob_start();
+        ?>
+        <div class="card" id="facultyEventMonitoringCard" style="margin-bottom:20px; border:1.5px solid rgba(16,185,129,0.28);">
+          <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+            <div>
+              <h2 style="margin:0; display:flex; align-items:center; gap:8px;">
+                <span>🏆</span> Faculty Event Initiation Monitoring
+              </h2>
+              <span style="font-size:0.78rem; color:var(--text-muted);">
+                Tracks total submitted/initiated events per faculty member and highlights who has initiated the most events.
+              </span>
+            </div>
+            <span class="badge badge-primary" style="font-size:0.74rem;">
+              <?= count($rows) ?> Active Faculty · <?= (int)$stats['total_events'] ?> Initiated Events
+            </span>
+          </div>
+          <div class="card-body">
+            <div style="padding:12px 16px; border-radius:10px; background:rgba(16,185,129,0.09); border:1px solid rgba(16,185,129,0.35); margin-bottom:16px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
+              <div style="display:flex; align-items:center; gap:10px;">
+                <span style="font-size:1.4rem;">🥇</span>
+                <div>
+                  <div style="font-size:0.72rem; font-weight:700; text-transform:uppercase; color:#047857;">Most Events Initiated</div>
+                  <div style="font-size:0.96rem; font-weight:800; color:var(--text-main);"><?= htmlspecialchars($topSummary) ?></div>
+                </div>
+              </div>
+              <?php if ($maxIni > 0): ?>
+                <span class="badge badge-success" style="font-size:0.75rem;">Top Event Initiator</span>
+              <?php endif; ?>
+            </div>
+
+            <div class="table-wrap" style="max-height:380px; overflow-y:auto;">
+              <table class="activity-table" style="width:100%; font-size:0.82rem;">
+                <thead>
+                  <tr>
+                    <th style="width:52px;">Rank</th>
+                    <th>Faculty / Proponent</th>
+                    <th>Department</th>
+                    <th>Initiated Events</th>
+                    <th>Approved / Completed</th>
+                    <th>In Review</th>
+                    <th>Collaborated In</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <?php if (empty($rows)): ?>
+                    <tr><td colspan="7" style="text-align:center; padding:24px; color:var(--text-muted);">No faculty records found.</td></tr>
+                  <?php else:
+                    $rank = 0;
+                    foreach ($rows as $r):
+                      $rank++;
+                      $isTop = ($maxIni > 0 && $r['total_initiated'] === $maxIni);
+                      $barPct = $maxIni > 0 ? min(100, max(6, (int)round(($r['total_initiated'] / $maxIni) * 100))) : 0;
+                  ?>
+                    <tr style="<?= $isTop ? 'background:rgba(16,185,129,0.06);' : '' ?>">
+                      <td style="font-weight:700;"><?= $isTop ? '🥇 #' . $rank : '#' . $rank ?></td>
+                      <td>
+                        <strong style="color:var(--text-main);"><?= htmlspecialchars($r['name']) ?></strong>
+                        <?php if ($isTop): ?>
+                          <span class="badge badge-success" style="font-size:0.68rem; margin-left:4px;">Most Initiated</span>
+                        <?php endif; ?>
+                      </td>
+                      <td><?= htmlspecialchars($r['department'] ?: '—') ?></td>
+                      <td>
+                        <div style="display:flex; align-items:center; gap:8px;">
+                          <strong style="min-width:24px; color:var(--text-main);"><?= (int)$r['total_initiated'] ?></strong>
+                          <div style="flex:1; min-width:60px; max-width:120px; height:8px; background:var(--border); border-radius:999px; overflow:hidden;">
+                            <div style="width:<?= $r['total_initiated'] > 0 ? $barPct : 0 ?>%; height:100%; background:<?= $isTop ? '#10b981' : '#0284c7' ?>; border-radius:999px;"></div>
+                          </div>
+                        </div>
+                      </td>
+                      <td><span class="badge badge-success" style="font-size:0.72rem;"><?= (int)$r['approved_completed'] ?></span></td>
+                      <td><span class="badge badge-warning" style="font-size:0.72rem;"><?= (int)$r['in_review'] ?></span></td>
+                      <td><span class="badge badge-secondary" style="font-size:0.72rem;"><?= (int)$r['collaborated_in'] ?></span></td>
+                    </tr>
+                  <?php endforeach; endif; ?>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+        <?php
+        return (string)ob_get_clean();
+    }
+}
+
+
+
+
+
 if (!function_exists('deleteProposalCascade')) {
     /**
      * Safely purges an activity and all related child records and uploaded assets.
-     */
+ */
     function deleteProposalCascade(int $activityId, ?PDO $db = null): bool
     {
         if ($activityId <= 0) return false;
@@ -3986,7 +5708,7 @@ if (!function_exists('cleanupDuplicateProposals')) {
     /**
      * Automatically identifies duplicate proposal entries (e.g. from concurrent submissions or draft desyncs)
      * and deletes redundant duplicates, preserving the most complete/submitted proposal.
-     */
+ */
     function cleanupDuplicateProposals(?PDO $db = null): array
     {
         if ($db === null) {
@@ -4082,7 +5804,7 @@ if (!function_exists('parseKpiTargetMetric')) {
     /**
      * Parses human-entered KPI target strings into structured numerical targets and scales.
      * Handles formats like "500 Participants", "90%", "Rating: 4.5", "4.0 / 5.0", "3.5 out of 4.0".
-     */
+ */
     function parseKpiTargetMetric(string $targetStr, int $defaultParticipants = 0): array
     {
         $t = trim($targetStr);
@@ -4125,7 +5847,7 @@ if (!function_exists('resolveUploadedFilePath')) {
     /**
      * Resolves a database-stored relative upload path (e.g. 'post-event/file.csv' or 'uploads/post-event/file.csv')
      * into an existing absolute filesystem path on disk, or null if not found.
-     */
+ */
     function resolveUploadedFilePath(?string $storedPath): ?string
     {
         if (empty($storedPath) || preg_match('#^https?://#i', $storedPath)) {
@@ -4158,7 +5880,7 @@ if (!function_exists('resolveUploadedFileUrl')) {
     /**
      * Resolves a database-stored relative upload path (e.g. 'post-event/file.pdf' or 'uploads/post-event/file.pdf')
      * into a valid browser-accessible URL under BASE_URL/uploads/.
-     */
+ */
     function resolveUploadedFileUrl(?string $storedPath): string
     {
         if (empty($storedPath)) {
@@ -4211,7 +5933,7 @@ if (!function_exists('getFriendlyDocumentFilename')) {
     /**
      * Returns the user-friendly original filename from the documents table if recorded,
      * falling back to basename($storedPath).
-     */
+ */
     function getFriendlyDocumentFilename(PDO $db, int $activityId, ?string $storedPath): string
     {
         if (empty($storedPath)) {
@@ -4241,7 +5963,7 @@ if (!function_exists('parseEvaluationCsvFile')) {
      * Parses an evaluation responses CSV file (Google Forms, MS Forms, or standard template)
      * and returns structured respondent counts, average rating, satisfaction score, criteria averages,
      * and individual respondent entries (ratings + open-ended comments).
-     */
+ */
     function parseEvaluationCsvFile(string $filePath): array
     {
         $resolvedPath = is_file($filePath) ? $filePath : (resolveUploadedFilePath($filePath) ?? $filePath);
@@ -4490,7 +6212,7 @@ if (!function_exists('syncCsvEvaluationsToDatabase')) {
     /**
      * Synchronizes parsed CSV respondent ratings and open-ended comments into kpi_evaluations
      * for a given activity without creating duplicate rows.
-     */
+ */
     function syncCsvEvaluationsToDatabase(PDO $db, int $activityId, array $parsedCsv): void
     {
         if ($activityId <= 0) {
@@ -4541,7 +6263,7 @@ if (!function_exists('reconcilePostEventMetrics')) {
     /**
      * Globally reconciles and self-heals post_event attendance and satisfaction scores
      * from uploaded survey CSV files or kpi_evaluations records.
-     */
+ */
     function reconcilePostEventMetrics(PDO $db, ?int $activityId = null): void
     {
         try {
@@ -4853,6 +6575,1403 @@ function renderStandardTimeOptions(?string $selectedValue = null, int $stepMinut
 
     return implode("\n", $options);
 }
+
+if (!function_exists('ensureSystemSettingsTable')) {
+    function ensureSystemSettingsTable(PDO $db): void
+    {
+        static $checked = false;
+        if ($checked) return;
+        $checked = true;
+        try {
+            $db->exec("
+                CREATE TABLE IF NOT EXISTS system_settings (
+                    setting_key VARCHAR(100) PRIMARY KEY,
+                    setting_value TEXT NOT NULL,
+                    updated_by INT NULL,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            ");
+        } catch (\Throwable $e) {
+            error_log('ensureSystemSettingsTable error: ' . $e->getMessage());
+        }
+    }
+}
+
+if (!function_exists('getWorkflowSettings')) {
+    /**
+     * Returns System Administrator workflow configuration:
+     * - approver_count: 'default' | '1' | '2'
+     * - final_approver_bypass_role: 'superadmin_only' | 'superadmin_and_admin2'
+ */
+    function getWorkflowSettings(PDO $db): array
+    {
+        $defaults = [
+            'approver_count'             => 'default',
+            'final_approver_bypass_role' => 'superadmin_only',
+        ];
+        ensureSystemSettingsTable($db);
+        try {
+            $stmt = $db->query("SELECT setting_key, setting_value FROM system_settings WHERE setting_key IN ('approver_count', 'final_approver_bypass_role')");
+            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                $k = $row['setting_key'] ?? '';
+                $v = $row['setting_value'] ?? '';
+                if ($k === 'approver_count' && in_array($v, ['default', '1', '2'], true)) {
+                    $defaults[$k] = $v;
+                } elseif ($k === 'final_approver_bypass_role' && in_array($v, ['superadmin_only', 'superadmin_and_admin2'], true)) {
+                    $defaults[$k] = $v;
+                }
+            }
+        } catch (\Throwable $e) {
+            error_log('getWorkflowSettings error: ' . $e->getMessage());
+        }
+        return $defaults;
+    }
+}
+
+if (!function_exists('saveWorkflowSettings')) {
+    function saveWorkflowSettings(PDO $db, string $approverCount, string $bypassRole, int $userId): void
+    {
+        ensureSystemSettingsTable($db);
+        $approverCount = in_array($approverCount, ['default', '1', '2'], true) ? $approverCount : 'default';
+        $bypassRole    = in_array($bypassRole, ['superadmin_only', 'superadmin_and_admin2'], true) ? $bypassRole : 'superadmin_only';
+        $stmt = $db->prepare("
+            INSERT INTO system_settings (setting_key, setting_value)
+            VALUES (?, ?)
+            ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)
+        ");
+        $stmt->execute(['approver_count', $approverCount]);
+        $stmt->execute(['final_approver_bypass_role', $bypassRole]);
+    }
+}
+
+if (!function_exists('getSystemConfigValue')) {
+    function getSystemConfigValue(PDO $db, string $key, $default = null)
+    {
+        ensureSystemSettingsTable($db);
+        try {
+            $stmt = $db->prepare("SELECT setting_value FROM system_settings WHERE setting_key = ? LIMIT 1");
+            $stmt->execute([$key]);
+            $raw = $stmt->fetchColumn();
+            if ($raw === false || $raw === null || $raw === '') {
+                return $default;
+            }
+            if (is_array($default)) {
+                $decoded = json_decode((string)$raw, true);
+                return is_array($decoded) ? $decoded : $default;
+            }
+            return (string)$raw;
+        } catch (\Throwable $e) {
+            error_log("getSystemConfigValue({$key}) error: " . $e->getMessage());
+            return $default;
+        }
+    }
+}
+
+if (!function_exists('saveSystemConfigValue')) {
+    function saveSystemConfigValue(PDO $db, string $key, $value): void
+    {
+        ensureSystemSettingsTable($db);
+        $stored = is_array($value) ? json_encode(array_values($value), JSON_UNESCAPED_UNICODE) : (string)$value;
+        if (is_array($value) && array_keys($value) !== range(0, count($value) - 1)) {
+            $stored = json_encode($value, JSON_UNESCAPED_UNICODE);
+        }
+        $stmt = $db->prepare("
+            INSERT INTO system_settings (setting_key, setting_value)
+            VALUES (?, ?)
+            ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)
+        ");
+        $stmt->execute([$key, $stored]);
+    }
+}
+
+if (!function_exists('getDynamicDepartments')) {
+    function getDynamicDepartments(PDO $db): array
+    {
+        $default = ['IT Department', 'THM Department', 'G.E. Department'];
+        $items = getSystemConfigValue($db, 'departments_list', $default);
+        $clean = array_values(array_filter(array_map('trim', (array)$items), static fn($v) => $v !== ''));
+        return $clean ?: $default;
+    }
+}
+
+if (!function_exists('getDynamicManpowerRoles')) {
+    function getDynamicManpowerRoles(PDO $db): array
+    {
+        $default = [
+            'Medic', 'Customer Service', 'Usher', 'Marshall', 'Emcee',
+            'Floor Director', 'Sound & AVP Support', 'Tabulators',
+            'Photographers', 'Videographers', 'Expected Guest(s)',
+            "Students' Audience", 'Adviser(s) / Teacher(s) / Staff(s)',
+            'VIP', 'Sponsor(s)'
+        ];
+        $items = getSystemConfigValue($db, 'manpower_roles', $default);
+        $clean = array_values(array_filter(array_map('trim', (array)$items), static fn($v) => $v !== ''));
+        return $clean ?: $default;
+    }
+}
+
+if (!function_exists('getDynamicVenues')) {
+    function getDynamicVenues(PDO $db): array
+    {
+        $default = [
+            'STI AVR',
+            'STI Auditorium',
+            'STI Gymnasium',
+            'STI Multi-Purpose Hall',
+            'Computer Laboratory',
+            'Classroom'
+        ];
+        $items = getSystemConfigValue($db, 'campus_venues', $default);
+        $clean = array_values(array_filter(array_map('trim', (array)$items), static fn($v) => $v !== ''));
+        return $clean ?: $default;
+    }
+}
+
+if (!function_exists('getDynamicStudentOrganizations')) {
+    /**
+     * Fetches active recognized student organizations configured in Superadmin Lookup Tables.
+     */
+    function getDynamicStudentOrganizations(PDO $db): array
+    {
+        try {
+            $stmt = $db->query("
+                SELECT id, org_code, org_name, department, adviser_name
+                FROM authorized_organizations
+                WHERE COALESCE(status, 'active') = 'active'
+                ORDER BY org_code ASC, org_name ASC
+            ");
+            return $stmt ? ($stmt->fetchAll(PDO::FETCH_ASSOC) ?: []) : [];
+        } catch (\Throwable $e) {
+            return [];
+        }
+    }
+}
+
+if (!function_exists('getSyntheticActivityExclusionSql')) {
+    /**
+     * Returns a SQL predicate excluding QA/synthetic test records from compliance and KPI reports.
+     */
+    function getSyntheticActivityExclusionSql(string $alias = 'a'): string
+    {
+        $p = $alias !== '' ? rtrim($alias, '.') . '.' : '';
+        return " AND {$p}title NOT LIKE 'QA-AO-%' AND {$p}title NOT LIKE '%Functional Test - DO NOT IMPLEMENT%' AND {$p}title NOT LIKE '%DROP TABLE activities%'";
+    }
+}
+
+if (!function_exists('countDistinctEvaluationRespondents')) {
+    /**
+     * Counts distinct evaluation respondents (submissions) rather than raw per-question answer rows.
+     */
+    function countDistinctEvaluationRespondents(array $responsesList): int
+    {
+        if (empty($responsesList)) {
+            return 0;
+        }
+        $seen = [];
+        $anonymousCount = 0;
+        foreach ($responsesList as $idx => $row) {
+            $rawName = trim((string)($row['evaluator_name'] ?? ''));
+            if ($rawName === '') {
+                $anonymousCount++;
+            } else {
+                $seen[strtolower($rawName)] = true;
+            }
+        }
+        $distinctNamed = count($seen);
+        // When anonymous rows exist alongside named respondents or alone, count distinct named plus 1 per anonymous submission fallback if no names
+        return $distinctNamed > 0 ? ($distinctNamed + $anonymousCount) : $anonymousCount;
+    }
+}
+
+if (!function_exists('getDynamicSignatories')) {
+    function getDynamicSignatories(PDO $db): array
+    {
+        $default = [
+            'dean_name'         => 'Dr. Frederic D. Yulo',
+            'dean_short'        => 'Dean Yulo',
+            'dean_title'        => 'Academic Dean',
+            'events_head_title' => 'Events Committee Head',
+            'org_head_title'    => 'Student Organization Head',
+        ];
+        $val = getSystemConfigValue($db, 'signatories_config', $default);
+        return array_merge($default, array_filter((array)$val, static fn($v) => is_string($v) && trim($v) !== ''));
+    }
+}
+
+if (!function_exists('getDynamicSemesterConfig')) {
+    function getDynamicSemesterConfig(PDO $db): array
+    {
+        $default = [
+            'sem1_label'  => '1st Semester',
+            'sem1_months' => 'Aug–Dec',
+            'sem2_label'  => '2nd Semester',
+            'sem2_months' => 'Jan–June',
+        ];
+        $val = getSystemConfigValue($db, 'semester_config', $default);
+        return array_merge($default, array_filter((array)$val, static fn($v) => is_string($v) && trim($v) !== ''));
+    }
+}
+
+if (!function_exists('renderTaskPaginationBar')) {
+    /**
+     * Renders a responsive pagination bar with summary ("Showing X-Y of Z tasks")
+     * while preserving all active search and filter GET parameters.
+ */
+    function renderTaskPaginationBar(int $totalItems, int $currentPage, int $perPage, array $queryParams, string $pageParam = 'page'): string
+    {
+        if ($totalItems <= 0) {
+            return '';
+        }
+        $totalPages = max(1, (int)ceil($totalItems / $perPage));
+        $currentPage = max(1, min($currentPage, $totalPages));
+        $startItem = (($currentPage - 1) * $perPage) + 1;
+        $endItem = min($totalItems, $currentPage * $perPage);
+
+        $buildUrl = static function (int $p) use ($queryParams, $pageParam): string {
+            $params = $queryParams;
+            $params[$pageParam] = $p;
+            return '?' . http_build_query($params);
+        };
+
+        ob_start();
+        ?>
+        <div class="task-pagination-bar">
+          <div class="task-pagination-summary">
+            Showing <strong><?= $startItem ?>–<?= $endItem ?></strong> of <strong><?= $totalItems ?></strong> tasks
+          </div>
+          <?php if ($totalPages > 1): ?>
+            <div class="task-pagination-controls" role="navigation" aria-label="Task pagination">
+              <?php if ($currentPage > 1): ?>
+                <a class="task-page-btn" href="<?= htmlspecialchars($buildUrl($currentPage - 1)) ?>">&larr; Prev</a>
+              <?php else: ?>
+                <span class="task-page-btn disabled" aria-disabled="true">&larr; Prev</span>
+              <?php endif; ?>
+
+              <?php for ($p = 1; $p <= $totalPages; $p++): ?>
+                <?php if ($p === 1 || $p === $totalPages || abs($p - $currentPage) <= 2): ?>
+                  <?php if ($p === $currentPage): ?>
+                    <span class="task-page-btn active" aria-current="page"><?= $p ?></span>
+                  <?php else: ?>
+                    <a class="task-page-btn" href="<?= htmlspecialchars($buildUrl($p)) ?>"><?= $p ?></a>
+                  <?php endif; ?>
+                <?php elseif (abs($p - $currentPage) === 3): ?>
+                  <span class="task-page-ellipsis">&hellip;</span>
+                <?php endif; ?>
+              <?php endfor; ?>
+
+              <?php if ($currentPage < $totalPages): ?>
+                <a class="task-page-btn" href="<?= htmlspecialchars($buildUrl($currentPage + 1)) ?>">Next &rarr;</a>
+              <?php else: ?>
+                <span class="task-page-btn disabled" aria-disabled="true">Next &rarr;</span>
+              <?php endif; ?>
+            </div>
+          <?php endif; ?>
+        </div>
+        <?php
+        return (string)ob_get_clean();
+    }
+}
+
+
+
+
+if (!function_exists('ensureDynamicTableRowUidColumns')) {
+    /**
+     * Ensure row_uid, created_at, and updated_at columns exist on all collaborative dynamic tables.
+     * Must be called before starting any database transaction.
+     */
+    function ensureDynamicTableRowUidColumns(PDO $db): void {
+        static $ensured = false;
+        if ($ensured) {
+            return;
+        }
+        $ensured = true;
+        $tables = [
+            'activity_participants',
+            'materials',
+            'program_sequence',
+            'schedules',
+            'manpower',
+            'faculty_tasks',
+            'kpi_evaluations',
+        ];
+        foreach ($tables as $tbl) {
+            try {
+                $cols = $db->query("SHOW COLUMNS FROM `{$tbl}`")->fetchAll(PDO::FETCH_COLUMN) ?: [];
+                if (!in_array('row_uid', $cols, true)) {
+                    $db->exec("ALTER TABLE `{$tbl}` ADD COLUMN row_uid VARCHAR(64) NULL DEFAULT NULL");
+                }
+                if (!in_array('created_at', $cols, true)) {
+                    $db->exec("ALTER TABLE `{$tbl}` ADD COLUMN created_at DATETIME NULL DEFAULT NULL");
+                }
+                if (!in_array('updated_at', $cols, true)) {
+                    $db->exec("ALTER TABLE `{$tbl}` ADD COLUMN updated_at DATETIME NULL DEFAULT NULL");
+                }
+                $prefix = match ($tbl) {
+                    'activity_participants' => 'ap_',
+                    'materials'             => 'mat_',
+                    'program_sequence'      => 'prog_',
+                    'schedules'             => 'sched_',
+                    'manpower'              => 'mp_',
+                    'faculty_tasks'         => 'ft_',
+                    'kpi_evaluations'       => 'kpi_',
+                    default                 => 'row_',
+                };
+                $db->exec("UPDATE `{$tbl}` SET row_uid = CONCAT('{$prefix}', id) WHERE row_uid IS NULL OR row_uid = ''");
+            } catch (Throwable $e) {
+                // Ignore permission/alter errors gracefully
+            }
+        }
+    }
+}
+
+if (!function_exists('normalizeCollabRowUid')) {
+    function normalizeCollabRowUid(?string $rawUid, string $prefix = 'row_', int $fallbackIdx = 0): string {
+        $clean = preg_replace('/[^a-zA-Z0-9_:-]/', '', trim((string)$rawUid));
+        if ($clean === '') {
+            return $prefix . $fallbackIdx . '_' . substr(bin2hex(random_bytes(4)), 0, 8);
+        }
+        return substr($clean, 0, 64);
+    }
+}
+
+if (!function_exists('reconcileDynamicTableRowsByUid')) {
+    /**
+     * Upsert submitted rows by row_uid into a child table while preserving concurrent rows added by
+     * other collaborators after $lastKnownTs (unless explicitly present in $explicitDeletedUids).
+     *
+     * @param array<int, array<string, mixed>> $submittedRows Each row must contain 'uid' + column => value pairs
+     * @param array<int, string> $insertCols Allowed DB column names (excluding activity_id, row_uid, created_at, updated_at)
+     * @param array<string, true> $explicitDeletedUids Map of UIDs explicitly removed by the current user
+     */
+    function reconcileDynamicTableRowsByUid(
+        PDO $db,
+        int $activityId,
+        string $table,
+        string $uidPrefix,
+        array $submittedRows,
+        array $insertCols,
+        array $explicitDeletedUids = [],
+        int $lastKnownTs = 0,
+        array $liveMetaByUid = [],
+        int $currentUserId = 0,
+        bool $deleteMissingLegacy = true
+    ): void {
+        if ($activityId <= 0 || empty($insertCols)) {
+            return;
+        }
+        $now = date('Y-m-d H:i:s');
+
+        $existStmt = $db->prepare("SELECT * FROM `{$table}` WHERE activity_id = ? ORDER BY id ASC");
+        $existStmt->execute([$activityId]);
+        $existingByUid = [];
+        foreach ($existStmt->fetchAll(PDO::FETCH_ASSOC) ?: [] as $er) {
+            $eUid = trim((string)($er['row_uid'] ?? ''));
+            if ($eUid === '') {
+                $eUid = $uidPrefix . (int)$er['id'];
+            }
+            $existingByUid[$eUid] = $er;
+        }
+
+        // Delete explicitly removed UIDs first
+        $delStmt = $db->prepare("DELETE FROM `{$table}` WHERE id = ? AND activity_id = ?");
+        foreach (array_keys($explicitDeletedUids) as $delUid) {
+            if (isset($existingByUid[$delUid])) {
+                $delStmt->execute([(int)$existingByUid[$delUid]['id'], $activityId]);
+                unset($existingByUid[$delUid]);
+            }
+        }
+
+        // Prepare UPDATE and INSERT statements
+        $setClause = implode(', ', array_map(static fn($c) => "`{$c}` = ?", $insertCols)) . ", `row_uid` = ?, `updated_at` = ?";
+        $updStmt = $db->prepare("UPDATE `{$table}` SET {$setClause} WHERE id = ? AND activity_id = ?");
+
+        $allCols = array_merge(['activity_id', 'row_uid'], $insertCols, ['created_at', 'updated_at']);
+        $colList = implode(', ', array_map(static fn($c) => "`{$c}`", $allCols));
+        $placeholders = implode(', ', array_fill(0, count($allCols), '?'));
+        $insStmt = $db->prepare("INSERT INTO `{$table}` ({$colList}) VALUES ({$placeholders})");
+
+        $submittedUidSet = [];
+        foreach ($submittedRows as $idx => $row) {
+            $rUid = normalizeCollabRowUid($row['uid'] ?? '', $uidPrefix, $idx);
+            $submittedUidSet[$rUid] = true;
+
+            $colVals = [];
+            foreach ($insertCols as $c) {
+                $colVals[] = $row[$c] ?? null;
+            }
+
+            if (isset($existingByUid[$rUid])) {
+                $dbRow = $existingByUid[$rUid];
+                $changed = ((string)($dbRow['row_uid'] ?? '') !== $rUid);
+                if (!$changed) {
+                    foreach ($insertCols as $cIdx => $c) {
+                        if ((string)($dbRow[$c] ?? '') !== (string)($colVals[$cIdx] ?? '')) {
+                            $changed = true;
+                            break;
+                        }
+                    }
+                }
+                if ($changed) {
+                    $updStmt->execute(array_merge($colVals, [$rUid, $now, (int)$dbRow['id'], $activityId]));
+                }
+            } else {
+                $insStmt->execute(array_merge([$activityId, $rUid], $colVals, [$now, $now]));
+            }
+        }
+
+        if ($deleteMissingLegacy) {
+            foreach ($existingByUid as $oldUid => $oldRow) {
+                if (isset($submittedUidSet[$oldUid])) {
+                    continue;
+                }
+                $rowTs = !empty($oldRow['updated_at'])
+                    ? strtotime((string)$oldRow['updated_at'])
+                    : (!empty($oldRow['created_at']) ? strtotime((string)$oldRow['created_at']) : 0);
+                $addedByOtherLive = isset($liveMetaByUid[$oldUid]) && (int)($liveMetaByUid[$oldUid]['updated_by'] ?? 0) !== $currentUserId;
+                $isConcurrent = ($lastKnownTs > 0 && $rowTs > $lastKnownTs) || $addedByOtherLive;
+                if (!$isConcurrent) {
+                    $delStmt->execute([(int)$oldRow['id'], $activityId]);
+                }
+            }
+        }
+    }
+}
+
+if (!function_exists('threeWayTextMerge')) {
+    /**
+     * Merge concurrent edits to a text field against a common baseline so simultaneous additions
+     * from multiple collaborators are preserved instead of overwritten.
+     */
+    function threeWayTextMerge(string $base, string $server, string $mine): string {
+        $norm = static function (string $s): string {
+            return str_replace(["\r\n", "\r"], "\n", $s);
+        };
+        $baseN = $norm($base);
+        $serverN = $norm($server);
+        $mineN = $norm($mine);
+
+        if ($serverN === $baseN) {
+            return $mineN;
+        }
+        if ($mineN === $baseN || $mineN === $serverN) {
+            return $serverN;
+        }
+
+        // Inline helper for two diverged variants of the same line/paragraph
+        $mergePair = static function (string $b, string $s, string $m): string {
+            $bT = trim($b);
+            $sT = trim($s);
+            $mT = trim($m);
+            if ($sT === '') return $m;
+            if ($mT === '') return $s;
+            if ($sT === $mT || mb_strpos($sT, $mT) !== false) return $s;
+            if (mb_strpos($mT, $sT) !== false) return $m;
+
+            $hasNl = (strpos($b, "\n") !== false || strpos($s, "\n") !== false || strpos($m, "\n") !== false);
+            $joinSep = $hasNl ? "\n" : ' ';
+
+            if ($b !== '' && str_starts_with($s, $b) && str_starts_with($m, $b)) {
+                $sTail = substr($s, strlen($b));
+                $mTail = substr($m, strlen($b));
+                $sClean = ltrim($sTail);
+                $mClean = ltrim($mTail);
+                if ($sClean === '') return $m;
+                if ($mClean === '') return $s;
+                if ($sClean === $mClean || mb_strpos($sClean, $mClean) !== false) return $s;
+                if (mb_strpos($mClean, $sClean) !== false) return $m;
+
+                $leadSep = '';
+                if (preg_match('/^\s+/', $sTail, $mm)) {
+                    $leadSep = $mm[0];
+                } elseif (preg_match('/^\s+/', $mTail, $mm)) {
+                    $leadSep = $mm[0];
+                } elseif (!preg_match('/\s$/', $b)) {
+                    $leadSep = $hasNl ? "\n" : ' ';
+                }
+                return $b . $leadSep . $sClean . $joinSep . $mClean;
+            }
+
+            if ($b !== '' && str_ends_with($s, $b) && str_ends_with($m, $b)) {
+                $sHead = rtrim(substr($s, 0, strlen($s) - strlen($b)));
+                $mHead = rtrim(substr($m, 0, strlen($m) - strlen($b)));
+                return $sHead . $joinSep . $mHead . $joinSep . $b;
+            }
+
+            if ($bT === '') {
+                return $s . $joinSep . $m;
+            }
+
+            // Common word/character prefix & suffix extraction when modified inline
+            $bWords = preg_split('/(\s+)/u', $b, -1, PREG_SPLIT_DELIM_CAPTURE);
+            $sWords = preg_split('/(\s+)/u', $s, -1, PREG_SPLIT_DELIM_CAPTURE);
+            $mWords = preg_split('/(\s+)/u', $m, -1, PREG_SPLIT_DELIM_CAPTURE);
+            if ($bWords !== false && $sWords !== false && $mWords !== false) {
+                $p = 0;
+                $minLen = min(count($sWords), count($mWords), count($bWords));
+                while ($p < $minLen && $sWords[$p] === $bWords[$p] && $mWords[$p] === $bWords[$p]) {
+                    $p++;
+                }
+                if ($p > 0) {
+                    $prefix = implode('', array_slice($bWords, 0, $p));
+                    $sRem = ltrim(implode('', array_slice($sWords, $p)));
+                    $mRem = ltrim(implode('', array_slice($mWords, $p)));
+                    if ($sRem !== '' && $mRem !== '') {
+                        if ($sRem === $mRem || mb_strpos($sRem, $mRem) !== false) return $s;
+                        if (mb_strpos($mRem, $sRem) !== false) return $m;
+                        $sepAfterPrefix = ($prefix !== '' && !preg_match('/\s$/', $prefix)) ? $joinSep : '';
+                        return $prefix . $sepAfterPrefix . $sRem . $joinSep . $mRem;
+                    }
+                }
+            }
+
+            return $s . $joinSep . $m;
+        };
+
+        // Fast prefix check before line-level LCS
+        if ($baseN !== '' && str_starts_with($serverN, $baseN) && str_starts_with($mineN, $baseN)) {
+            return $mergePair($baseN, $serverN, $mineN);
+        }
+        if ($baseN === '') {
+            return $mergePair('', $serverN, $mineN);
+        }
+
+        $baseLines = explode("\n", $baseN);
+        $serverLines = explode("\n", $serverN);
+        $mineLines = explode("\n", $mineN);
+
+        // If single-line base without newlines in any variant, merge directly
+        if (count($baseLines) === 1 && count($serverLines) === 1 && count($mineLines) === 1) {
+            return $mergePair($baseN, $serverN, $mineN);
+        }
+
+        // Map LCS matches between $baseLines and another line array
+        $computeOps = static function (array $bArr, array $tArr): array {
+            $n = count($bArr);
+            $m = count($tArr);
+            $dp = array_fill(0, $n + 1, array_fill(0, $m + 1, 0));
+            for ($i = $n - 1; $i >= 0; $i--) {
+                for ($j = $m - 1; $j >= 0; $j--) {
+                    if ($bArr[$i] === $tArr[$j]) {
+                        $dp[$i][$j] = $dp[$i + 1][$j + 1] + 1;
+                    } else {
+                        $dp[$i][$j] = max($dp[$i + 1][$j], $dp[$i][$j + 1]);
+                    }
+                }
+            }
+            $matches = [];
+            $i = 0;
+            $j = 0;
+            while ($i < $n && $j < $m) {
+                if ($bArr[$i] === $tArr[$j]) {
+                    $matches[$i] = $j;
+                    $i++;
+                    $j++;
+                } elseif ($dp[$i + 1][$j] >= $dp[$i][$j + 1]) {
+                    $i++;
+                } else {
+                    $j++;
+                }
+            }
+            // Build base-indexed chunks: insertions[k] before base idx k (0..$n), and status of base idx i (0..$n-1)
+            $insertions = array_fill(0, $n + 1, []);
+            $modified = array_fill(0, $n, null); // null = kept unchanged, [] = deleted, [lines...] = replaced
+            $prevBi = -1;
+            $prevTj = -1;
+            foreach ($matches as $bi => $tj) {
+                $bGapCount = $bi - ($prevBi + 1);
+                $tGap = array_slice($tArr, $prevTj + 1, $tj - ($prevTj + 1));
+                if ($bGapCount === 0) {
+                    $insertions[$bi] = $tGap;
+                } elseif ($bGapCount === 1 && count($tGap) >= 1) {
+                    $modified[$prevBi + 1] = $tGap;
+                } else {
+                    for ($k = $prevBi + 1; $k < $bi; $k++) {
+                        $modified[$k] = [];
+                    }
+                    $insertions[$prevBi + 1] = $tGap;
+                }
+                $prevBi = $bi;
+                $prevTj = $tj;
+            }
+            $tailBCount = $n - ($prevBi + 1);
+            $tailT = array_slice($tArr, $prevTj + 1);
+            if ($tailBCount === 0) {
+                $insertions[$n] = $tailT;
+            } elseif ($tailBCount === 1 && count($tailT) >= 1) {
+                $modified[$prevBi + 1] = $tailT;
+            } else {
+                for ($k = $prevBi + 1; $k < $n; $k++) {
+                    $modified[$k] = [];
+                }
+                $insertions[$prevBi + 1] = $tailT;
+            }
+            return [$insertions, $modified];
+        };
+
+        [$sIns, $sMod] = $computeOps($baseLines, $serverLines);
+        [$mIns, $mMod] = $computeOps($baseLines, $mineLines);
+
+        $out = [];
+        $pushLines = static function (array &$dest, array $lines): void {
+            foreach ($lines as $ln) {
+                $dest[] = $ln;
+            }
+        };
+
+        $nBase = count($baseLines);
+        for ($i = 0; $i <= $nBase; $i++) {
+            $si = $sIns[$i] ?? [];
+            $mi = $mIns[$i] ?? [];
+            if (!empty($si) && !empty($mi)) {
+                if ($si === $mi) {
+                    $pushLines($out, $si);
+                } else {
+                    $pushLines($out, $si);
+                    foreach ($mi as $mLine) {
+                        if (!in_array($mLine, $si, true) || trim($mLine) === '') {
+                            $out[] = $mLine;
+                        }
+                    }
+                }
+            } elseif (!empty($si)) {
+                $pushLines($out, $si);
+            } elseif (!empty($mi)) {
+                $pushLines($out, $mi);
+            }
+
+            if ($i < $nBase) {
+                $sm = $sMod[$i];
+                $mm = $mMod[$i];
+                if ($sm === null && $mm === null) {
+                    $out[] = $baseLines[$i];
+                } elseif ($sm !== null && $mm === null) {
+                    $pushLines($out, $sm);
+                } elseif ($sm === null && $mm !== null) {
+                    $pushLines($out, $mm);
+                } else {
+                    // Both modified base line $i
+                    if ($sm === $mm) {
+                        $pushLines($out, $sm);
+                    } elseif (empty($sm) && !empty($mm)) {
+                        $pushLines($out, $mm);
+                    } elseif (empty($mm) && !empty($sm)) {
+                        $pushLines($out, $sm);
+                    } elseif (!empty($sm) && !empty($mm)) {
+                        $mergedChunk = $mergePair($baseLines[$i], implode("\n", $sm), implode("\n", $mm));
+                        $pushLines($out, explode("\n", $mergedChunk));
+                    }
+                }
+            }
+        }
+
+        return implode("\n", $out);
+    }
+}
+
+if (!function_exists('renderProposalFloorPlanCard')) {
+    /**
+     * Renders the Floor Plan card consistently across activity/proposal detail views
+     * (Included Floors badges, uploaded/exported image preview, PDF link, and Notes).
+     */
+    function renderProposalFloorPlanCard(array $activity, ?array $floorplan): string
+    {
+        if (!hasValidFloorPlanContent($floorplan, $activity)) {
+            return '';
+        }
+
+        $floorsList = [];
+        if (!empty($floorplan['canvas_json'])) {
+            $parsedFp = json_decode((string)$floorplan['canvas_json'], true);
+            if ($parsedFp && !empty($parsedFp['floors']) && is_array($parsedFp['floors'])) {
+                foreach ($parsedFp['floors'] as $fKey => $fVal) {
+                    $floorsList[] = $fVal['name'] ?? ucfirst((string)$fKey) . ' Floor';
+                }
+            }
+        }
+        if (empty($floorsList) && (!empty($floorplan['file_path']) || !empty($floorplan['canvas_json']))) {
+            $floorsList = ['Ground Floor'];
+        }
+
+        $filePath = trim((string)($floorplan['file_path'] ?? ''));
+        $fpUrl = '';
+        $isImg = false;
+        if ($filePath !== '') {
+            $fpUrl = str_starts_with($filePath, 'http')
+                ? $filePath
+                : BASE_URL . '/api/document-download.php?activity_id=' . (int)$activity['id'] . '&type=floorplan&v=' . time();
+            $ext = strtolower(pathinfo($filePath, PATHINFO_EXTENSION));
+            $isImg = in_array($ext, ['png', 'jpg', 'jpeg', 'gif', 'webp'], true);
+        }
+
+        ob_start();
+        ?>
+        <div class="card detail-section-card" id="floorPlanDetailCard">
+          <div class="card-header">
+            <h2><span>🗺️</span> Floor Plan</h2>
+            <?php if (!empty($floorsList)): ?>
+              <span class="badge badge-secondary"><?= count($floorsList) ?> floor<?= count($floorsList) > 1 ? 's' : '' ?></span>
+            <?php endif; ?>
+          </div>
+          <div class="card-body">
+            <?php if (!empty($floorsList)): ?>
+              <div style="margin-bottom:14px; display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                <span style="font-size:0.8rem; font-weight:600; color:var(--text-muted);">Included Floors:</span>
+                <?php foreach ($floorsList as $flName): ?>
+                  <span class="badge badge-secondary" style="font-size:0.78rem; padding:4px 10px;">🏢 <?= htmlspecialchars($flName) ?></span>
+                <?php endforeach; ?>
+              </div>
+            <?php endif; ?>
+            <?php if ($fpUrl !== ''): ?>
+              <?php if ($isImg): ?>
+                <div style="margin-bottom:14px; text-align:center; padding:16px; background:var(--bg-base); border-radius:10px; border:1px solid var(--border);">
+                  <a href="<?= htmlspecialchars($fpUrl) ?>" target="_blank" style="display:inline-block;">
+                    <img src="<?= htmlspecialchars($fpUrl) ?>" class="floorplan-preview-img" style="max-width:100%; max-height:480px; border-radius:8px; object-fit:contain;" alt="Floor Plan">
+                  </a>
+                </div>
+              <?php elseif (strtolower($fpExt) === 'pdf'): ?>
+                <div style="margin-bottom:14px; border-radius:10px; overflow:hidden; border:1px solid var(--border); background:#fff;">
+                  <iframe src="<?= htmlspecialchars($fpUrl) ?>" style="width:100%; height:460px; border:none;" title="Floor Plan PDF Preview"></iframe>
+                </div>
+              <?php endif; ?>
+              <a href="<?= htmlspecialchars($fpUrl) ?>" target="_blank" class="btn btn-outline btn-sm">📎 View Full Floor Plan</a>
+            <?php endif; ?>
+            <?php if (!empty($floorplan['notes'])): ?>
+              <div style="margin-top:14px;">
+                <div style="font-size:0.78rem; font-weight:700; text-transform:uppercase; color:var(--text-muted); margin-bottom:4px;">Floor Plan Notes</div>
+                <div style="font-size:0.88rem; color:var(--text-main); line-height:1.5;"><?= nl2br(htmlspecialchars((string)$floorplan['notes'])) ?></div>
+              </div>
+            <?php endif; ?>
+          </div>
+        </div>
+        <?php
+        return (string)ob_get_clean();
+    }
+}
+
+
+if (!function_exists('formatActivityDateRangeDisplay')) {
+    /**
+     * Formats an activity start and optional end date into a readable range.
+     */
+    function formatActivityDateRangeDisplay(?string $startDate, ?string $endDate = null, string $format = 'F j, Y'): string
+    {
+        if (empty($startDate)) {
+            return '—';
+        }
+        $startStr = date($format, strtotime($startDate));
+        if (!empty($endDate) && $endDate !== $startDate) {
+            return $startStr . ' to ' . date($format, strtotime($endDate));
+        }
+        return $startStr;
+    }
+}
+
+if (!function_exists('formatMaterialProviderDisplay')) {
+    /**
+     * Formats material provider slug and optional rental unit/rate cleanly.
+     */
+    function formatMaterialProviderDisplay(?string $provider, ?string $billingUnit = 'fixed', ?float $rate = 0.0): string
+    {
+        $prov = strtolower(trim((string)$provider));
+        if ($prov === 'in_house' || $prov === '') {
+            return 'In-House (School)';
+        }
+        if ($prov === 'rental') {
+            $unit = strtolower(trim((string)$billingUnit));
+            $unitLabel = match ($unit) {
+                'per_hour' => 'Per Hour',
+                'per_day'  => 'Per Day',
+                default    => 'Fixed',
+            };
+            if ($rate !== null && $rate > 0) {
+                return 'Rental (' . $unitLabel . ' @ ₱' . number_format((float)$rate, 2) . ')';
+            }
+            return 'Rental (Supplier)';
+        }
+        return htmlspecialchars($provider ?? '—');
+    }
+}
+
+if (!function_exists('renderStructuredCriteriaHtml')) {
+    /**
+     * Renders judging criteria lines as a structured HTML ordered/unordered list.
+     */
+    function renderStructuredCriteriaHtml(?string $text): string
+    {
+        $raw = trim((string)$text);
+        if ($raw === '') {
+            return '<span class="text-muted">—</span>';
+        }
+        $lines = array_values(array_filter(array_map('trim', preg_split('/\r\n|\r|\n/', $raw))));
+        if (count($lines) <= 1 && !preg_match('/^\s*(\d+[\.\)]|[-*•])\s+/', $lines[0] ?? '')) {
+            return nl2br(htmlspecialchars($raw));
+        }
+        $html = '<ol style="margin:6px 0 0 18px; padding:0; display:flex; flex-direction:column; gap:4px;">';
+        foreach ($lines as $line) {
+            $cleanLine = preg_replace('/^\s*(?:\d+[\.\)]\s*|[-*•]\s*)/', '', $line);
+            $html .= '<li style="line-height:1.45;">' . htmlspecialchars($cleanLine) . '</li>';
+        }
+        $html .= '</ol>';
+        return $html;
+    }
+}
+
+if (!function_exists('paginateProposalItems')) {
+    /**
+     * Slices a list of proposal/activity rows for standard page-based table pagination.
+     */
+    function paginateProposalItems(array $items, int $perPage = 10, string $paramName = 'page'): array
+    {
+        $perPage    = max(1, $perPage);
+        $totalCount = count($items);
+        $totalPages = max(1, (int)ceil($totalCount / $perPage));
+        $rawPage    = isset($_GET[$paramName]) ? (int)$_GET[$paramName] : 1;
+        $page       = min($totalPages, max(1, $rawPage));
+        $offset     = ($page - 1) * $perPage;
+        return [
+            'items'      => array_slice($items, $offset, $perPage),
+            'page'       => $page,
+            'totalPages' => $totalPages,
+            'totalCount' => $totalCount,
+            'perPage'    => $perPage,
+        ];
+    }
+}
+
+if (!function_exists('renderProposalListPagination')) {
+    /**
+     * Renders the standard pagination footer (matching My Activities) while preserving
+     * active search/filter query parameters cleanly.
+     */
+    function renderProposalListPagination(int $page, int $totalPages, array $queryParams = [], string $paramName = 'page'): string
+    {
+        if ($totalPages <= 1) {
+            return '';
+        }
+
+        $cleanParams = [];
+        foreach ($queryParams as $k => $v) {
+            if ($v !== '' && $v !== null && $k !== $paramName) {
+                $cleanParams[$k] = $v;
+            }
+        }
+
+        $buildHref = static function (int $targetPage) use ($cleanParams, $paramName): string {
+            $params = $cleanParams;
+            $params[$paramName] = $targetPage;
+            return '?' . htmlspecialchars(http_build_query($params), ENT_QUOTES);
+        };
+
+        ob_start();
+        ?>
+        <div class="pagination" style="display:flex; justify-content:center; align-items:center; gap:6px; margin-top:20px; flex-wrap:wrap;" aria-label="List pagination">
+          <?php if ($page > 1): ?>
+            <a href="<?= $buildHref($page - 1) ?>" class="btn btn-outline btn-sm">‹ Prev</a>
+          <?php endif; ?>
+          <span style="font-size:0.84rem; color:var(--text-muted); padding:0 8px;">Page <?= $page ?> of <?= $totalPages ?></span>
+          <?php if ($page < $totalPages): ?>
+            <a href="<?= $buildHref($page + 1) ?>" class="btn btn-outline btn-sm">Next ›</a>
+          <?php endif; ?>
+        </div>
+        <?php
+        return (string)ob_get_clean();
+    }
+}
+
+if (!function_exists('renderProposalTeamHistoryCard')) {
+    /**
+     * Renders the "Proposal Team & Contribution History" card (Proposal Owner badge,
+     * assigned collaborators excluding the owner, Recorded Contribution History table
+     * with 5-row pagination, relative timestamps, and real-time polling) consistently
+     * across activity detail and review pages.
+     */
+    function renderProposalTeamHistoryCard(array $activity, ?PDO $db = null): string
+    {
+        $activityId = (int)($activity['id'] ?? 0);
+        if ($activityId <= 0 || !function_exists('hasCollaboratorsTable') || !hasCollaboratorsTable($db)) {
+            return '';
+        }
+
+        $collaborators = function_exists('getProposalCollaborators')
+            ? getProposalCollaborators($activityId, $db)
+            : [];
+        $assignedCollaborators = array_values(array_filter($collaborators, static function ($c) {
+            return empty($c['is_owner']) && (($c['role'] ?? '') !== 'owner');
+        }));
+        $contributionLogs = function_exists('getProposalContributionLogs')
+            ? getProposalContributionLogs($activityId, 50, $db)
+            : [];
+
+        if (empty($assignedCollaborators) && empty($contributionLogs)) {
+            return '';
+        }
+
+        $ownerName = trim((string)($activity['faculty_name'] ?? $activity['fn'] ?? ''));
+        if ($ownerName === '' && $db && !empty($activity['faculty_id'])) {
+            try {
+                $owStmt = $db->prepare("SELECT name FROM users WHERE id = ? LIMIT 1");
+                $owStmt->execute([(int)$activity['faculty_id']]);
+                $ownerName = trim((string)($owStmt->fetchColumn() ?: ''));
+            } catch (\Throwable $e) {}
+        }
+        if ($ownerName === '') {
+            $ownerName = 'Proposal Owner';
+        }
+
+        $collabCount = count($assignedCollaborators);
+        $baseUrl = defined('BASE_URL') ? BASE_URL : '';
+
+        ob_start();
+        ?>
+        <div class="card detail-section-card" id="proposalCollabHistoryCard" style="margin-bottom:20px;">
+          <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+            <h2>👥 Proposal Team &amp; Contribution History</h2>
+            <span class="badge badge-secondary" id="collabMemberCountBadge"><?= $collabCount ?> Collaborator<?= $collabCount !== 1 ? 's' : '' ?></span>
+          </div>
+          <div class="card-body">
+            <div style="margin-bottom:16px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <span style="font-size:0.85rem; font-weight:700; color:var(--text-main);">Proposal Owner:</span>
+              <span class="badge" style="background:rgba(2, 132, 199, 0.12); color:#0284C7; border:1px solid #38BDF8; font-size:0.82rem; padding:4px 10px; border-radius:14px;">
+                👑 <?= htmlspecialchars($ownerName) ?>
+              </span>
+            </div>
+
+            <h4 style="font-size:0.95rem; font-weight:700; margin-bottom:12px; color:var(--text-main);">Assigned Collaborators (<?= $collabCount ?>)</h4>
+            <?php if (!empty($assignedCollaborators)): ?>
+              <div style="display:grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap:12px; margin-bottom:24px;">
+                <?php foreach ($assignedCollaborators as $collab):
+                  $isEd = in_array($collab['role'] ?? '', ['co_author', 'can_edit'], true);
+                  $bgCol = $isEd ? 'rgba(16, 185, 129, 0.08)' : 'rgba(100, 116, 139, 0.08)';
+                  $borderCol = $isEd ? '#6EE7B7' : 'var(--border, #cbd5e1)';
+                  $roleIcon = $isEd ? '✍️' : '👁️';
+                ?>
+                  <div style="border:1px solid <?= $borderCol ?>; background:<?= $bgCol ?>; padding:12px 14px; border-radius:8px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                      <span style="font-weight:700; font-size:0.9rem; color:var(--text-main);">
+                        <?= $roleIcon ?> <?= htmlspecialchars($collab['name'] ?? '') ?>
+                      </span>
+                    </div>
+                    <div style="font-size:0.8rem; color:var(--text-muted); margin-bottom:4px;">
+                      <strong>Role:</strong> <?= htmlspecialchars(function_exists('formatCollaboratorRole') ? formatCollaboratorRole($collab['role'] ?? 'contributor') : (string)($collab['role'] ?? 'Contributor')) ?>
+                    </div>
+                    <div style="font-size:0.8rem; color:var(--text-muted);">
+                      <strong>Dept:</strong> <?= htmlspecialchars($collab['department'] ?? '—') ?>
+                    </div>
+                  </div>
+                <?php endforeach; ?>
+              </div>
+            <?php else: ?>
+              <p style="font-size:0.84rem; color:var(--text-muted); margin:0 0 20px 0;">
+                No collaborators assigned yet.
+              </p>
+            <?php endif; ?>
+
+            <h4 style="font-size:0.95rem; font-weight:700; margin-bottom:12px; color:var(--text-main);">Recorded Contribution History</h4>
+            <style>
+              .contrib-history-row.is-paginated-hidden {
+                display: none !important;
+              }
+              .contrib-pagination-bar {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                flex-wrap: wrap;
+                gap: 10px;
+                padding: 12px 14px;
+                margin-top: 8px;
+                background: var(--bg-subtle, #f8fafc);
+                border: 1px solid var(--border, #e2e8f0);
+                border-radius: 10px;
+                font-size: 0.82rem;
+                color: var(--text-muted, #64748b);
+              }
+              [data-theme="dark"] .contrib-pagination-bar {
+                background: rgba(15, 23, 42, 0.45);
+                border-color: var(--border, #334155);
+              }
+              .contrib-pagination-controls {
+                display: flex;
+                align-items: center;
+                flex-wrap: wrap;
+                gap: 6px;
+              }
+              .contrib-page-btn {
+                min-width: 32px;
+                height: 32px;
+                padding: 0 10px;
+                border-radius: 7px;
+                border: 1px solid var(--border, #cbd5e1);
+                background: var(--bg-card, #ffffff);
+                color: var(--text-main, #1e293b);
+                font-size: 0.8rem;
+                font-weight: 600;
+                cursor: pointer;
+                transition: all 0.15s ease;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+              }
+              .contrib-page-btn:hover:not(:disabled):not(.active) {
+                border-color: var(--primary, #0072ce);
+                color: var(--primary, #0072ce);
+              }
+              .contrib-page-btn.active {
+                background: var(--primary, #0072ce);
+                border-color: var(--primary, #0072ce);
+                color: #ffffff;
+              }
+              .contrib-page-btn:disabled {
+                opacity: 0.45;
+                cursor: not-allowed;
+              }
+              [data-theme="dark"] .contrib-page-btn {
+                background: var(--bg-card, #1e293b);
+                border-color: var(--border, #334155);
+                color: var(--text-main, #f1f5f9);
+              }
+              [data-theme="dark"] .contrib-page-btn.active {
+                background: var(--primary, #38bdf8);
+                border-color: var(--primary, #38bdf8);
+                color: #0f172a;
+              }
+            </style>
+            <div id="contribHistoryContainer">
+              <?php if (!empty($contributionLogs)): ?>
+                <div class="table-wrap contribution-history-table-wrap">
+                  <table class="detail-table contribution-history-table">
+                    <thead>
+                      <tr>
+                        <th>Date &amp; Time</th>
+                        <th>Faculty Contributor</th>
+                        <th>Action</th>
+                        <th>Section</th>
+                        <th>Details</th>
+                      </tr>
+                    </thead>
+                    <tbody id="contribHistoryTbody">
+                      <?php foreach ($contributionLogs as $log):
+                        $logTs = !empty($log['created_at']) ? strtotime($log['created_at']) : false;
+                        $logIso = $logTs ? date('c', $logTs) : '';
+                        $logFormatted = $logTs ? date('M j, Y • g:i A', $logTs) : '—';
+                        $roleDisp = $log['role_label'] ?? (function_exists('formatCollaboratorRole') ? formatCollaboratorRole($log['user_role'] ?? 'contributor') : (string)($log['user_role'] ?? 'Contributor'));
+                      ?>
+                        <tr class="contrib-history-row">
+                          <td class="col-contrib-date" style="white-space:nowrap; font-size:0.82rem; color:var(--text-muted);">
+                            <span class="contrib-datetime-val" data-timestamp="<?= htmlspecialchars($logIso) ?>"><?= $logFormatted ?></span>
+                            <span class="contrib-rel-time" data-timestamp="<?= htmlspecialchars($logIso) ?>" style="display:block; font-size:0.72rem; color:var(--text-muted); opacity:0.85;"></span>
+                          </td>
+                          <td class="col-contrib-user" style="font-weight:600; color:var(--text-main);">
+                            <span class="contrib-user-name"><?= htmlspecialchars($log['user_name'] ?? 'Faculty') ?></span>
+                            <span class="contrib-role-badge" style="font-size:0.75rem; color:var(--text-muted); display:inline-block; font-weight:normal;">
+                              (<?= htmlspecialchars($roleDisp) ?>)
+                            </span>
+                          </td>
+                          <td class="col-contrib-action" style="font-weight:500; font-size:0.85rem;">
+                            <span class="contrib-mobile-lbl">Action: </span>
+                            <span class="contrib-action-badge"><?= htmlspecialchars(ucwords(str_replace('_', ' ', (string)($log['action'] ?? '')))) ?></span>
+                          </td>
+                          <td class="col-contrib-section" style="color:var(--text-muted); font-size:0.85rem;">
+                            <span class="contrib-mobile-lbl">Section: </span>
+                            <span class="contrib-section-name"><?= htmlspecialchars($log['section'] ?? 'General') ?></span>
+                          </td>
+                          <td class="col-contrib-details" style="font-size:0.82rem; color:var(--text-muted);">
+                            <span class="contrib-mobile-lbl">Details: </span>
+                            <span class="contrib-details-text"><?= htmlspecialchars($log['details'] ?? '—') ?></span>
+                          </td>
+                        </tr>
+                      <?php endforeach; ?>
+                    </tbody>
+                  </table>
+                </div>
+                <div id="contribHistoryPaginationBar" class="contrib-pagination-bar" style="display:none;" aria-label="Contribution history pagination">
+                  <div id="contribHistoryPageInfo" class="contrib-pagination-info"></div>
+                  <div id="contribHistoryPageControls" class="contrib-pagination-controls"></div>
+                </div>
+              <?php else: ?>
+                <p style="font-size:0.85rem; color:var(--text-muted); font-style:italic; margin:0;">
+                  No contribution logs recorded yet for this proposal.
+                </p>
+              <?php endif; ?>
+            </div>
+          </div>
+        </div>
+        <script>
+          (function () {
+            var CONTRIB_PER_PAGE = 5;
+            var currentContribPage = 1;
+
+            function applyContribHistoryPagination(targetPage) {
+              var tbody = document.getElementById('contribHistoryTbody');
+              var bar = document.getElementById('contribHistoryPaginationBar');
+              var infoEl = document.getElementById('contribHistoryPageInfo');
+              var controlsEl = document.getElementById('contribHistoryPageControls');
+              if (!tbody) return;
+
+              var rows = Array.prototype.slice.call(tbody.querySelectorAll('tr.contrib-history-row'));
+              var totalRows = rows.length;
+              if (totalRows === 0) {
+                if (bar) bar.style.display = 'none';
+                return;
+              }
+
+              var totalPages = Math.max(1, Math.ceil(totalRows / CONTRIB_PER_PAGE));
+              if (typeof targetPage === 'number' && !isNaN(targetPage)) {
+                currentContribPage = targetPage;
+              }
+              if (currentContribPage < 1) currentContribPage = 1;
+              if (currentContribPage > totalPages) currentContribPage = totalPages;
+
+              var startIdx = (currentContribPage - 1) * CONTRIB_PER_PAGE;
+              var endIdx = Math.min(startIdx + CONTRIB_PER_PAGE, totalRows);
+
+              rows.forEach(function (row, idx) {
+                if (idx >= startIdx && idx < endIdx) {
+                  row.classList.remove('is-paginated-hidden');
+                } else {
+                  row.classList.add('is-paginated-hidden');
+                }
+              });
+
+              if (!bar || !infoEl || !controlsEl) return;
+              if (totalRows <= CONTRIB_PER_PAGE) {
+                bar.style.display = 'none';
+                return;
+              }
+
+              bar.style.display = 'flex';
+              infoEl.textContent = 'Showing ' + (startIdx + 1) + '–' + endIdx + ' of ' + totalRows + ' entries (Page ' + currentContribPage + ' of ' + totalPages + ')';
+              controlsEl.innerHTML = '';
+
+              function addBtn(label, pageNum, isDisabled, isActive) {
+                var btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'contrib-page-btn' + (isActive ? ' active' : '');
+                btn.textContent = label;
+                btn.disabled = !!isDisabled;
+                if (!isDisabled && !isActive) {
+                  btn.addEventListener('click', function () {
+                    applyContribHistoryPagination(pageNum);
+                  });
+                }
+                controlsEl.appendChild(btn);
+              }
+
+              addBtn('‹ Prev', currentContribPage - 1, currentContribPage <= 1, false);
+              for (var p = 1; p <= totalPages; p++) {
+                if (totalPages <= 7 || p === 1 || p === totalPages || Math.abs(p - currentContribPage) <= 1) {
+                  addBtn(String(p), p, false, p === currentContribPage);
+                } else if (
+                  (p === 2 && currentContribPage > 3) ||
+                  (p === totalPages - 1 && currentContribPage < totalPages - 2)
+                ) {
+                  var dots = document.createElement('span');
+                  dots.textContent = '…';
+                  dots.style.padding = '0 4px';
+                  controlsEl.appendChild(dots);
+                }
+              }
+              addBtn('Next ›', currentContribPage + 1, currentContribPage >= totalPages, false);
+            }
+
+            function formatRelativeTime(isoStr) {
+              if (!isoStr) return '';
+              var ms = Date.parse(isoStr);
+              if (isNaN(ms)) return '';
+              var diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+              if (diffSec < 60) return 'Just now';
+              if (diffSec < 3600) return Math.floor(diffSec / 60) + 'm ago';
+              if (diffSec < 86400) return Math.floor(diffSec / 3600) + 'h ago';
+              if (diffSec < 604800) return Math.floor(diffSec / 86400) + 'd ago';
+              return '';
+            }
+
+            function refreshContribRelativeTimes() {
+              document.querySelectorAll('#proposalCollabHistoryCard .contrib-rel-time[data-timestamp]').forEach(function (el) {
+                var rel = formatRelativeTime(el.getAttribute('data-timestamp'));
+                el.textContent = rel;
+                el.style.display = rel ? 'block' : 'none';
+              });
+            }
+
+            function esc(s) {
+              return String(s == null ? '' : s)
+                .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+            }
+
+            function pollContribHistory() {
+              if (document.hidden) return;
+              fetch('<?= $baseUrl ?>/api/collaborators.php?activity_id=<?= $activityId ?>', { credentials: 'same-origin' })
+                .then(function (r) { return r.ok ? r.json() : null; })
+                .then(function (data) {
+                  if (!data || !data.success || !Array.isArray(data.contribution_logs)) return;
+                  var badge = document.getElementById('collabMemberCountBadge');
+                  if (badge && typeof data.collaborator_count === 'number') {
+                    badge.textContent = data.collaborator_count + ' Collaborator' + (data.collaborator_count !== 1 ? 's' : '');
+                  }
+                  var tbody = document.getElementById('contribHistoryTbody');
+                  if (!tbody || data.contribution_logs.length === 0) return;
+                  tbody.innerHTML = data.contribution_logs.map(function (log) {
+                    var iso = esc(log.iso_time || '');
+                    var fmt = esc(log.formatted_time || '—');
+                    return '<tr class="contrib-history-row">' +
+                      '<td class="col-contrib-date" style="white-space:nowrap; font-size:0.82rem; color:var(--text-muted);">' +
+                        '<span class="contrib-datetime-val" data-timestamp="' + iso + '">' + fmt + '</span>' +
+                        '<span class="contrib-rel-time" data-timestamp="' + iso + '" style="display:block; font-size:0.72rem; color:var(--text-muted); opacity:0.85;"></span>' +
+                      '</td>' +
+                      '<td class="col-contrib-user" style="font-weight:600; color:var(--text-main);">' +
+                        '<span class="contrib-user-name">' + esc(log.user_name || 'Faculty') + '</span> ' +
+                        '<span class="contrib-role-badge" style="font-size:0.75rem; color:var(--text-muted); display:inline-block; font-weight:normal;">(' + esc(log.role_display || 'Contributor') + ')</span>' +
+                      '</td>' +
+                      '<td class="col-contrib-action" style="font-weight:500; font-size:0.85rem;">' +
+                        '<span class="contrib-mobile-lbl">Action: </span>' +
+                        '<span class="contrib-action-badge">' + esc(log.action_label || '') + '</span>' +
+                      '</td>' +
+                      '<td class="col-contrib-section" style="color:var(--text-muted); font-size:0.85rem;">' +
+                        '<span class="contrib-mobile-lbl">Section: </span>' +
+                        '<span class="contrib-section-name">' + esc(log.section || 'General') + '</span>' +
+                      '</td>' +
+                      '<td class="col-contrib-details" style="font-size:0.82rem; color:var(--text-muted);">' +
+                        '<span class="contrib-mobile-lbl">Details: </span>' +
+                        '<span class="contrib-details-text">' + esc(log.details || '—') + '</span>' +
+                      '</td>' +
+                    '</tr>';
+                  }).join('');
+                  applyContribHistoryPagination(currentContribPage);
+                  refreshContribRelativeTimes();
+                })
+                .catch(function () {});
+            }
+
+            applyContribHistoryPagination(1);
+            refreshContribRelativeTimes();
+            setInterval(refreshContribRelativeTimes, 15000);
+            setInterval(pollContribHistory, 15000);
+          })();
+        </script>
+        <?php
+        return (string)ob_get_clean();
+    }
+}
+
+if (!function_exists('getCalendarUpcomingEvents')) {
+    /**
+     * Fetches upcoming and currently ongoing campus events strictly excluding
+     * unapproved proposals (draft, submitted, under_review, endorsed, pending_final_approval,
+     * returned_for_revision, rejected) and already completed activities.
+     * Sorted strictly in ascending chronological order (year-month-day, time).
+     */
+    function getCalendarUpcomingEvents(PDO $db, int $limit = 8): array
+    {
+        $limit = max(1, min(50, $limit));
+        try {
+            $stmt = $db->prepare("
+                SELECT a.id, a.title, a.event_date, a.end_date, a.start_time, a.status, a.venue, a.source, u.name AS faculty_name
+                FROM activities a
+                JOIN users u ON a.faculty_id = u.id
+                WHERE a.status IN ('approved', 'ongoing')
+                  AND a.event_date IS NOT NULL
+                  AND (a.event_date >= CURDATE() OR (a.end_date IS NOT NULL AND a.end_date >= CURDATE()))
+                ORDER BY
+                  CASE
+                    WHEN a.event_date < CURDATE() AND a.end_date IS NOT NULL AND a.end_date >= CURDATE() THEN CURDATE()
+                    ELSE a.event_date
+                  END ASC,
+                  a.event_date ASC,
+                  COALESCE(a.start_time, '00:00:00') ASC,
+                  a.id ASC
+                LIMIT {$limit}
+            ");
+            $stmt->execute();
+            return $stmt->fetchAll(PDO::FETCH_ASSOC);
+        } catch (\Throwable $e) {
+            error_log('getCalendarUpcomingEvents error: ' . $e->getMessage());
+            return [];
+        }
+    }
+}
+
+if (!function_exists('getFacultyCreatedProposalBreakdown')) {
+    /**
+     * Fetches the submitted-proposal status breakdown for a single faculty contributor
+     * (excluding private drafts and archived rows) so Program Head contributor cards
+     * and the filtered "View Tasks" page report identical, non-overlapping totals.
+     *
+     * @return array{total:int, pending:int, approved:int, returned:int, rejected:int, completed:int, collaborated:int}
+     */
+    function getFacultyCreatedProposalBreakdown(PDO $db, int $facultyUserId): array
+    {
+        $breakdown = [
+            'total'        => 0,
+            'pending'      => 0,
+            'approved'     => 0,
+            'returned'     => 0,
+            'rejected'     => 0,
+            'completed'    => 0,
+            'collaborated' => 0,
+        ];
+        if ($facultyUserId <= 0) {
+            return $breakdown;
+        }
+
+        $notArchivedA  = function_exists('buildActivityNotArchivedSql') ? buildActivityNotArchivedSql($db, 'a') : '1=1';
+        $notArchivedAc = function_exists('buildActivityNotArchivedSql') ? buildActivityNotArchivedSql($db, 'ac') : '1=1';
+
+        try {
+            $stmt = $db->prepare("
+                SELECT
+                    COUNT(DISTINCT a.id) AS total_created,
+                    SUM(CASE WHEN LOWER(TRIM(COALESCE(a.status, ''))) IN ('submitted', 'under_review', 'endorsed', 'pending_final_approval', 'pending_dean_approval', 'resubmitted') THEN 1 ELSE 0 END) AS pending_cnt,
+                    SUM(CASE WHEN LOWER(TRIM(COALESCE(a.status, ''))) IN ('approved', 'ongoing') THEN 1 ELSE 0 END) AS approved_cnt,
+                    SUM(CASE WHEN LOWER(TRIM(COALESCE(a.status, ''))) = 'returned_for_revision' THEN 1 ELSE 0 END) AS returned_cnt,
+                    SUM(CASE WHEN LOWER(TRIM(COALESCE(a.status, ''))) = 'rejected' THEN 1 ELSE 0 END) AS rejected_cnt,
+                    SUM(CASE WHEN LOWER(TRIM(COALESCE(a.status, ''))) = 'completed' THEN 1 ELSE 0 END) AS completed_cnt
+                FROM activities a
+                WHERE a.faculty_id = ?
+                  AND LOWER(TRIM(COALESCE(a.status, ''))) != 'draft'
+                  AND {$notArchivedA}
+            ");
+            $stmt->execute([$facultyUserId]);
+            if ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+                $breakdown['total']     = (int)($row['total_created'] ?? 0);
+                $breakdown['pending']   = (int)($row['pending_cnt'] ?? 0);
+                $breakdown['approved']  = (int)($row['approved_cnt'] ?? 0);
+                $breakdown['returned']  = (int)($row['returned_cnt'] ?? 0);
+                $breakdown['rejected']  = (int)($row['rejected_cnt'] ?? 0);
+                $breakdown['completed'] = (int)($row['completed_cnt'] ?? 0);
+            }
+        } catch (\Throwable $e) {
+            error_log('getFacultyCreatedProposalBreakdown error: ' . $e->getMessage());
+        }
+
+        try {
+            if (function_exists('hasCollaboratorsTable') && hasCollaboratorsTable($db)) {
+                $cStmt = $db->prepare("
+                    SELECT COUNT(DISTINCT pc.activity_id)
+                    FROM proposal_collaborators pc
+                    JOIN activities ac ON pc.activity_id = ac.id
+                    WHERE pc.user_id = ?
+                      AND COALESCE(pc.status, 'active') = 'active'
+                      AND ac.faculty_id != ?
+                      AND LOWER(TRIM(COALESCE(ac.status, ''))) != 'draft'
+                      AND {$notArchivedAc}
+                ");
+                $cStmt->execute([$facultyUserId, $facultyUserId]);
+                $breakdown['collaborated'] = (int)$cStmt->fetchColumn();
+            }
+        } catch (\Throwable $e) {
+            error_log('getFacultyCreatedProposalBreakdown collab error: ' . $e->getMessage());
+        }
+
+        return $breakdown;
+    }
+}
+
+
+
+
+
 
 
 

@@ -25,8 +25,13 @@ window.ScheduleConflictUI = (function () {
     return dateStr.trim();
   }
 
-  function getScheduleKey(date, venue, start, end) {
-    return `${date || ''}|${venue || ''}|${start || ''}|${end || ''}|${settings.activityId || 0}`;
+  function getEndDateValue() {
+    if (!settings.endDateId) return '';
+    return (document.getElementById(settings.endDateId)?.value || '').trim();
+  }
+
+  function getScheduleKey(date, venue, start, end, endDate = '') {
+    return `${date || ''}|${endDate || ''}|${venue || ''}|${start || ''}|${end || ''}|${settings.activityId || 0}`;
   }
 
   function isValidEventDate(dateStr) {
@@ -63,22 +68,41 @@ window.ScheduleConflictUI = (function () {
     cachedResult = null;
   }
 
+  function getDateFeedbackHost(dateInput) {
+    if (!dateInput) return null;
+    if (typeof dateInput.closest === 'function') {
+      const group = dateInput.closest('.form-group');
+      if (group) return group;
+    }
+    const parent = dateInput.parentNode;
+    if (parent && parent.classList && parent.classList.contains('mmddyyyy-date-wrapper') && parent.parentNode) {
+      return parent.parentNode;
+    }
+    return parent || null;
+  }
+
+  function appendFeedbackToHost(el) {
+    const dateInput = document.getElementById(settings.dateId);
+    const host = getDateFeedbackHost(dateInput);
+    if (host && el && el.parentNode !== host) {
+      host.appendChild(el);
+    }
+  }
+
   function showCheckingIndicator(show) {
     let indicator = document.getElementById('scuCheckingIndicator');
     if (show) {
       if (!indicator) {
         indicator = document.createElement('div');
         indicator.id = 'scuCheckingIndicator';
-        indicator.style.cssText = 'font-size:0.8rem; color:#d97706; font-weight:600; display:flex; align-items:center; gap:6px; margin-top:4px; margin-bottom:4px;';
+        indicator.className = 'scu-status-feedback scu-status-checking';
+        indicator.style.cssText = 'width:100%; font-size:0.8rem; line-height:1.35; color:#d97706; font-weight:600; display:flex; align-items:center; gap:6px; margin-top:6px; margin-bottom:2px;';
         indicator.innerHTML = `
-          <div class="spinner-border text-warning spinner-border-sm" role="status" style="border: 0.12em solid currentColor; border-right-color: transparent; width: 0.75rem; height: 0.75rem;"></div>
+          <div class="spinner-border text-warning spinner-border-sm" role="status" style="border: 0.12em solid currentColor; border-right-color: transparent; width: 0.75rem; height: 0.75rem; flex-shrink: 0;"></div>
           <span>Checking availability...</span>
         `;
-        const dateInput = document.getElementById(settings.dateId);
-        if (dateInput && dateInput.parentNode) {
-          dateInput.parentNode.appendChild(indicator);
-        }
       }
+      appendFeedbackToHost(indicator);
     } else {
       if (indicator) {
         indicator.remove();
@@ -91,12 +115,10 @@ window.ScheduleConflictUI = (function () {
     if (!successMsg) {
       successMsg = document.createElement('div');
       successMsg.id = settings.successMessageId;
-      successMsg.style.cssText = 'font-size:0.8rem; color:#166534; font-weight:600; display:flex; align-items:center; gap:6px; margin-top:4px; margin-bottom:4px;';
-      const dateInput = document.getElementById(settings.dateId);
-      if (dateInput && dateInput.parentNode) {
-        dateInput.parentNode.appendChild(successMsg);
-      }
+      successMsg.className = 'scu-status-feedback scu-status-success';
+      successMsg.style.cssText = 'width:100%; font-size:0.8rem; line-height:1.35; color:#166534; font-weight:600; display:flex; align-items:flex-start; gap:6px; margin-top:6px; margin-bottom:2px;';
     }
+    appendFeedbackToHost(successMsg);
     successMsg.innerHTML = `<span>✅ ${escapeHtml(msg)}</span>`;
     successMsg.style.display = 'flex';
     if (successTimer) clearTimeout(successTimer);
@@ -121,12 +143,10 @@ window.ScheduleConflictUI = (function () {
     if (!prelimMsg) {
       prelimMsg = document.createElement('div');
       prelimMsg.id = 'scuPreliminaryMessage';
-      prelimMsg.style.cssText = 'font-size:0.8rem; color:#475569; font-weight:500; display:flex; align-items:center; gap:6px; margin-top:4px; margin-bottom:4px;';
-      const dateInput = document.getElementById(settings.dateId);
-      if (dateInput && dateInput.parentNode) {
-        dateInput.parentNode.appendChild(prelimMsg);
-      }
+      prelimMsg.className = 'scu-status-feedback scu-status-prelim';
+      prelimMsg.style.cssText = 'width:100%; font-size:0.8rem; line-height:1.35; color:#475569; font-weight:500; display:flex; align-items:flex-start; gap:6px; margin-top:6px; margin-bottom:2px;';
     }
+    appendFeedbackToHost(prelimMsg);
     prelimMsg.innerHTML = `<span>ℹ️ ${escapeHtml(msg)}</span>`;
     prelimMsg.style.display = 'flex';
   }
@@ -143,12 +163,10 @@ window.ScheduleConflictUI = (function () {
     if (!errMsg) {
       errMsg = document.createElement('div');
       errMsg.id = 'scuErrorMessage';
-      errMsg.style.cssText = 'font-size:0.8rem; color:#dc2626; font-weight:600; display:flex; align-items:center; gap:6px; margin-top:4px; margin-bottom:4px;';
-      const dateInput = document.getElementById(settings.dateId);
-      if (dateInput && dateInput.parentNode) {
-        dateInput.parentNode.appendChild(errMsg);
-      }
+      errMsg.className = 'scu-status-feedback scu-status-error';
+      errMsg.style.cssText = 'width:100%; font-size:0.8rem; line-height:1.35; color:#dc2626; font-weight:600; display:flex; align-items:flex-start; gap:6px; margin-top:6px; margin-bottom:2px;';
     }
+    appendFeedbackToHost(errMsg);
     errMsg.innerHTML = `<span>⚠️ ${escapeHtml(msg)}</span>`;
     errMsg.style.display = 'flex';
     setTimeout(() => {
@@ -170,10 +188,11 @@ window.ScheduleConflictUI = (function () {
       return null;
     }
 
-    const venue = (document.getElementById(settings.venueId)?.value || '').trim();
-    const start = (document.getElementById(settings.startId)?.value || '').trim();
-    const end   = (document.getElementById(settings.endId)?.value || '').trim();
-    const key = getScheduleKey(normDate, venue, start, end);
+    const venue   = (document.getElementById(settings.venueId)?.value || '').trim();
+    const start   = (document.getElementById(settings.startId)?.value || '').trim();
+    const end     = (document.getElementById(settings.endId)?.value || '').trim();
+    const endDate = getEndDateValue();
+    const key = getScheduleKey(normDate, venue, start, end, endDate);
 
     // 1. If already checked and cached for this exact key: reuse cached result
     if (!force && cachedKey === key && cachedResult !== null) {
@@ -219,6 +238,7 @@ window.ScheduleConflictUI = (function () {
           body: JSON.stringify({
             venue: venue,
             event_date: normDate,
+            end_date: endDate || normDate,
             start_time: start,
             end_time: end,
             activity_id: settings.activityId || 0
@@ -269,7 +289,7 @@ window.ScheduleConflictUI = (function () {
           hidePreliminaryMessage();
           hideSuccessMessage();
           highlightConflictFields(true, data.message || 'The selected venue and time overlaps with an existing activity.');
-          showConflictModal(data, { venue, date: normDate, start, end });
+          showConflictModal(data, { venue, date: normDate, endDate: endDate || normDate, start, end });
         } else {
           hidePreliminaryMessage();
           hideErrorMessage();
@@ -306,14 +326,16 @@ window.ScheduleConflictUI = (function () {
     return await execPromise;
   }
 
-  async function checkScheduleDefinitive(venue, date, start, end) {
-    const key = getScheduleKey(date, venue, start, end);
+  async function checkScheduleDefinitive(venue, date, start, end, endDate = '') {
+    const resolvedEndDate = endDate || getEndDateValue() || date;
+    const key = getScheduleKey(date, venue, start, end, resolvedEndDate);
     const response = await fetch(settings.baseUrl + '/api/check-schedule-conflict.php', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         venue: venue,
         event_date: date,
+        end_date: resolvedEndDate,
         start_time: start,
         end_time: end,
         activity_id: settings.activityId || 0
@@ -379,12 +401,13 @@ window.ScheduleConflictUI = (function () {
     if (!dateEl) return;
     const curVal = (dateEl.value || '').trim();
 
-    // 1. If date has not changed from the last checked/verified date:
+    // 1. If date & end_date have not changed from the last checked/verified state:
     if (curVal === lastCheckedDate && curVal !== '') {
-      const curVenue = (document.getElementById(settings.venueId)?.value || '').trim();
-      const curStart = (document.getElementById(settings.startId)?.value || '').trim();
-      const curEnd   = (document.getElementById(settings.endId)?.value || '').trim();
-      const key = getScheduleKey(curVal, curVenue, curStart, curEnd);
+      const curVenue   = (document.getElementById(settings.venueId)?.value || '').trim();
+      const curStart   = (document.getElementById(settings.startId)?.value || '').trim();
+      const curEnd     = (document.getElementById(settings.endId)?.value || '').trim();
+      const curEndDate = getEndDateValue();
+      const key = getScheduleKey(curVal, curVenue, curStart, curEnd, curEndDate);
       if (cachedKey === key || inFlightKey === key) {
         return;
       }
@@ -430,6 +453,7 @@ window.ScheduleConflictUI = (function () {
       activityId: 0,
       venueId: 'f1_venue',
       dateId: 'f1_event_date',
+      endDateId: 'f1_end_date',
       startId: 'f1_start_time',
       endId: 'f1_end_time',
       formId: 'proposalForm',
@@ -455,6 +479,20 @@ window.ScheduleConflictUI = (function () {
       // Availability check is ONLY triggered when user enters/selects/changes Event Date
       dateEl.addEventListener('change', () => handleDateInput(true));
       dateEl.addEventListener('input', () => handleDateInput(false));
+    }
+
+    // Re-check multi-day conflict when end_date changes if start date is already valid
+    const endDateEl = settings.endDateId ? document.getElementById(settings.endDateId) : null;
+    if (endDateEl) {
+      const onEndDateChange = () => {
+        invalidateCache();
+        const curStartDate = (document.getElementById(settings.dateId)?.value || '').trim();
+        if (isValidEventDate(curStartDate)) {
+          checkScheduleForDate(curStartDate);
+        }
+      };
+      endDateEl.addEventListener('change', onEndDateChange);
+      endDateEl.addEventListener('input', onEndDateChange);
     }
 
     // Venue, start time, and end time changes invalidate cached availability without initiating new API requests
@@ -516,16 +554,17 @@ window.ScheduleConflictUI = (function () {
         }
 
         // 3. If no request is running: NEVER call checkSchedule() or initiate a new request!
-        const curDate  = (document.getElementById(settings.dateId)?.value || '').trim();
-        const curVenue = (document.getElementById(settings.venueId)?.value || '').trim();
-        const curStart = (document.getElementById(settings.startId)?.value || '').trim();
-        const curEnd   = (document.getElementById(settings.endId)?.value || '').trim();
-        const currentKey = getScheduleKey(curDate, curVenue, curStart, curEnd);
+        const curDate    = (document.getElementById(settings.dateId)?.value || '').trim();
+        const curVenue   = (document.getElementById(settings.venueId)?.value || '').trim();
+        const curStart   = (document.getElementById(settings.startId)?.value || '').trim();
+        const curEnd     = (document.getElementById(settings.endId)?.value || '').trim();
+        const curEndDate = getEndDateValue();
+        const currentKey = getScheduleKey(curDate, curVenue, curStart, curEnd, curEndDate);
 
         if (cachedKey === currentKey && cachedResult !== null) {
           // Never block on preliminary date-only results
           if (!cachedResult.is_preliminary && cachedResult.conflict) {
-            showConflictModal(cachedResult.data, { venue: curVenue, date: curDate, start: curStart, end: curEnd });
+            showConflictModal(cachedResult.data, { venue: curVenue, date: curDate, endDate: curEndDate || curDate, start: curStart, end: curEnd });
             return; // block advancing
           }
           if (cachedResult.error) {
@@ -547,6 +586,10 @@ window.ScheduleConflictUI = (function () {
           const dateInput = document.getElementById(settings.dateId);
           if (dateInput) {
             dateInput.value = selectedAlternative.date;
+          }
+          const endDateInput = settings.endDateId ? document.getElementById(settings.endDateId) : null;
+          if (endDateInput && selectedAlternative.end_date) {
+            endDateInput.value = selectedAlternative.end_date;
           }
           const startInput = document.getElementById(settings.startId);
           if (startInput) {
@@ -626,7 +669,10 @@ window.ScheduleConflictUI = (function () {
       : (formatTime12h(conf.start_time) || 'N/A');
     const confVenue = conf.venue || 'N/A';
 
-    const propDate = formatDate(proposed?.date) || proposed?.date || 'N/A';
+    const propEndDate = proposed?.endDate || '';
+    const propDate = (propEndDate && propEndDate !== proposed?.date)
+      ? `${formatDate(proposed?.date)} – ${formatDate(propEndDate)}`
+      : (formatDate(proposed?.date) || proposed?.date || 'N/A');
     const propTime = (proposed?.start && proposed?.end)
       ? (formatTime12h(proposed.start) + ' – ' + formatTime12h(proposed.end))
       : 'N/A';
@@ -681,16 +727,15 @@ window.ScheduleConflictUI = (function () {
           listEl.innerHTML = '';
           data.alternatives.forEach((alt, idx) => {
             const item = document.createElement('div');
-            item.className = 'p-2 px-3 border rounded mb-2 d-flex justify-content-between align-items-center';
+            item.className = 'scu-alt-item p-2 px-3 border rounded mb-2 d-flex justify-content-between align-items-center';
             item.style.cursor = 'pointer';
-            item.style.background = '#fff';
             item.style.transition = 'all 0.2s';
             item.style.fontSize = '0.85rem';
             item.innerHTML = `
               <div>
-                <div class="fw-bold text-dark" style="font-size:0.85rem;">📅 ${formatDate(alt.date)} &nbsp; ⏰ ${formatTime12h(alt.start_time)} – ${formatTime12h(alt.end_time)}</div>
-                <div class="small text-secondary mt-1" style="font-weight: 500;">📍 Venue: ${escapeHtml(alt.venue || propVenue)}</div>
-                <div class="text-muted small mt-1" style="font-size: 0.75rem;">💡 ${escapeHtml(alt.reason || 'Available slot')}</div>
+                <div class="scu-alt-title fw-bold" style="font-size:0.85rem;">📅 ${formatDate(alt.date)}${alt.end_date && alt.end_date !== alt.date ? ' – ' + formatDate(alt.end_date) : ''} &nbsp; ⏰ ${formatTime12h(alt.start_time)} – ${formatTime12h(alt.end_time)}</div>
+                <div class="scu-alt-venue small mt-1" style="font-weight: 500;">📍 Venue: ${escapeHtml(alt.venue || propVenue)}</div>
+                <div class="scu-alt-reason small mt-1" style="font-size: 0.75rem;">💡 ${escapeHtml(alt.reason || 'Available slot')}</div>
               </div>
               <input type="radio" name="scu_alt_selection" value="${idx}" class="form-check-input" style="margin-left: 12px; flex-shrink: 0;">
             `;
@@ -701,11 +746,9 @@ window.ScheduleConflictUI = (function () {
               if (useBtn) useBtn.disabled = false;
               // Apply active styling
               listEl.querySelectorAll('.border-primary').forEach(el => {
-                el.classList.remove('border-primary');
-                el.style.background = '#fff';
+                el.classList.remove('border-primary', 'scu-alt-selected');
               });
-              item.classList.add('border-primary');
-              item.style.background = '#f1f8ff';
+              item.classList.add('border-primary', 'scu-alt-selected');
             });
             listEl.appendChild(item);
           });
@@ -736,15 +779,17 @@ window.ScheduleConflictUI = (function () {
       }
       e.preventDefault();
 
-      const venueEl = document.getElementById(settings.venueId);
-      const dateEl  = document.getElementById(settings.dateId);
-      const startEl = document.getElementById(settings.startId);
-      const endEl   = document.getElementById(settings.endId);
+      const venueEl   = document.getElementById(settings.venueId);
+      const dateEl    = document.getElementById(settings.dateId);
+      const endDateEl = settings.endDateId ? document.getElementById(settings.endDateId) : null;
+      const startEl   = document.getElementById(settings.startId);
+      const endEl     = document.getElementById(settings.endId);
 
-      const venue = (venueEl?.value || '').trim();
-      const date  = (dateEl?.value || '').trim();
-      const start = (startEl?.value || '').trim();
-      const end   = (endEl?.value || '').trim();
+      const venue   = (venueEl?.value || '').trim();
+      const date    = (dateEl?.value || '').trim();
+      const endDate = (endDateEl?.value || '').trim() || date;
+      const start   = (startEl?.value || '').trim();
+      const end     = (endEl?.value || '').trim();
 
       // Show loader on submit button
       const originalHtml = submitter.innerHTML;
@@ -757,10 +802,10 @@ window.ScheduleConflictUI = (function () {
       // Authoritative definitive check if all schedule inputs are present
       if (venue && date && start && end && isValidEventDate(date)) {
         try {
-          const res = await checkScheduleDefinitive(venue, date, start, end);
+          const res = await checkScheduleDefinitive(venue, date, start, end, endDate);
           if (res && res.conflict) {
             hasConflict = true;
-            showConflictModal(res.data || res, { venue, date, start, end });
+            showConflictModal(res.data || res, { venue, date, endDate, start, end });
           } else if (res && res.error) {
             checkFailed = true;
             showErrorMessage(res.errorMessage || 'Schedule validation failed. Please check your network connection.');

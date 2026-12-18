@@ -5,6 +5,10 @@ require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/functions.php';
 requireRole('dean');
 $db = getDB();
+if (!empty($_GET['export_accomplishment'])) {
+    include __DIR__ . '/../includes/phase4-statistical-dashboard.php';
+    exit;
+}
 if (function_exists('reconcilePostEventMetrics')) {
     reconcilePostEventMetrics($db);
 }
@@ -28,6 +32,9 @@ if ($deptFilter && $deptFilter !== 'all') {
     }
 }
 
+// Exclude synthetic QA/test records consistently across all KPI queries and activity selectors
+$syntheticExclusion = function_exists('getSyntheticActivityExclusionSql') ? getSyntheticActivityExclusionSql('a') : '';
+
 // All supported activity sources in STI-ARMES
 $supportedSources = [
     'student_org' => 'Student Organization',
@@ -43,7 +50,7 @@ $bySourceStmt = $db->prepare("
     FROM activities a 
     JOIN users u ON a.faculty_id = u.id
     LEFT JOIN kpi_evaluations k ON a.id = k.activity_id 
-    WHERE YEAR(a.event_date) = ? AND a.status IN ('approved', 'completed') $deptWhere
+    WHERE YEAR(a.event_date) = ? AND a.status IN ('approved', 'completed') $deptWhere $syntheticExclusion
     GROUP BY a.source
 ");
 $bySourceStmt->execute(array_merge([$year], $deptParams));
@@ -86,17 +93,17 @@ foreach ($rawBySource as $row) {
 
 // 2. Top Performing Events
 try {
-    $topPerfStmt = $db->prepare("SELECT a.title, a.event_date, u.name as fn, u.department as dept, AVG(k.rating) as avg_kpi, pe.satisfaction_score, pe.actual_attendance, pe.target_attendance FROM activities a JOIN users u ON a.faculty_id=u.id LEFT JOIN kpi_evaluations k ON a.id=k.activity_id LEFT JOIN post_event pe ON a.id=pe.activity_id WHERE YEAR(a.event_date)=? AND a.status IN ('approved', 'completed') $deptWhere GROUP BY a.id HAVING avg_kpi IS NOT NULL ORDER BY avg_kpi DESC LIMIT 10");
+    $topPerfStmt = $db->prepare("SELECT a.title, a.event_date, u.name as fn, u.department as dept, AVG(k.rating) as avg_kpi, pe.satisfaction_score, pe.actual_attendance, pe.target_attendance FROM activities a JOIN users u ON a.faculty_id=u.id LEFT JOIN kpi_evaluations k ON a.id=k.activity_id LEFT JOIN post_event pe ON a.id=pe.activity_id WHERE YEAR(a.event_date)=? AND a.status IN ('approved', 'completed') $deptWhere $syntheticExclusion GROUP BY a.id HAVING avg_kpi IS NOT NULL ORDER BY avg_kpi DESC LIMIT 10");
     $topPerfStmt->execute(array_merge([$year], $deptParams));
     $topPerf = $topPerfStmt->fetchAll(PDO::FETCH_ASSOC);
 } catch (PDOException $e) {
-    $topPerfStmt = $db->prepare("SELECT a.title, a.event_date, u.name as fn, u.department as dept, AVG(k.rating) as avg_kpi, NULL AS satisfaction_score, NULL AS actual_attendance, NULL AS target_attendance FROM activities a JOIN users u ON a.faculty_id=u.id LEFT JOIN kpi_evaluations k ON a.id=k.activity_id LEFT JOIN post_event pe ON a.id=pe.activity_id WHERE YEAR(a.event_date)=? AND a.status IN ('approved', 'completed') $deptWhere GROUP BY a.id HAVING avg_kpi IS NOT NULL ORDER BY avg_kpi DESC LIMIT 10");
+    $topPerfStmt = $db->prepare("SELECT a.title, a.event_date, u.name as fn, u.department as dept, AVG(k.rating) as avg_kpi, NULL AS satisfaction_score, NULL AS actual_attendance, NULL AS target_attendance FROM activities a JOIN users u ON a.faculty_id=u.id LEFT JOIN kpi_evaluations k ON a.id=k.activity_id LEFT JOIN post_event pe ON a.id=pe.activity_id WHERE YEAR(a.event_date)=? AND a.status IN ('approved', 'completed') $deptWhere $syntheticExclusion GROUP BY a.id HAVING avg_kpi IS NOT NULL ORDER BY avg_kpi DESC LIMIT 10");
     $topPerfStmt->execute(array_merge([$year], $deptParams));
     $topPerf = $topPerfStmt->fetchAll(PDO::FETCH_ASSOC);
 }
 
 // 3. Monthly Activity Count (Use COUNT(DISTINCT a.id) to prevent duplicate counting on multiple evaluation rows)
-$monthlyStmt = $db->prepare("SELECT MONTH(a.event_date) as m, COUNT(DISTINCT a.id) as cnt, AVG(k.rating) as avg_kpi FROM activities a JOIN users u ON a.faculty_id = u.id LEFT JOIN kpi_evaluations k ON a.id=k.activity_id WHERE YEAR(a.event_date)=? AND a.status IN ('approved','completed') $deptWhere GROUP BY MONTH(a.event_date) ORDER BY m");
+$monthlyStmt = $db->prepare("SELECT MONTH(a.event_date) as m, COUNT(DISTINCT a.id) as cnt, AVG(k.rating) as avg_kpi FROM activities a JOIN users u ON a.faculty_id = u.id LEFT JOIN kpi_evaluations k ON a.id=k.activity_id WHERE YEAR(a.event_date)=? AND a.status IN ('approved','completed') $deptWhere $syntheticExclusion GROUP BY MONTH(a.event_date) ORDER BY m");
 $monthlyStmt->execute(array_merge([$year], $deptParams));
 $monthly = $monthlyStmt->fetchAll(PDO::FETCH_ASSOC);
 ?>
@@ -122,7 +129,7 @@ $monthly = $monthlyStmt->fetchAll(PDO::FETCH_ASSOC);
     })();
   </script>
   <style>
-    /* ── Typography Parity: Strict Plus Jakarta Sans ── */
+    /* Typography Parity: Strict Plus Jakarta Sans */
     body, body *, h1, h2, h3, h4, h5, h6, .page-title, .card-header h2, .btn, .badge, .form-control, label, select {
       font-family: 'Plus Jakarta Sans', sans-serif !important;
     }
@@ -150,7 +157,7 @@ $monthly = $monthlyStmt->fetchAll(PDO::FETCH_ASSOC);
 
     .month-label {
       text-align: center;
-      font-size: .62rem;
+      font-size: var(--font-xs, .78rem);
       color: var(--text-muted);
       font-weight: 700;
       margin-top: 4px;
@@ -158,10 +165,10 @@ $monthly = $monthlyStmt->fetchAll(PDO::FETCH_ASSOC);
 
     .month-val {
       position: absolute;
-      top: -18px;
+      top: -20px;
       left: 50%;
       transform: translateX(-50%);
-      font-size: .63rem;
+      font-size: var(--font-xs, .78rem);
       font-weight: 700;
       white-space: nowrap;
     }
@@ -206,14 +213,14 @@ $monthly = $monthlyStmt->fetchAll(PDO::FETCH_ASSOC);
       <div class="page-title">KPI Reports</div>
       <div class="topbar-right">
         <?php include __DIR__ . '/../includes/notification-topbar-widget.php'; ?>
-        <form method="GET" class="topbar-filter-form" style="display:flex;gap:8px;align-items:center;">
-          <select name="department" class="form-control" style="width:160px;">
+        <form method="GET" class="topbar-filter-form" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <select name="department" class="form-control" style="width:auto;min-width:min(160px, 100%);">
             <option value="all" <?= ($deptFilter === 'all' || empty($deptFilter)) ? 'selected' : '' ?>>All Departments</option>
             <option value="IT Department" <?= ($deptFilter === 'IT Department' || $deptFilter === 'IT') ? 'selected' : '' ?>>IT Department</option>
             <option value="G.E. Department" <?= ($deptFilter === 'G.E. Department' || $deptFilter === 'GE') ? 'selected' : '' ?>>G.E. Department</option>
             <option value="THM Department" <?= ($deptFilter === 'THM Department' || $deptFilter === 'THM') ? 'selected' : '' ?>>THM Department</option>
           </select>
-          <select name="year" class="form-control" style="width:100px;">
+          <select name="year" class="form-control" style="width:auto;min-width:min(100px, 100%);">
             <option value="2026" selected>2026</option>
           </select>
           <button type="submit" class="btn btn-primary btn-sm">Apply</button>
@@ -229,18 +236,18 @@ $monthly = $monthlyStmt->fetchAll(PDO::FETCH_ASSOC);
 
       <!-- Mobile Filter Toolbar (Rendered cleanly below topbar on mobile) -->
       <form method="GET" class="mobile-page-actions" style="margin-bottom:14px;">
-        <select name="department" class="form-control" style="flex:2;min-width:140px;height:36px;font-size:0.82rem;">
+        <select name="department" class="form-control" style="flex:2 1 170px;min-width:165px;height:38px;font-size:0.82rem;">
           <option value="all" <?= ($deptFilter === 'all' || empty($deptFilter)) ? 'selected' : '' ?>>All Departments</option>
           <option value="IT Department" <?= ($deptFilter === 'IT Department' || $deptFilter === 'IT') ? 'selected' : '' ?>>IT Department</option>
           <option value="G.E. Department" <?= ($deptFilter === 'G.E. Department' || $deptFilter === 'GE') ? 'selected' : '' ?>>G.E. Department</option>
           <option value="THM Department" <?= ($deptFilter === 'THM Department' || $deptFilter === 'THM') ? 'selected' : '' ?>>THM Department</option>
         </select>
-        <select name="year" class="form-control" style="flex:1;min-width:70px;height:36px;font-size:0.82rem;">
+        <select name="year" class="form-control" style="flex:1 1 95px;min-width:95px;height:38px;font-size:0.82rem;">
           <option value="2026" selected>2026</option>
         </select>
-        <button type="submit" class="btn btn-primary btn-sm" style="flex:0 0 auto;height:36px;padding:0 14px;">Apply</button>
+        <button type="submit" class="btn btn-primary btn-sm" style="flex:0 0 auto;height:38px;padding:0 14px;">Apply</button>
         <?php if ($deptFilter !== 'all'): ?>
-          <a href="kpi-reports.php" class="btn btn-outline btn-sm" style="flex:0 0 auto;height:36px;display:inline-flex;align-items:center;padding:0 12px;">Reset</a>
+          <a href="kpi-reports.php" class="btn btn-outline btn-sm" style="flex:0 0 auto;height:38px;display:inline-flex;align-items:center;padding:0 12px;">Reset</a>
         <?php endif; ?>
       </form>
       <?php include __DIR__ . '/../includes/phase4-statistical-dashboard.php'; ?>
@@ -263,7 +270,7 @@ $monthly = $monthlyStmt->fetchAll(PDO::FETCH_ASSOC);
                     SELECT a.id, a.title, a.event_date, a.status 
                     FROM activities a 
                     JOIN users u ON a.faculty_id = u.id
-                    WHERE a.status IN ('completed', 'approved') $deptWhere
+                    WHERE a.status IN ('completed', 'approved') $deptWhere $syntheticExclusion
                     ORDER BY a.event_date DESC
                 ");
                 $selectorStmt->execute($deptParams);
@@ -294,7 +301,7 @@ $monthly = $monthlyStmt->fetchAll(PDO::FETCH_ASSOC);
         <!-- By Source -->
         <div class="card">
           <div class="card-header">
-            <h2>KPI by Source — <?= $year ?></h2>
+            <h2>KPI by Headed by — <?= $year ?></h2>
           </div>
           <div class="card-body">
             <?php foreach ($bySource as $bs): 
@@ -492,6 +499,7 @@ $monthly = $monthlyStmt->fetchAll(PDO::FETCH_ASSOC);
         return r.json();
       })
       .then(d => {
+        container.style.display = 'block';
         if (d.status === 'empty') {
           updateBtn.style.display = 'none';
           pdfBtn.style.display = 'none';
@@ -635,6 +643,7 @@ $monthly = $monthlyStmt->fetchAll(PDO::FETCH_ASSOC);
       })
       .catch(err => {
         console.error(err);
+        container.style.display = 'block';
         updateBtn.style.display = 'none';
         pdfBtn.style.display = 'none';
         container.innerHTML = `<div style="text-align:center; padding:20px; color:var(--danger);">

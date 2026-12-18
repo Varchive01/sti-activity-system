@@ -70,7 +70,7 @@ if ($userRole === 'faculty') {
     $roleWhere = "";
 }
 
-// ── ACTION: UNARCHIVE ──────────────────────────────────────────
+// ACTION: UNARCHIVE
 if ($action === 'unarchive') {
     if ($singleId > 0) {
         $checkStmt = $db->prepare("
@@ -104,7 +104,7 @@ if ($action === 'unarchive') {
     exit;
 }
 
-// ── ACTION: PREVIEW (count and list target completed activities) ─
+// ACTION: PREVIEW (count and list target completed activities) ─
 if ($action === 'preview') {
     $dateFilter = "";
     $dateParams = [];
@@ -159,7 +159,7 @@ if ($action === 'preview') {
     exit;
 }
 
-// ── ACTION: ARCHIVE (Universal / Bulk Archive completed activities) ──
+// ACTION: ARCHIVE (Universal / Bulk Archive completed activities)
 if ($action === 'archive') {
     // If archiving a single activity directly
     if ($singleId > 0) {

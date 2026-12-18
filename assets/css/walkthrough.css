@@ -101,8 +101,10 @@
 .sti-walkthrough-popover {
   position: fixed;
   z-index: 99996;
-  width: 370px;
-  max-width: calc(100vw - 32px);
+  width: min(370px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
   background: var(--bg-card, #FFFFFF);
   border: 1px solid var(--border, #E2E8F0);
   border-radius: var(--radius, 14px);
@@ -148,7 +150,7 @@
 .sti-walkthrough-badge {
   display: inline-flex;
   align-items: center;
-  font-size: 0.72rem;
+  font-size: 0.78rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.5px;

@@ -2,6 +2,9 @@
     .fp-wrap {
       display: flex;
       gap: 0;
+      width: 100%;
+      max-width: 100%;
+      box-sizing: border-box;
       border: 1px solid var(--border, #dee2e6);
       border-radius: 8px;
       overflow: hidden;
@@ -46,10 +49,10 @@
     }
 
     .fp-tool-btn span.fp-label {
-      font-size: 9px;
+      font-size: 11px;
       font-family: 'Plus Jakarta Sans', sans-serif;
-      letter-spacing: .3px;
-      line-height: 1;
+      letter-spacing: .2px;
+      line-height: 1.1;
     }
 
     .fp-tool-btn:hover {
@@ -65,10 +68,27 @@
 
     /* Canvas area */
     .fp-canvas-wrap {
-      flex: 1;
+      flex: 1 1 auto;
       display: flex;
       flex-direction: column;
       min-width: 0;
+      width: 100%;
+    }
+
+    #fpStageContainer {
+      width: 100%;
+      max-width: 100%;
+      overflow: hidden;
+      background: #fff;
+      position: relative;
+      touch-action: none;
+      box-sizing: border-box;
+    }
+
+    #fpStageDiv {
+      display: block;
+      margin: 0;
+      max-width: 100%;
     }
 
     /* Floors section inside Right Properties Panel (Max 3 Floors) */
@@ -763,7 +783,8 @@
   }
   #fpStageDiv {
     margin: 0 auto !important;
-    overflow: visible !important;
+    overflow: hidden !important;
+    max-width: 100% !important;
   }
   .fp-legend {
     flex-wrap: wrap !important;

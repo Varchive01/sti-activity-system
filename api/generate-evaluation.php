@@ -465,7 +465,7 @@ if (isset($result['candidates'][0]['content']['parts'][0]['text'])) {
 }
 
 error_log("Failed to parse evaluation questions. Using fallback academic questionnaire. Raw response: " . $generatedText);
-$fallbackQuestions = generateFallbackEvaluationQuestions($title, $theme, $general_objectives, $specific_objectives);
+$fallbackQuestions = generateFallbackEvaluationQuestions($title, $theme, $general_objectives, $specific_objectives, $stakeholder_type);
 sendEvalJsonResponse(200, [
     'success'   => true,
     'fallback'  => true,

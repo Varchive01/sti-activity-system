@@ -25,7 +25,17 @@ $assignedStmt = $db->prepare("SELECT COUNT(*) FROM faculty_tasks WHERE activity_
 $assignedStmt->execute([$id, $user['id']]);
 $isAssigned = ((int)$assignedStmt->fetchColumn() > 0);
 
+$refToken = trim((string)($_GET['ref'] ?? ''));
+$hasRefAccess = function_exists('hasValidProposalReferenceAccess')
+  ? hasValidProposalReferenceAccess($db, $id, (int)$user['id'], $refToken)
+  : false;
+
 if (!canUserAccessActivity($id, 'view', $user['id'], $user['role'], $user['dept'])) {
+  if ($hasRefAccess) {
+    $redirRef = $refToken !== '' ? '&ref=' . urlencode($refToken) : '';
+    header('Location: ' . BASE_URL . '/faculty/proposal-view.php?id=' . $id . $redirRef);
+    exit;
+  }
   http_response_code(403);
   die('Unauthorized access: You do not have permission to view this activity.');
 }
@@ -94,6 +104,9 @@ foreach ($allDeliverables as $d) {
 }
 $sysUsersStmt = $db->query("SELECT id, name, email, department FROM users WHERE role IN ('faculty','admin1','admin2') ORDER BY name ASC");
 $systemUsers = $sysUsersStmt ? $sysUsersStmt->fetchAll() : [];
+$fp   = $db->prepare("SELECT * FROM floor_plans WHERE activity_id=? LIMIT 1");
+$fp->execute([$id]);
+$floorplan = $fp->fetch(PDO::FETCH_ASSOC) ?: null;
 $gl   = $db->prepare("SELECT * FROM guidelines WHERE activity_id=?");
 $gl->execute([$id]);
 $guidelines = $gl->fetch();
@@ -109,7 +122,7 @@ $kpiData = $kpis->fetchAll();
 $rca  = $db->prepare("SELECT * FROM root_cause_analysis WHERE activity_id=?");
 $rca->execute([$id]);
 $rcas = $rca->fetchAll();
-$logs = $db->prepare("SELECT al.*,u.name FROM approval_logs al JOIN users u ON al.reviewer_id=u.id WHERE al.activity_id=? ORDER BY al.acted_at");
+$logs = $db->prepare("SELECT al.*, u.name, u.role as reviewer_role FROM approval_logs al JOIN users u ON al.reviewer_id=u.id WHERE al.activity_id=? ORDER BY al.acted_at");
 $logs->execute([$id]);
 $history = $logs->fetchAll();
 ?>
@@ -135,7 +148,7 @@ $history = $logs->fetchAll();
     })();
   </script>
   <style>
-    /* ── Typography Consistency: All Elements Use Plus Jakarta Sans ── */
+    /* Typography Consistency: All Elements Use Plus Jakarta Sans */
     body,
     h1,
     h2,
@@ -168,7 +181,7 @@ $history = $logs->fetchAll();
       box-sizing: border-box;
     }
 
-    /* ── Detail Page Scoped System ── */
+    /* Detail Page Scoped System */
     .detail-header-card {
       background: var(--bg-card);
       border: 1px solid var(--border);
@@ -223,7 +236,7 @@ $history = $logs->fetchAll();
       padding: 20px 22px;
     }
 
-    /* ── Info Grid & Tiles ── */
+    /* Info Grid & Tiles */
     .detail-section-card .info-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
@@ -260,7 +273,7 @@ $history = $logs->fetchAll();
       word-break: break-word;
     }
 
-    /* ── Objectives Block ── */
+    /* Objectives Block */
     .obj-card-item {
       background: var(--bg-base);
       border: 1px solid var(--border);
@@ -289,7 +302,7 @@ $history = $logs->fetchAll();
       line-height: 1.6;
     }
 
-    /* ── Data Tables ── */
+    /* Data Tables */
     .detail-table,
     #responsesTable {
       width: 100%;
@@ -339,7 +352,7 @@ $history = $logs->fetchAll();
       border-top: 1.5px solid var(--border);
     }
 
-    /* ── Badges & Pills ── */
+    /* Badges & Pills */
     .time-badge {
       display: inline-flex;
       align-items: center;
@@ -364,7 +377,7 @@ $history = $logs->fetchAll();
       color: var(--text-main);
     }
 
-    /* ── Timeline Styles ── */
+    /* Timeline Styles */
     .detail-timeline {
       display: flex;
       flex-direction: column;
@@ -422,7 +435,7 @@ $history = $logs->fetchAll();
       line-height: 1.45;
     }
 
-    /* ── Document Item ── */
+    /* Document Item */
     .doc-item-row {
       display: flex;
       align-items: center;
@@ -438,14 +451,14 @@ $history = $logs->fetchAll();
       border-color: var(--accent, var(--sti-blue));
     }
 
-    /* ── KPI Stars ── */
+    /* KPI Stars */
     .kpi-star {
       color: var(--sti-gold, #F59E0B);
       font-size: 0.95rem;
       letter-spacing: 2px;
     }
 
-    /* ── Form Controls (Search & Filters) ── */
+    /* Form Controls (Search & Filters) */
     .form-control {
       border: 1px solid var(--border);
       border-radius: 8px;
@@ -462,7 +475,7 @@ $history = $logs->fetchAll();
       box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.15);
     }
 
-    /* ── Action Buttons Polish ── */
+    /* Action Buttons Polish */
     .btn-sm {
       padding: 6px 14px;
       font-size: 0.82rem;
@@ -499,7 +512,7 @@ $history = $logs->fetchAll();
       background: rgba(2, 132, 199, 0.06);
     }
 
-    /* ── Tabs Navigation Polish ── */
+    /* Tabs Navigation Polish */
     .tabs-nav {
       display: flex;
       gap: 8px;
@@ -536,7 +549,7 @@ $history = $logs->fetchAll();
       background: rgba(2, 132, 199, 0.04);
     }
 
-    /* ── Free-Standing Topbar Icons ── */
+    /* Free-Standing Topbar Icons */
     #themeToggleBtn,
     #notifBellBtn,
     .theme-toggle-btn,
@@ -581,7 +594,7 @@ $history = $logs->fetchAll();
       box-shadow: none !important;
     }
 
-    /* ── Dark Mode Remnants & Contrast Protection ── */
+    /* Dark Mode Remnants & Contrast Protection */
     [data-theme="dark"] .detail-header-card,
     [data-theme="dark"] .detail-section-card {
       background: var(--bg-card);
@@ -871,7 +884,11 @@ $history = $logs->fetchAll();
     <header class="topbar">
       <div class="page-title">Activity Detail</div>
       <div class="topbar-right">
-        <?php $facViewBack = (($_GET['from'] ?? '') === 'calendar') ? BASE_URL . '/faculty/calendar.php' : BASE_URL . '/faculty/activities.php'; ?>
+        <?php $facViewBack = match ($_GET['from'] ?? '') {
+          'calendar'      => BASE_URL . '/faculty/calendar.php',
+          'my_activities' => BASE_URL . '/faculty/my-activities.php',
+          default         => BASE_URL . '/faculty/activities.php',
+        }; ?>
         <a href="<?= $facViewBack ?>" class="btn btn-outline btn-sm">← Back</a>
         <?php if ($activity['status'] === 'completed'): ?>
           <a href="<?= BASE_URL ?>/faculty/generate-report.php?activity_id=<?= $id ?>" class="btn btn-outline btn-sm">📊 KPI Report</a>
@@ -899,6 +916,8 @@ $history = $logs->fetchAll();
         <?php endif; ?>
       </div>
 
+      <?php include __DIR__ . '/../includes/owner-join-requests-card.php'; ?>
+
       <!-- Tabs Navigation -->
       <?php
       $showTabs = ($activity['status'] === 'completed' || $postEvent || in_array($activity['status'], ['approved', 'completed'], true) || !empty($responsesList));
@@ -922,7 +941,7 @@ $history = $logs->fetchAll();
                 <?= getStatusBadge($activity['status']) ?>
                 <span class="badge badge-secondary"><?= ucfirst(str_replace('_', ' ', $activity['source'])) ?></span>
                 <?php if (!empty($activity['event_date'])): ?>
-                  <span style="font-size: 0.78rem; color: var(--text-muted); font-weight: 600;">📅 <?= date('F j, Y', strtotime($activity['event_date'])) ?></span>
+                  <span style="font-size: 0.78rem; color: var(--text-muted); font-weight: 600;">📅 <?= htmlspecialchars(formatActivityDateRangeDisplay($activity['event_date'], $activity['end_date'] ?? null)) ?></span>
                 <?php endif; ?>
               </div>
               <h1 class="detail-title">
@@ -942,6 +961,7 @@ $history = $logs->fetchAll();
         </div>
 
         <!-- Event Info -->
+        <?= function_exists('renderProposalCollaboratorsStrip') ? renderProposalCollaboratorsStrip($db, (int)$id, $activity) : '' ?>
         <div class="card detail-section-card">
           <div class="card-header">
             <h2><span>📄</span> Event Information</h2>
@@ -950,7 +970,7 @@ $history = $logs->fetchAll();
             <div class="info-grid" style="margin-bottom: 16px;">
               <?php foreach (
                 [
-                  'Date' => $activity['event_date'] ? date('F j, Y', strtotime($activity['event_date'])) : '—',
+                  'Date' => formatActivityDateRangeDisplay($activity['event_date'] ?? null, $activity['end_date'] ?? null),
                   'Time' => formatStandardTimeRange($activity['start_time'] ?? null, $activity['end_time'] ?? null),
                   'Venue' => $activity['venue'] ?? '—',
                   'Theme' => $activity['theme'] ?? '—',
@@ -1037,6 +1057,8 @@ $history = $logs->fetchAll();
           </div>
         <?php endif; ?>
 
+        <?= renderProposalFloorPlanCard($activity, $floorplan) ?>
+
         <!-- Materials -->
         <?php if (!empty($materials)): ?>
           <div class="card detail-section-card">
@@ -1062,7 +1084,7 @@ $history = $logs->fetchAll();
                         <td style="font-weight:600; color:var(--text-main);"><?= htmlspecialchars($m['item_name']) ?></td>
                         <td style="color:var(--text-muted);"><?= htmlspecialchars($m['description'] ?? '—') ?></td>
                         <td style="text-align:center;"><span class="qty-pill"><?= $m['quantity'] ?></span></td>
-                        <td><?= htmlspecialchars($m['provider'] ?? '—') ?></td>
+                        <td><?= formatMaterialProviderDisplay($m['provider'] ?? 'in_house', $m['billing_unit'] ?? 'fixed', (float)($m['rate'] ?? 0)) ?></td>
                         <td style="text-align:right; font-weight:600; color:var(--text-main);">₱<?= number_format($m['est_cost'], 2) ?></td>
                       </tr>
                     <?php endforeach; ?>
@@ -1071,7 +1093,7 @@ $history = $logs->fetchAll();
                     <tr>
                       <td colspan="4" style="text-align:right; font-weight:700; color:var(--text-main);">Total Est. Cost:</td>
                       <td style="text-align:right; font-weight:800; color:var(--sti-blue, #0284C7); font-size:0.95rem;">
-                        ₱<?= number_format(array_sum(array_map(fn($m) => $m['est_cost'] * $m['quantity'], $materials)), 2) ?>
+                        ₱<?= number_format(array_sum(array_map(fn($m) => (float)$m['est_cost'], $materials)), 2) ?>
                       </td>
                     </tr>
                   </tfoot>
@@ -1081,14 +1103,20 @@ $history = $logs->fetchAll();
           </div>
         <?php endif; ?>
 
-        <!-- Program -->
-        <?php if (!empty($program)): ?>
+        <!-- Program / Invitation -->
+        <?php if (!empty($program) || !empty($activity['invitation_path'])): ?>
           <div class="card detail-section-card">
-            <div class="card-header">
-              <h2><span>🎯</span> Program Sequence</h2>
-              <span class="badge badge-secondary"><?= count($program) ?> segment<?= count($program) > 1 ? 's' : '' ?></span>
+            <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+              <h2><span>🎯</span> Program Invitation &amp; Sequence</h2>
+              <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                <span class="badge badge-secondary"><?= (($activity['invitation_mode'] ?? 'create') === 'upload') ? 'Uploaded Invitation' : (count($program) . ' segment' . (count($program) > 1 ? 's' : '')) ?></span>
+                <?php if (!empty($activity['invitation_path'])): ?>
+                  <a href="<?= BASE_URL ?>/api/document-download.php?activity_id=<?= (int)$activity['id'] ?>&type=invitation" target="_blank" class="btn btn-outline btn-sm">📎 View Uploaded Invitation</a>
+                <?php endif; ?>
+              </div>
             </div>
             <div class="card-body" style="padding:0;">
+              <?php if (!empty($program)): ?>
               <div class="table-wrap" style="margin:0; border:none; border-radius:0;">
                 <table class="detail-table">
                   <thead>
@@ -1111,6 +1139,9 @@ $history = $logs->fetchAll();
                   </tbody>
                 </table>
               </div>
+              <?php else: ?>
+                <div style="padding:16px; font-size:0.86rem; color:var(--text-muted);">Official event invitation uploaded as an attachment.</div>
+              <?php endif; ?>
             </div>
           </div>
         <?php endif; ?>
@@ -1128,8 +1159,9 @@ $history = $logs->fetchAll();
                   <thead>
                     <tr>
                       <th>Role</th>
-                      <th>Assigned Person</th>
+                      <th>Person in Charge</th>
                       <th>Type</th>
+                      <th style="text-align:center;">Members Supervised</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1138,6 +1170,7 @@ $history = $logs->fetchAll();
                         <td style="font-weight:600; color:var(--text-main);"><?= htmlspecialchars($m['role']) ?></td>
                         <td><?= htmlspecialchars($m['assigned_person'] ?? '—') ?></td>
                         <td><span class="badge badge-secondary"><?= ucfirst($m['type']) ?></span></td>
+                        <td style="text-align:center; font-weight:600;"><?= (int)($m['member_count'] ?? 1) ?></td>
                       </tr>
                     <?php endforeach; ?>
                   </tbody>
@@ -1610,7 +1643,7 @@ $history = $logs->fetchAll();
             if (e.target.id === 'taskAssignmentModal') closeTaskModal();
           });
 
-          // ── Deliverable Upload Modal Logic ──
+          // Deliverable Upload Modal Logic
           function openUploadDeliverableModal(taskId, taskTitle) {
             document.getElementById('uploadTaskId').value = taskId;
             document.getElementById('uploadTaskTitle').textContent = taskTitle || 'Task #' + taskId;
@@ -1658,7 +1691,7 @@ $history = $logs->fetchAll();
             }
           }
 
-          // ── Deliverable Review Modal Logic ──
+          // Deliverable Review Modal Logic
           function openReviewDeliverableModal(deliverable, taskTitle, currentPct) {
             if (!deliverable) return;
             document.getElementById('reviewDeliverableId').value = deliverable.id;
@@ -1738,7 +1771,7 @@ $history = $logs->fetchAll();
             }
           }
 
-          // ── Set Completion Modal Logic ──
+          // Set Completion Modal Logic
           function openSetCompletionModal(taskId, taskTitle, currentPct) {
             document.getElementById('setCompletionTaskId').value = taskId;
             document.getElementById('setCompletionTaskTitle').textContent = taskTitle || 'Task #' + taskId;
@@ -1930,15 +1963,18 @@ $history = $logs->fetchAll();
         <!-- Guidelines -->
         <?php if ($guidelines): ?>
           <div class="card detail-section-card">
-            <div class="card-header">
-              <h2><span>📋</span> Event Guidelines</h2>
+            <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+              <h2><span>📋</span> Event Guidelines, Judging Criteria &amp; Awards</h2>
+              <?php if (!empty($guidelines['attachment_path'])): ?>
+                <a href="<?= BASE_URL ?>/api/document-download.php?activity_id=<?= (int)$activity['id'] ?>&type=guidelines" target="_blank" class="btn btn-outline btn-sm">📎 View Mechanics / Scoring Attachment</a>
+              <?php endif; ?>
             </div>
             <div class="card-body">
               <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(280px, 1fr));gap:14px;">
-                <?php foreach (['Mechanics' => $guidelines['mechanics'], 'Criteria for Judging' => $guidelines['criteria'], 'Scoring System' => $guidelines['scoring_system'], 'Special Awards' => $guidelines['special_awards']] as $l => $v): if (!$v) continue; ?>
+                <?php foreach (['Mechanics' => $guidelines['mechanics'] ?? '', 'Criteria for Judging' => $guidelines['criteria'] ?? '', 'Scoring System' => $guidelines['scoring_system'] ?? '', 'Regular Awards' => $guidelines['regular_awards'] ?? '', 'Special Awards' => $guidelines['special_awards'] ?? ''] as $l => $v): if (!$v) continue; ?>
                   <div class="info-tile">
                     <div class="lbl"><?= $l ?></div>
-                    <div style="font-size:0.86rem;margin-top:6px;line-height:1.55;color:var(--text-main);"><?= nl2br(htmlspecialchars($v)) ?></div>
+                    <div style="font-size:0.86rem;margin-top:6px;line-height:1.55;color:var(--text-main);"><?= ($l === 'Criteria for Judging') ? renderStructuredCriteriaHtml($v) : nl2br(htmlspecialchars($v)) ?></div>
                   </div>
                 <?php endforeach; ?>
               </div>
@@ -2169,6 +2205,9 @@ $history = $logs->fetchAll();
             </div>
           </div>
         <?php endif; ?>
+
+        <!-- Proposal Team & Contribution History -->
+        <?= renderProposalTeamHistoryCard($activity, $db) ?>
       <?php endif; // End activeTab === 'overview' 
       ?>
 
@@ -2197,7 +2236,8 @@ $history = $logs->fetchAll();
               <button type="button" class="btn btn-primary btn-sm" id="btnOpenCsvImport" onclick="openCsvImportModal()">
                 📥 Import Evaluation CSV
               </button>
-              <span class="badge badge-info"><?= count($responsesList) ?> total responses</span>
+              <?php $respSubCount = function_exists('countDistinctEvaluationRespondents') ? countDistinctEvaluationRespondents($responsesList) : count($responsesList); ?>
+              <span class="badge badge-info"><?= $respSubCount ?> <?= $respSubCount === 1 ? 'respondent' : 'respondents' ?> (<?= count($responsesList) ?> answer rows)</span>
             </div>
           </div>
           <div class="card-body">

@@ -2,7 +2,7 @@
 /**
  * api/ai-proposal-guidance.php
  *
- * REST JSON API endpoint for AI-Assisted Proposal Guidance (Task 15).
+ * REST JSON API endpoint for AI-Assisted Proposal Guidance.
  * Analyzes activity proposals for completeness, objective quality, consistency,
  * and actionable improvements using Google Gemini with intelligent rule-based fallback.
  */

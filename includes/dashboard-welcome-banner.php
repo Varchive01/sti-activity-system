@@ -159,7 +159,7 @@ $roleConfigs = [
 $bannerConfig = $roleConfigs[$currentRole] ?? $roleConfigs['faculty'];
 ?>
 <style>
-  /* ── STI-ARMES Shared Dashboard Welcome Hero Banner ── */
+  /* STI-ARMES Shared Dashboard Welcome Hero Banner */
   .dashboard-hero-banner {
     background: #0A192F;
     border-radius: 12px;
@@ -308,6 +308,16 @@ $bannerConfig = $roleConfigs[$currentRole] ?? $roleConfigs['faculty'];
   .dashboard-hero-actions .btn-hero-secondary:hover {
     background: #F8FAFC;
     transform: translateY(-1px);
+  }
+  [data-theme="dark"] .dashboard-hero-actions .btn-hero-secondary {
+    background: rgba(255, 255, 255, 0.12);
+    color: #F8FAFC !important;
+    border-color: rgba(255, 255, 255, 0.25);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+  }
+  [data-theme="dark"] .dashboard-hero-actions .btn-hero-secondary:hover {
+    background: rgba(255, 255, 255, 0.22);
+    color: #FFFFFF !important;
   }
 
   @media (max-width: 900px) {

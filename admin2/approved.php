@@ -15,6 +15,8 @@ $acts = $db->prepare("
 ");
 $acts->execute();
 $acts = $acts->fetchAll();
+$pg = paginateProposalItems($acts, 10);
+$acts = $pg['items'];
 ?>
 <!DOCTYPE html><html lang="en"><head>
 <?php include __DIR__ . '/../includes/head-theme-init.php'; ?>
@@ -33,7 +35,7 @@ $acts = $acts->fetchAll();
   </header>
   <div class="content">
     <div class="card"><div class="card-body" style="padding:0;"><div class="table-wrap">
-    <table><thead><tr><th>Title</th><th>Faculty</th><th>Source</th><th>Date</th><th>Status</th><th></th></tr></thead>
+    <table><thead><tr><th>Title</th><th>Faculty</th><th>Headed by</th><th>Date</th><th>Status</th><th></th></tr></thead>
     <tbody>
     <?php if(empty($acts)): ?>
     <tr><td colspan="6" style="text-align:center;padding:40px;color:var(--text-muted);">No approved activities yet.</td></tr>
@@ -49,5 +51,6 @@ $acts = $acts->fetchAll();
     <?php endforeach; endif; ?>
     </tbody></table>
     </div></div></div>
+    <?= renderProposalListPagination($pg['page'], $pg['totalPages']) ?>
   </div>
 </div></body></html>

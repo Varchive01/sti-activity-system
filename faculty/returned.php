@@ -47,6 +47,8 @@ try {
   $activities = [];
   $totalReturned = 0;
 }
+$pg = paginateProposalItems($activities, 10);
+$activities = $pg['items'];
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -221,18 +223,15 @@ try {
                       <a href="<?= BASE_URL ?>/faculty/activities.php" class="btn btn-outline btn-sm" style="margin-top: 14px;">View All Activities</a>
                     </td>
                   </tr>
-                  <?php else: foreach ($activities as $a): ?>
+                  <?php else:
+                    $collabMap = function_exists('getCollaboratorNamesMap') ? getCollaboratorNamesMap($db, $activities) : [];
+                    foreach ($activities as $a): ?>
                     <tr style="border-bottom: 1px solid var(--border);">
                       <td style="padding: 14px 16px; vertical-align: top;">
                         <a href="<?= BASE_URL ?>/faculty/view-activity.php?id=<?= $a['id'] ?>" style="font-weight: 700; font-size: 0.92rem; color: var(--accent); text-decoration: none; display: block; margin-bottom: 3px;">
                           <?= htmlspecialchars($a['title']) ?>
                         </a>
-                        <div style="font-size: 0.78rem; color: var(--text-muted);">
-                          Proponent: <strong><?= htmlspecialchars($a['faculty_name']) ?></strong>
-                          <?php if (!empty($a['faculty_dept'])): ?>
-                            · <?= htmlspecialchars($a['faculty_dept']) ?>
-                          <?php endif; ?>
-                        </div>
+                        <?= renderActivityOwnerSubtext($a, $collabMap, $user['name'] ?? '') ?>
                       </td>
                       <td style="padding: 14px 16px; vertical-align: top; white-space: nowrap; font-size: 0.85rem; color: var(--text-main);">
                         <?= $a['event_date'] ? date('M j, Y', strtotime($a['event_date'])) : '—' ?>
@@ -277,6 +276,7 @@ try {
           </div>
         </div>
       </div>
+      <?= renderProposalListPagination($pg['page'], $pg['totalPages']) ?>
     </div>
   </div>
 </body>

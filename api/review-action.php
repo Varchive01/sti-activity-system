@@ -4,7 +4,7 @@ require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/EmailService.php';
-requireRole('admin1', 'admin2', 'dean');
+requireRole('admin1', 'admin2', 'dean', 'superadmin');
 
 $user   = currentUser();
 $db     = getDB();
@@ -15,9 +15,10 @@ $notes  = sanitize($_POST['notes'] ?? '');
 // Derive reviewer role exclusively from authenticated session/user (never trust client $_POST['role'])
 $userRole = $user['role'] ?? '';
 $roleMap  = [
-    'admin1' => 'arjay',
-    'admin2' => 'ian',
-    'dean'   => 'dean',
+    'admin1'     => 'arjay',
+    'admin2'     => 'ian',
+    'dean'       => 'dean',
+    'superadmin' => 'superadmin',
 ];
 $role = $roleMap[$userRole] ?? '';
 if (!$role) {
@@ -26,7 +27,10 @@ if (!$role) {
     die(json_encode(['success' => false, 'error' => 'Access denied: Unauthorized role.']));
 }
 
-if (!$actId || !$action) { header('Location: ' . BASE_URL . '/'); exit; }
+if (!$actId || !$action) {
+    header('Location: ' . BASE_URL . '/');
+    exit;
+}
 
 $activity = $db->prepare("
     SELECT a.*, u.role as author_role 
@@ -38,7 +42,7 @@ $activity->execute([$actId]);
 $act = $activity->fetch();
 if (!$act) die('Activity not found.');
 
-// ── Dedicated Dean-Only Large-Event Clearance Recording ───────────────────────
+// Dedicated Dean-Only Large-Event Clearance Recording
 if ($action === 'record_clearance') {
     if ($userRole !== 'dean') {
         http_response_code(403);
@@ -69,27 +73,39 @@ $authorRole = trim(strtolower($act['author_role'] ?? ''));
 $isStudentOrg = (($act['source'] ?? '') === 'student_org');
 $isProgramHeadAuthor = ($authorRole === 'program_head');
 
+$wfSettings = function_exists('getWorkflowSettings') ? getWorkflowSettings($db) : ['approver_count' => 'default', 'final_approver_bypass_role' => 'superadmin_only'];
+$wfCount = $wfSettings['approver_count'] ?? 'default';
+$allowAdmin2Backup = (($wfSettings['final_approver_bypass_role'] ?? 'superadmin_only') === 'superadmin_and_admin2');
+
 if ($userRole === 'admin1') {
     $isValidStage = (
-        ($isStudentOrg || $isProgramHeadAuthor) &&
+        $isStudentOrg &&
         in_array($currStatus, ['under_review', 'submitted', 'resubmitted'], true)
     );
 } elseif ($userRole === 'admin2') {
     $isValidStage = (
         $currStatus === 'endorsed' ||
-        (($act['source'] ?? '') === 'faculty' && !$isProgramHeadAuthor && in_array($currStatus, ['submitted', 'under_review', 'resubmitted'], true))
+        (($act['source'] ?? '') === 'faculty' && in_array($currStatus, ['submitted', 'under_review', 'resubmitted'], true)) ||
+        ($allowAdmin2Backup && $currStatus === 'pending_final_approval')
     );
 } elseif ($userRole === 'dean') {
     $isValidStage = ($currStatus === 'pending_final_approval');
+} elseif ($userRole === 'superadmin') {
+    // System Administrator can perform emergency final approval bypass if Dean is unavailable
+    $isValidStage = in_array($currStatus, ['submitted', 'under_review', 'resubmitted', 'endorsed', 'pending_final_approval'], true);
 }
 
 if (!$isValidStage) {
     http_response_code(403);
     $isAjax = (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest') ||
-              (isset($_SERVER['HTTP_ACCEPT']) && str_contains($_SERVER['HTTP_ACCEPT'], 'application/json'));
+        (isset($_SERVER['HTTP_ACCEPT']) && str_contains($_SERVER['HTTP_ACCEPT'], 'application/json'));
     if ($isAjax) {
         header('Content-Type: application/json; charset=utf-8');
         die(json_encode(['success' => false, 'error' => 'Access denied: Proposal is not in a valid stage for your review role.']));
+    }
+    if ($userRole === 'superadmin') {
+        header("Location: " . BASE_URL . "/superadmin/system-admin.php?error=" . urlencode("Proposal is currently '{$act['status']}' and cannot be bypassed."));
+        exit;
     }
     $redirectMap = ['arjay' => 'admin1', 'ian' => 'admin2', 'dean' => 'dean'];
     $dir = $redirectMap[$role] ?? 'admin2';
@@ -99,26 +115,53 @@ if (!$isValidStage) {
 }
 
 // Determine new status
-$newStatus = match(true) {
+$isBackupFinalByAdmin2 = ($role === 'ian' && $currStatus === 'pending_final_approval' && $allowAdmin2Backup);
+$newStatus = match (true) {
     $action === 'returned' => 'returned_for_revision',
     $action === 'rejected' => 'rejected',
-    $action === 'approved' && $role === 'arjay' => 'endorsed',
+    $action === 'approved' && $userRole === 'superadmin' => 'approved',
+    $action === 'approved' && $isBackupFinalByAdmin2 => 'approved',
+    $action === 'approved' && $role === 'arjay' => ($wfCount === '2' ? 'pending_final_approval' : 'endorsed'),
     $action === 'approved' && $role === 'ian'   => 'pending_final_approval',
     $action === 'approved' && $role === 'dean'  => 'approved',
     default => $act['status'],
 };
 
-$logAction = ($action === 'returned') ? 'returned_for_revision' : (($action === 'approved' && in_array($role, ['arjay', 'ian'])) ? 'forwarded' : $action);
+$logAction = ($action === 'returned') ? 'returned_for_revision' : (($action === 'approved' && in_array($role, ['arjay', 'ian']) && $newStatus !== 'approved') ? 'forwarded' : $action);
 
 // Enforce comment requirement for rejection
 if ($action === 'rejected' && trim($notes) === '') {
+    if ($userRole === 'superadmin') {
+        header("Location: " . BASE_URL . "/superadmin/system-admin.php?error=" . urlencode("Proposal is currently '{$act['status']}' and cannot be bypassed."));
+        exit;
+    }
     $redirectMap = ['arjay' => 'admin1', 'ian' => 'admin2', 'dean' => 'dean'];
     $dir = $redirectMap[$role] ?? 'admin2';
     header("Location: " . BASE_URL . "/{$dir}/review.php?id={$actId}&error=" . urlencode("You must provide a comment when rejecting a proposal."));
     exit;
 }
 
-// ── Bundle section comments when returning ────────────────────────────────────
+// Enforce supervisor minimum requirements before Student Org Head (admin1), Events Committee Head (admin2), or Dean can accept/approve
+if ($action === 'approved' && in_array($role, ['arjay', 'ian', 'dean'], true) && function_exists('checkSupervisorMinimumRequirements')) {
+    $supReq = checkSupervisorMinimumRequirements($db, $actId);
+    if (empty($supReq['passed'])) {
+        $missingList = implode('; ', $supReq['missing'] ?? []);
+        $errMsg = "Cannot approve or endorse: Minimum supervisor requirements are not met ({$missingList}).";
+        $isAjax = (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest') ||
+            (isset($_SERVER['HTTP_ACCEPT']) && str_contains($_SERVER['HTTP_ACCEPT'], 'application/json'));
+        if ($isAjax) {
+            http_response_code(422);
+            header('Content-Type: application/json; charset=utf-8');
+            die(json_encode(['success' => false, 'error' => $errMsg]));
+        }
+        $redirectMap = ['arjay' => 'admin1', 'ian' => 'admin2', 'dean' => 'dean'];
+        $dir = $redirectMap[$role] ?? 'admin2';
+        header("Location: " . BASE_URL . "/{$dir}/review.php?id={$actId}&error=" . urlencode($errMsg));
+        exit;
+    }
+}
+
+// Bundle section comments when returning
 $revisionSectionsJson = null;
 $sectionSummary       = '';
 if ($action === 'returned') {
@@ -133,6 +176,10 @@ if ($action === 'returned') {
 
     if (empty($sectionRows)) {
         // Enforce requirement: Approvers cannot return a proposal without adding a comment to the section they want the faculty to revise.
+        if ($userRole === 'superadmin') {
+            header("Location: " . BASE_URL . "/superadmin/system-admin.php?error=" . urlencode("Proposal is currently '{$act['status']}' and cannot be bypassed."));
+            exit;
+        }
         $redirectMap = ['arjay' => 'admin1', 'ian' => 'admin2', 'dean' => 'dean'];
         $dir = $redirectMap[$role] ?? 'admin2';
         header("Location: " . BASE_URL . "/{$dir}/review.php?id={$actId}&error=" . urlencode("You must add a comment to at least one section before returning the proposal for revision."));
@@ -198,12 +245,12 @@ try {
 
     // Approval log
     $db->prepare("INSERT INTO approval_logs (activity_id,reviewer_id,action,notes) VALUES (?,?,?,?)")
-       ->execute([$actId, $user['id'], $logAction, $notes]);
+        ->execute([$actId, $user['id'], $logAction, $notes]);
 
     // Clear staged section comments after bundling them into revision_sections
     if ($action === 'returned') {
         $db->prepare("DELETE FROM section_comments WHERE activity_id = ? AND reviewer_id = ?")
-           ->execute([$actId, $user['id']]);
+            ->execute([$actId, $user['id']]);
     }
 
     // Get faculty info for email
@@ -223,7 +270,7 @@ try {
     }
 
     // Notify faculty
-    $notifMsg = match($logAction) {
+    $notifMsg = match ($logAction) {
         'forwarded' => "Your proposal '{$act['title']}' has been forwarded to the next reviewer.",
         'approved'  => "Congratulations! Your proposal '{$act['title']}' has been fully APPROVED.",
         'returned', 'returned_for_revision' => "Your proposal '{$act['title']}' has been returned for revision. Please check the section comments.",
@@ -231,7 +278,7 @@ try {
         default     => "Your proposal '{$act['title']}' status has been updated.",
     };
     $db->prepare("INSERT INTO notifications (user_id,activity_id,message) VALUES (?,?,?)")
-       ->execute([$act['faculty_id'], $actId, $notifMsg]);
+        ->execute([$act['faculty_id'], $actId, $notifMsg]);
 
     if ($facultyUser) {
         $emailService->sendNotification(
@@ -255,7 +302,7 @@ try {
         $ns = $db->prepare("INSERT INTO notifications (user_id,activity_id,message) VALUES (?,?,?)");
         foreach ($admins->fetchAll() as $admin) {
             $ns->execute([$admin['id'], $actId, "New endorsed proposal forwarded by Sir Ar-jay: " . sanitize($act['title'])]);
-            
+
             $emailService->sendNotification(
                 $admin['email'],
                 $admin['name'],
@@ -278,7 +325,7 @@ try {
         foreach ($deans->fetchAll() as $d) {
             $forwarderNote = in_array($role, ['arjay', 'admin1'], true) ? 'Student Organization Head (Committee Review)' : (in_array($role, ['ian', 'admin2'], true) ? 'Events Committee Head' : 'Committee');
             $ns->execute([$d['id'], $actId, "New proposal forwarded by {$forwarderNote} for final approval: " . sanitize($act['title'])]);
-            
+
             $emailService->sendNotification(
                 $d['email'],
                 $d['name'],
@@ -330,6 +377,14 @@ try {
     if ($db->inTransaction()) {
         $db->rollBack();
     }
+}
+
+if ($userRole === 'superadmin') {
+    if (function_exists('logSystemAuditEvent')) {
+        logSystemAuditEvent('workflow_bypass', 'emergency_final_approval', "System Administrator bypassed final approval for activity #{$actId}. Reason: {$notes}", (int)$user['id'], $user['name'] ?? 'System Administrator', 'superadmin');
+    }
+    header("Location: " . BASE_URL . "/superadmin/system-admin.php?bypass_done=1");
+    exit;
 }
 
 $redirectMap = ['arjay' => 'admin1', 'ian' => 'admin2', 'dean' => 'dean'];

@@ -41,7 +41,7 @@
           // Fallback
         }
       }
-      const match = window.location.pathname.match(/^(.*)\/(faculty|admin1|admin2|dean)\//);
+      const match = window.location.pathname.match(/^(.*)\/(faculty|program_head|admin1|admin2|dean|superadmin)\//);
       if (match) {
         return match[1];
       }
@@ -53,19 +53,36 @@
       if (typeof window.CURRENT_ROLE === 'string' && window.CURRENT_ROLE) {
         return window.CURRENT_ROLE;
       }
-      const pathMatch = window.location.pathname.match(/\/(faculty|admin1|admin2|dean)\//);
+      const pathMatch = window.location.pathname.match(/\/(faculty|program_head|admin1|admin2|dean|superadmin)\//);
       if (pathMatch) {
         return pathMatch[1];
       }
       const body = document.body;
       if (body) {
         if (body.classList.contains('theme-faculty')) return 'faculty';
+        if (body.classList.contains('theme-program-head')) return 'program_head';
         if (body.classList.contains('theme-arjay')) return 'admin1';
         if (body.classList.contains('theme-ian')) return 'admin2';
         if (body.classList.contains('theme-dean')) return 'dean';
       }
       return 'faculty';
     })();
+
+    function getShortcutTargetUrl(activityIdVal, messageText) {
+      const msg = String(messageText || '');
+      const m = msg.match(/\/(faculty\/(?:proposal-view|proposal-edit)\.php\?id=\d+(?:&ref=[A-Za-z0-9_-]+)?)/i);
+      if (m && m[1]) {
+        return baseUrl + '/' + m[1];
+      }
+      if (!activityIdVal || activityIdVal === '0') return '';
+      if (currentRole === 'admin1' || currentRole === 'admin2' || currentRole === 'dean') {
+        if (/post[- ]event/i.test(msg)) {
+          return baseUrl + '/' + currentRole + '/post-event-view.php?id=' + encodeURIComponent(activityIdVal);
+        }
+        return baseUrl + '/' + currentRole + '/review.php?id=' + encodeURIComponent(activityIdVal);
+      }
+      return baseUrl + '/faculty/view-activity.php?id=' + encodeURIComponent(activityIdVal);
+    }
 
     function clampPopoverPosition() {
       if (!panel) return;
@@ -116,6 +133,40 @@
     function closeModal() {
       if (modal) modal.classList.remove('open');
       activeId = null;
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function formatRelativeTime(tsStr) {
+      if (!tsStr) return '';
+      const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(tsStr)
+        ? tsStr.replace(' ', 'T') + '+08:00'
+        : tsStr;
+      const d = new Date(normalized);
+      if (isNaN(d.getTime())) return '';
+      const diff = Math.max(0, Math.floor((Date.now() - d.getTime()) / 1000));
+      if (diff < 60) return 'Just now';
+      if (diff < 3600) return Math.floor(diff / 60) + 'm ago';
+      if (diff < 86400) return Math.floor(diff / 3600) + 'h ago';
+      if (diff < 604800) return Math.floor(diff / 86400) + 'd ago';
+      return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    }
+
+    function refreshRelativeTimestamps() {
+      document.querySelectorAll('.notif-time[data-timestamp], .page-notif-rel[data-timestamp]').forEach(function (el) {
+        const ts = el.getAttribute('data-timestamp');
+        const rel = formatRelativeTime(ts);
+        if (rel) {
+          el.textContent = rel;
+        }
+      });
     }
 
     function formatDate(str) {
@@ -259,34 +310,31 @@
       });
     }
 
-    // Item Click: Mark read & open modal
-    document.querySelectorAll('.notif-item').forEach(item => {
-      item.addEventListener('click', function () {
-        activeId = this.dataset.id;
-        const actId = this.dataset.activityId;
-        const actTitle = this.dataset.activityTitle;
+    // Item Click (Delegated on #notifList so polled items work seamlessly): Mark read & open modal/link
+    const notifListEl = document.getElementById('notifList');
+    if (notifListEl) {
+      notifListEl.addEventListener('click', function (e) {
+        const itemEl = e.target.closest('.notif-item');
+        if (!itemEl) return;
+
+        activeId = itemEl.dataset.id;
+        const actId = itemEl.dataset.activityId;
+        const actTitle = itemEl.dataset.activityTitle;
 
         const subjEl = document.getElementById('modalSubject');
         if (subjEl) subjEl.textContent = actTitle || 'Activity Update';
 
         const timeEl = document.getElementById('modalTime');
-        if (timeEl) timeEl.textContent = '@ ' + formatDate(this.dataset.time);
+        if (timeEl) timeEl.textContent = '@ ' + formatDate(itemEl.dataset.time);
 
         const iconEl = document.getElementById('modalIconWrap');
-        if (iconEl) iconEl.textContent = this.dataset.emoji || '🔔';
+        if (iconEl) iconEl.textContent = itemEl.dataset.emoji || '🔔';
 
         const msgEl = document.getElementById('modalMessage');
-        if (msgEl) msgEl.textContent = this.dataset.message || '';
+        if (msgEl) msgEl.textContent = itemEl.dataset.message || '';
 
         const viewBtn = document.getElementById('modalViewBtn');
-        const getShortcutTargetUrl = function (activityIdVal) {
-          if (!activityIdVal || activityIdVal === '0') return '';
-          if (currentRole === 'admin1' || currentRole === 'admin2' || currentRole === 'dean') {
-            return baseUrl + '/' + currentRole + '/review.php?id=' + encodeURIComponent(activityIdVal);
-          }
-          return baseUrl + '/' + currentRole + '/view-activity.php?id=' + encodeURIComponent(activityIdVal);
-        };
-        const directShortcutUrl = getShortcutTargetUrl(actId);
+        const directShortcutUrl = itemEl.dataset.href || getShortcutTargetUrl(actId, itemEl.dataset.message);
 
         if (viewBtn) {
           if (directShortcutUrl) {
@@ -300,16 +348,16 @@
         }
 
         // Optimistic UI update for unread status
-        if (this.classList.contains('unread')) {
-          this.classList.remove('unread');
-          this.querySelector('.notif-unread-dot')?.remove();
+        if (itemEl.classList.contains('unread')) {
+          itemEl.classList.remove('unread');
+          itemEl.querySelector('.notif-unread-dot')?.remove();
           const badge = document.getElementById('notifBadge');
           if (badge) {
             const count = parseInt(badge.textContent, 10) - 1;
-            if (count <= 0) {
+            if (isNaN(count) || count <= 0) {
               badge.remove();
             } else {
-              badge.textContent = count;
+              badge.textContent = count > 99 ? '99+' : String(count);
             }
           }
 
@@ -323,13 +371,139 @@
         }
 
         closePanel();
-        // Panel 2 Revision: Notification serves as a direct shortcut to access the content (auto-marking as 'under_review' on open)
         if (directShortcutUrl) {
           window.location.href = directShortcutUrl;
           return;
         }
         openModal();
       });
+
+      notifListEl.addEventListener('keydown', function (e) {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        const itemEl = e.target.closest('.notif-item');
+        if (!itemEl) return;
+        e.preventDefault();
+        itemEl.click();
+      });
+    }
+
+    function getNotifMeta(message) {
+      const msg = String(message || '').toLowerCase();
+      if (msg.includes('submitted')) return { type: 'submitted', emoji: '📋' };
+      if (msg.includes('approved') || msg.includes('congratulations')) return { type: 'approved', emoji: '✅' };
+      if (msg.includes('forwarded')) return { type: 'forwarded', emoji: '📤' };
+      if (msg.includes('revision') || msg.includes('returned')) return { type: 'returned', emoji: '↩️' };
+      if (msg.includes('rejected')) return { type: 'rejected', emoji: '❌' };
+      if (msg.includes('completed')) return { type: 'completed', emoji: '🎉' };
+      return { type: 'default', emoji: '🔔' };
+    }
+
+    function syncNotifBadges(unreadCount, hasItems) {
+      let badge = document.getElementById('notifBadge');
+      if (unreadCount > 0) {
+        if (!badge) {
+          badge = document.createElement('span');
+          badge.className = 'notif-badge';
+          badge.id = 'notifBadge';
+          badge.style.pointerEvents = 'none';
+          bell.appendChild(badge);
+        }
+        badge.textContent = unreadCount > 99 ? '99+' : String(unreadCount);
+      } else if (badge) {
+        badge.remove();
+      }
+
+      const headerTitle = panel.querySelector('.notif-header-title');
+      let countPill = document.getElementById('notifCountPill');
+      if (unreadCount > 0) {
+        if (!countPill && headerTitle) {
+          countPill = document.createElement('span');
+          countPill.className = 'notif-count-pill';
+          countPill.id = 'notifCountPill';
+          headerTitle.appendChild(document.createTextNode(' '));
+          headerTitle.appendChild(countPill);
+        }
+        if (countPill) {
+          countPill.textContent = '(' + unreadCount + ' new)';
+        }
+      } else if (countPill) {
+        countPill.remove();
+      }
+
+      if (markAllBtn) markAllBtn.style.display = unreadCount > 0 ? '' : 'none';
+      if (deleteAllBtn) deleteAllBtn.style.display = hasItems ? '' : 'none';
+    }
+
+    let lastPollSignature = '';
+    function pollNotifications() {
+      fetch(baseUrl + '/api/notifications.php?action=fetch&_t=' + Date.now(), {
+        method: 'GET',
+        headers: { 'Accept': 'application/json' },
+        cache: 'no-store'
+      })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (d) {
+          if (!d || !d.success || !Array.isArray(d.notifications)) return;
+          const items = d.notifications;
+          const unreadCount = parseInt(d.unread_count || 0, 10);
+          syncNotifBadges(unreadCount, items.length > 0);
+
+          const sig = unreadCount + '|' + items.map(function (it) {
+            return it.id + ':' + it.is_read;
+          }).join(',');
+
+          if (sig !== lastPollSignature) {
+            lastPollSignature = sig;
+            const list = document.getElementById('notifList');
+            if (list) {
+              if (items.length === 0) {
+                renderEmptyState();
+              } else {
+                list.innerHTML = items.map(function (n) {
+                  const meta = getNotifMeta(n.message);
+                  const unreadCls = n.is_read ? '' : ' unread';
+                  const isoTs = n.iso_timestamp || n.created_at || '';
+                  const relText = formatRelativeTime(isoTs) || 'Just now';
+                  const dotHtml = n.is_read ? '' : '<div class="notif-unread-dot"></div>';
+                  const shortcutHref = getShortcutTargetUrl(n.activity_id, n.message);
+                  const hrefAttrs = shortcutHref
+                    ? (' data-href="' + escapeHtml(shortcutHref) + '" role="link" tabindex="0"')
+                    : '';
+                  return (
+                    '<div class="notif-item' + unreadCls + '"' +
+                      ' data-id="' + escapeHtml(n.id) + '"' +
+                      ' data-message="' + escapeHtml(n.message) + '"' +
+                      ' data-time="' + escapeHtml(n.created_at) + '"' +
+                      ' data-activity-id="' + escapeHtml(n.activity_id) + '"' +
+                      ' data-activity-title="' + escapeHtml(n.activity_title) + '"' +
+                      ' data-emoji="' + meta.emoji + '"' +
+                      hrefAttrs + '>' +
+                      '<div class="notif-icon type-' + meta.type + '">' + meta.emoji + '</div>' +
+                      '<div class="notif-body">' +
+                        '<p class="notif-msg">' + escapeHtml(n.message) + '</p>' +
+                        '<div class="notif-time" data-timestamp="' + escapeHtml(isoTs) + '" title="' + escapeHtml(n.formatted_time || '') + '">' + escapeHtml(relText) + '</div>' +
+                      '</div>' +
+                      dotHtml +
+                    '</div>'
+                  );
+                }).join('');
+              }
+            }
+          }
+          refreshRelativeTimestamps();
+        })
+        .catch(function () {
+          // Silent retry on next poll
+        });
+    }
+
+    // Run live relative-time ticker immediately & every 30s, and poll notifications every 12s + on tab focus
+    refreshRelativeTimestamps();
+    setInterval(refreshRelativeTimestamps, 30000);
+    setInterval(pollNotifications, 12000);
+    window.addEventListener('focus', pollNotifications);
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) pollNotifications();
     });
 
     // Delete Single Notification

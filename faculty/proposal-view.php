@@ -16,16 +16,35 @@ if (!$activity) {
   header('Location: ' . BASE_URL . '/faculty/activities.php');
   exit;
 }
-if (!canUserAccessActivity($id, 'view', $user['id'], $user['role'], $user['dept'])) {
+$refToken = trim((string)($_GET['ref'] ?? ''));
+$hasRefAccess = function_exists('hasValidProposalReferenceAccess')
+  ? hasValidProposalReferenceAccess($db, $id, (int)$user['id'], $refToken)
+  : false;
+
+if (!canUserAccessActivity($id, 'view', $user['id'], $user['role'], $user['dept']) && !$hasRefAccess) {
   http_response_code(403);
   die('Unauthorized access: You do not have permission to view this proposal.');
 }
 
-// Collaborative Proposal Data (Task 14)
+// Collaborative Proposal Data
 $hasCollab = hasCollaboratorsTable($db);
 $collaborators = $hasCollab ? getProposalCollaborators($id, $db) : [];
 $contributionLogs = $hasCollab ? getProposalContributionLogs($id, 25, $db) : [];
 $canEditProposal = in_array($activity['status'], ['draft', 'submitted', 'returned_for_revision']) && canUserAccessActivity($id, 'modify', $user['id'], $user['role'], $user['dept']);
+$isOwnerView = ((int)$activity['faculty_id'] === (int)$user['id']);
+$isProposalEditableView = function_exists('isProposalEditableStatus')
+  ? isProposalEditableStatus($activity['status'] ?? '')
+  : in_array($activity['status'], ['draft', 'submitted', 'returned_for_revision'], true);
+$isAlreadyCollabView = $isOwnerView || (function_exists('isProposalCollaborator') && isProposalCollaborator($id, (int)$user['id'], $db));
+$hasStandardViewAccess = canUserAccessActivity($id, 'view', $user['id'], $user['role'], $user['dept']);
+$isReferenceGateActive = (!$isOwnerView && !$isAlreadyCollabView && $hasRefAccess && (!$hasStandardViewAccess || $refToken !== '') && $isProposalEditableView);
+$canRequestJoinView = ($isProposalEditableView && !$isAlreadyCollabView && !$canEditProposal && in_array($user['role'] ?? '', ['faculty', 'program_head', 'admin1', 'admin2'], true));
+$myJoinRequestStatus = ($canRequestJoinView || $isReferenceGateActive) && function_exists('getUserJoinRequestStatus')
+  ? getUserJoinRequestStatus($db, $id, (int)$user['id'])
+  : null;
+$pendingJoinReqsView = ($isOwnerView && $isProposalEditableView && function_exists('getProposalJoinRequests'))
+  ? getProposalJoinRequests($db, $id, 'pending')
+  : [];
 
 $mats = $db->prepare("SELECT * FROM materials WHERE activity_id=?");
 $mats->execute([$id]);
@@ -81,18 +100,25 @@ $kpiStmt = $db->prepare("SELECT * FROM kpi_evaluations WHERE activity_id=?");
 $kpiStmt->execute([$id]);
 $kpis = $kpiStmt->fetchAll();
 
-$logs = $db->prepare("SELECT al.*,u.name FROM approval_logs al JOIN users u ON al.reviewer_id=u.id WHERE al.activity_id=? ORDER BY al.acted_at DESC");
+$logs = $db->prepare("SELECT al.*, u.name, u.role as reviewer_role FROM approval_logs al JOIN users u ON al.reviewer_id=u.id WHERE al.activity_id=? ORDER BY al.acted_at DESC");
 $logs->execute([$id]);
 $history = $logs->fetchAll();
+
+$signatoryPayload = function_exists('buildProposalSignatoryData')
+  ? buildProposalSignatoryData($db, (int)$activity['id'], $activity, $history ?? [])
+  : ['lead' => ['name' => ($activity['faculty_name'] ?? 'Faculty Proponent'), 'role' => 'Project Author / Lead Proponent', 'sub' => 'Prepared & Submitted'], 'collaborators' => [], 'approvers' => [], 'all_cards' => []];
 
 // Prepare structured proposal data for client-side jsPDF export
 $proposalPdfData = [
   'id' => (int)$activity['id'],
   'title' => $activity['title'] ?? 'Untitled Proposal',
-  'status' => ($activity['status'] === 'submitted') ? 'Under Review' : ucfirst(str_replace('_', ' ', $activity['status'] ?? 'draft')),
+  'status' => ucwords(str_replace('_', ' ', $activity['status'] ?? 'draft')),
   'proponent' => $activity['faculty_name'] ?? 'Faculty Proponent',
+  'department' => $activity['department'] ?? ($activity['faculty_dept'] ?? 'Academic Department'),
+  'created_date' => !empty($activity['created_at']) ? date('M j, Y', strtotime($activity['created_at'])) : '—',
+  'signatory_cards' => $signatoryPayload['all_cards'],
   'source' => ucfirst(str_replace('_', ' ', $activity['source'] ?? '')),
-  'event_date' => $activity['event_date'] ? date('F j, Y', strtotime($activity['event_date'])) : '—',
+  'event_date' => formatActivityDateRangeDisplay($activity['event_date'] ?? null, $activity['end_date'] ?? null),
   'time' => formatStandardTimeRange($activity['start_time'] ?? null, $activity['end_time'] ?? null),
   'venue' => $activity['venue'] ?? '—',
   'theme' => $activity['theme'] ?? '—',
@@ -115,7 +141,7 @@ $proposalPdfData = [
     return [
       $m['role'] ?? '',
       $m['assigned_person'] ?? '—',
-      ucfirst($m['type'] ?? '')
+      ucfirst($m['type'] ?? '') . ' (' . (int)($m['member_count'] ?? 1) . ' members)'
     ];
   }, $manpower),
   'schedules' => array_map(function ($s) {
@@ -145,6 +171,7 @@ $proposalPdfData = [
     'Mechanics' => $guidelines['mechanics'] ?? '',
     'Criteria for Judging' => $guidelines['criteria'] ?? '',
     'Scoring System' => $guidelines['scoring_system'] ?? '',
+    'Regular Awards' => $guidelines['regular_awards'] ?? '',
     'Special Awards' => $guidelines['special_awards'] ?? ''
   ]),
   'tasks' => array_map(function ($f) {
@@ -161,8 +188,12 @@ $proposalPdfData = [
     ];
   }, $ftasks),
   'kpis' => array_map(function ($k) {
+    $label = trim((string)($k['indicator'] ?? ''));
+    if ($label === '') {
+      $label = trim((string)($k['criteria'] ?? ''));
+    }
     return [
-      $k['criteria'] ?? '',
+      $label !== '' ? $label : '—',
       $k['target_value'] ?? ($k['target_metric'] ?? '—'),
       $k['evaluation_method'] ?? '—'
     ];
@@ -202,7 +233,7 @@ $proposalPdfData = [
     })();
   </script>
   <style>
-    /* ── Consistent Typography: Plus Jakarta Sans Only ── */
+    /* Consistent Typography: Plus Jakarta Sans Only */
     body,
     h1,
     h2,
@@ -229,7 +260,7 @@ $proposalPdfData = [
       font-family: 'Plus Jakarta Sans', sans-serif !important;
     }
 
-    /* ── AI Evaluation Questions & Validation Card Parity ── */
+    /* AI Evaluation Questions & Validation Card Parity */
     .ai-questions-list {
       display: flex;
       flex-direction: column;
@@ -289,13 +320,13 @@ $proposalPdfData = [
       color: #FFFFFF !important;
     }
 
-    /* ── Content & Container Spacing ── */
+    /* Content & Container Spacing */
     .content {
       padding: var(--content-padding-y, 28px) var(--content-padding-x, 32px);
       box-sizing: border-box;
     }
 
-    /* ── Cards Design Token Integration ── */
+    /* Cards Design Token Integration */
     .card {
       background: var(--bg-card);
       border-radius: 14px;
@@ -342,7 +373,7 @@ $proposalPdfData = [
       border-bottom: 1px solid var(--border);
     }
 
-    /* ── Information Grid & Tiles ── */
+    /* Information Grid & Tiles */
     .info-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
@@ -378,7 +409,7 @@ $proposalPdfData = [
       word-break: break-word;
     }
 
-    /* ── Objective Blocks ── */
+    /* Objective Blocks */
     .obj-block {
       background: var(--bg-base);
       border: 1px solid var(--border);
@@ -406,7 +437,7 @@ $proposalPdfData = [
       line-height: 1.6;
     }
 
-    /* ── Tables ── */
+    /* Tables */
     .table-wrap {
       width: 100%;
       overflow-x: auto;
@@ -457,7 +488,7 @@ $proposalPdfData = [
       background: rgba(255, 255, 255, 0.03);
     }
 
-    /* ── Buttons & Badges ── */
+    /* Buttons & Badges */
     .btn-sm {
       padding: 5px 12px;
       height: 28px;
@@ -523,7 +554,7 @@ $proposalPdfData = [
       gap: 4px;
     }
 
-    /* ── Free-Standing Topbar Icons (No Permanent Box) ── */
+    /* Free-Standing Topbar Icons (No Permanent Box) */
     #themeToggleBtn,
     #notifBellBtn,
     .theme-toggle-btn,
@@ -577,7 +608,7 @@ $proposalPdfData = [
       border-radius: 50%;
     }
 
-    /* ── Dark Mode Contrast Polishing ── */
+    /* Dark Mode Contrast Polishing */
     [data-theme="dark"] .obj-block {
       background: rgba(255, 255, 255, 0.02);
     }
@@ -686,11 +717,19 @@ $proposalPdfData = [
       }
       ?>
       <a href="<?= $backUrl ?>" class="btn btn-outline btn-sm">← Back</a>
+      <?php if (!$isReferenceGateActive): ?>
       <button type="button" id="exportPdfBtn" class="btn btn-outline btn-sm" onclick="exportProposalPdf()" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
         📄 Export PDF
       </button>
-      <?php if ($canEditProposal): ?>
+      <?php endif; ?>
+      <?php if ($canEditProposal && !$isReferenceGateActive): ?>
       <a href="<?= BASE_URL ?>/faculty/proposal-edit.php?id=<?= $id ?>" class="btn btn-primary btn-sm">Edit Proposal</a>
+      <?php elseif ($canRequestJoinView || $isReferenceGateActive): ?>
+        <?php if ($myJoinRequestStatus === 'pending'): ?>
+          <span class="badge" id="topbarJoinPendingBadge" style="background:rgba(245,158,11,0.14); color:#B45309; border:1px solid #FCD34D; font-size:0.78rem; padding:6px 12px; border-radius:8px; font-weight:600;">⏳ Join Request Pending</span>
+        <?php else: ?>
+          <button type="button" class="btn btn-primary btn-sm btn-request-join" onclick="submitProposalJoinRequest(this)" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">🤝 Request to Join</button>
+        <?php endif; ?>
       <?php endif; ?>
       <?php if ($activity['status'] === 'draft' && $canEditProposal): ?>
       <button type="button" class="btn btn-danger btn-sm" onclick="confirmDeleteDraft(<?= (int)$id ?>, '<?= htmlspecialchars(addslashes($activity['title']), ENT_QUOTES) ?>')">Delete Draft</button>
@@ -706,14 +745,58 @@ $proposalPdfData = [
     <!-- Mobile Page Action Toolbar (Rendered cleanly below topbar on mobile) -->
     <div class="mobile-page-actions">
       <a href="<?= $backUrl ?>" class="btn btn-outline btn-sm">← Back</a>
+      <?php if (!$isReferenceGateActive): ?>
       <button type="button" class="btn btn-outline btn-sm" onclick="exportProposalPdf()">📄 Export PDF</button>
-      <?php if ($canEditProposal): ?>
+      <?php endif; ?>
+      <?php if ($canEditProposal && !$isReferenceGateActive): ?>
       <a href="<?= BASE_URL ?>/faculty/proposal-edit.php?id=<?= $id ?>" class="btn btn-primary btn-sm">Edit Proposal</a>
+      <?php elseif ($canRequestJoinView || $isReferenceGateActive): ?>
+        <?php if ($myJoinRequestStatus === 'pending'): ?>
+          <span class="badge" style="background:rgba(245,158,11,0.14); color:#B45309; border:1px solid #FCD34D; font-size:0.78rem; padding:6px 12px; border-radius:8px; font-weight:600;">⏳ Join Request Pending</span>
+        <?php else: ?>
+          <button type="button" class="btn btn-primary btn-sm btn-request-join" onclick="submitProposalJoinRequest(this)">🤝 Request to Join</button>
+        <?php endif; ?>
       <?php endif; ?>
       <?php if ($activity['status'] === 'draft' && $canEditProposal): ?>
       <button type="button" class="btn btn-danger btn-sm" onclick="confirmDeleteDraft(<?= (int)$id ?>, '<?= htmlspecialchars(addslashes($activity['title']), ENT_QUOTES) ?>')">Delete Draft</button>
       <?php endif; ?>
     </div>
+    <?php define('JOIN_ACTION_ALERT_BOX_RENDERED', true); ?><div id="joinActionAlertBox"></div>
+    <?php if ($isReferenceGateActive): ?>
+      <div class="card" id="referenceJoinGateCard" style="max-width:680px; margin:24px auto; border-top:4px solid var(--sti-blue, #0284C7);">
+        <div class="card-body" style="padding:28px 26px; text-align:center;">
+          <div style="font-size:2.4rem; margin-bottom:10px;">🤝</div>
+          <h2 style="font-size:1.25rem; font-weight:800; color:var(--text-main); margin:0 0 8px 0;">
+            Collaboration Reference Link
+          </h2>
+          <p style="font-size:0.92rem; color:var(--text-muted); margin:0 0 18px 0; line-height:1.55;">
+            You received an event reference link for <strong style="color:var(--text-main);">"<?= htmlspecialchars($activity['title'] ?? 'Untitled Proposal') ?>"</strong>
+            by <strong style="color:var(--text-main);"><?= htmlspecialchars($activity['faculty_name'] ?? 'Proposal Owner') ?></strong>.
+          </p>
+          <div style="display:inline-flex; align-items:center; gap:8px; padding:6px 14px; border-radius:999px; background:var(--bg-base, #f8fafc); border:1px solid var(--border, #e2e8f0); margin-bottom:20px; font-size:0.82rem;">
+            <span>Current Status:</span> <?= getStatusBadge($activity['status']) ?>
+          </div>
+          <div style="padding:14px 16px; border-radius:10px; background:var(--bg-base, #f8fafc); border:1px solid var(--border, #e2e8f0); font-size:0.85rem; color:var(--text-muted); margin-bottom:22px; line-height:1.5;">
+            Full proposal contents and editing controls are restricted until the Proposal Owner accepts your request to join as a collaborator.
+          </div>
+          <?php if ($myJoinRequestStatus === 'pending'): ?>
+            <div style="display:inline-flex; align-items:center; gap:8px; padding:10px 20px; border-radius:10px; background:rgba(245,158,11,0.14); color:#B45309; border:1px solid #FCD34D; font-weight:700; font-size:0.92rem;">
+              ⏳ Request Sent — Awaiting Proposal Owner Approval
+            </div>
+          <?php else: ?>
+            <?php if ($myJoinRequestStatus === 'declined'): ?>
+              <div style="margin-bottom:14px; font-size:0.84rem; color:#B91C1C; font-weight:600;">
+                Your previous join request was declined. You may submit a new request below if needed.
+              </div>
+            <?php endif; ?>
+            <button type="button" class="btn btn-primary btn-request-join" onclick="submitProposalJoinRequest(this)" style="padding:10px 24px; font-size:0.95rem; font-weight:700; border-radius:10px; display:inline-flex; align-items:center; gap:8px;">
+              🤝 Request to Join
+            </button>
+          <?php endif; ?>
+        </div>
+      </div>
+    <?php else: ?>
+    <?php include __DIR__ . '/../includes/owner-join-requests-card.php'; ?>
     <?php if (!empty($activity['revision_notes'])): ?>
       <?php
         $isRejected = ($activity['status'] === 'rejected');
@@ -880,7 +963,7 @@ $proposalPdfData = [
                       <td style="font-weight:600; color:var(--text-main);"><?= htmlspecialchars($m['item_name']) ?></td>
                       <td style="color:var(--text-muted);"><?= htmlspecialchars($m['description'] ?? '—') ?></td>
                       <td style="text-align:center; font-weight:600;"><?= $m['quantity'] ?></td>
-                      <td><?= htmlspecialchars($m['provider'] ?? '—') ?></td>
+                      <td><?= formatMaterialProviderDisplay($m['provider'] ?? 'in_house', $m['billing_unit'] ?? 'fixed', (float)($m['rate'] ?? 0)) ?></td>
                       <td style="text-align:right; font-weight:600; color:var(--text-main);">₱<?= number_format($m['est_cost'], 2) ?></td>
                     </tr>
                   <?php endforeach; ?>
@@ -954,7 +1037,7 @@ $proposalPdfData = [
               ?>
               <?php if ($isImg): ?>
                 <div style="margin-bottom:14px; text-align:center; padding:16px; background:var(--bg-base); border-radius:10px; border:1px solid var(--border);">
-                  <img src="<?= htmlspecialchars($fpUrl) ?>" style="max-width:100%; max-height:480px; border-radius:8px; object-fit:contain;" alt="Floor Plan">
+                  <img src="<?= htmlspecialchars($fpUrl) ?>" class="floorplan-preview-img" style="max-width:100%; max-height:480px; border-radius:8px; object-fit:contain;" alt="Floor Plan">
                 </div>
               <?php endif; ?>
               <a href="<?= htmlspecialchars($fpUrl) ?>" target="_blank" class="btn btn-outline btn-sm">📎 View Full Floor Plan Image</a>
@@ -1109,7 +1192,7 @@ $proposalPdfData = [
               ): if (!$v) continue; ?>
                 <div class="obj-block" style="margin-bottom:0;">
                   <div class="obj-lbl"><?= $l ?></div>
-                  <div class="obj-val"><?= nl2br(htmlspecialchars($v)) ?></div>
+                  <div class="obj-val"><?= ($l === 'Criteria for Judging (List)') ? renderStructuredCriteriaHtml($v) : nl2br(htmlspecialchars($v)) ?></div>
                 </div>
               <?php endforeach; ?>
             </div>
@@ -1304,7 +1387,7 @@ $proposalPdfData = [
       <?php endif; ?>
 
       <!-- Institutional Signatories & Approval Endorsements (Revision 1) -->
-      <div class="card" id="institutional-signatories-card">
+      <div class="card" id="institutional-signatories-card" style="page-break-inside:avoid; break-inside:avoid;">
         <div class="card-header" style="display:flex; justify-content:space-between; align-items:center;">
           <h2>✍️ Institutional Signatories &amp; Endorsements</h2>
           <span class="badge badge-info" style="background:#e0f2fe; color:#0369a1; font-weight:700;">Official Signatory Block</span>
@@ -1324,14 +1407,11 @@ $proposalPdfData = [
                 <div style="font-size:0.8rem; color:var(--text-muted); margin-bottom:8px;">
                   Lead Proponent / Event Organizer
                 </div>
-                <?php 
-                  $activeCoAuthors = array_filter($collaborators ?? [], fn($c) => ($c['role'] ?? '') === 'co_author');
-                  if (!empty($activeCoAuthors)): 
-                ?>
-                  <div style="font-size:0.78rem; font-weight:600; color:var(--text-muted); margin-top:8px; margin-bottom:4px;">Contributing Authors:</div>
+                <?php if (!empty($signatoryPayload['collaborators'])): ?>
+                  <div style="font-size:0.78rem; font-weight:600; color:var(--text-muted); margin-top:8px; margin-bottom:4px;">Co-Authors &amp; Contributors:</div>
                   <ul style="margin:0; padding-left:18px; font-size:0.8rem; color:var(--text-main);">
-                    <?php foreach ($activeCoAuthors as $ca): ?>
-                      <li><?= htmlspecialchars($ca['name']) ?> <span style="color:var(--text-muted);">(<?= htmlspecialchars($ca['department'] ?? 'Faculty') ?>)</span></li>
+                    <?php foreach ($signatoryPayload['collaborators'] as $ca): ?>
+                      <li><?= htmlspecialchars($ca['name']) ?> <span style="color:var(--text-muted);">(<?= htmlspecialchars($ca['role']) ?><?= !empty($ca['sub']) ? ' · ' . htmlspecialchars($ca['sub']) : '' ?>)</span></li>
                     <?php endforeach; ?>
                   </ul>
                 <?php endif; ?>
@@ -1369,7 +1449,7 @@ $proposalPdfData = [
                   </div>
                 <?php else: ?>
                   <div style="font-weight:600; font-size:0.95rem; color:var(--text-muted); margin-bottom:2px;">
-                    <?= (($activity['source'] ?? 'faculty') === 'student_org') ? 'Student Org Head / Events Committee' : 'Events Committee Head (Ian Jade Barangan)' ?>
+                    <?= htmlspecialchars($signatoryPayload['approvers'][0]['name'] ?? ((($activity['source'] ?? 'faculty') === 'student_org') ? 'Student Org Head / Events Committee' : 'Events Committee Head')) ?>
                   </div>
                   <div style="font-size:0.8rem; color:var(--text-muted); margin-bottom:8px;">
                     Committee Verification in Progress
@@ -1392,11 +1472,35 @@ $proposalPdfData = [
               <div>
                 <div style="font-size:0.75rem; text-transform:uppercase; letter-spacing:0.5px; font-weight:700; color:var(--text-muted); margin-bottom:8px;">3. Final Institutional Approval</div>
                 <?php
+                  $deanSigCfg = function_exists('getDynamicSignatories') ? getDynamicSignatories($db) : ['dean_name' => 'Dr. Frederic D. Yulo'];
+                  $dynamicDeanFullName = trim((string)($deanSigCfg['dean_name'] ?? ''));
+                  if ($dynamicDeanFullName === '' || stripos($dynamicDeanFullName, 'System Administrator') !== false) {
+                    $dynamicDeanFullName = 'Dr. Frederic D. Yulo';
+                  }
                   $deanLog = null;
                   if (!empty($history)) {
                     foreach ($history as $h) {
-                      if (strtolower($h['action']) === 'approved' || strtolower($activity['status'] ?? '') === 'approved') {
-                        $deanLog = $h;
+                      $hAct = strtolower(trim((string)($h['action'] ?? '')));
+                      $hRole = strtolower(trim((string)($h['reviewer_role'] ?? ($h['role'] ?? ''))));
+                      $hName = trim((string)($h['name'] ?? ($h['reviewer_name'] ?? '')));
+                      if (in_array($hAct, ['approved', 'final_approved'], true)) {
+                        if ($hRole === 'dean' && $hName !== '' && stripos($hName, 'System Administrator') === false) {
+                          $deanLog = $h;
+                          break;
+                        }
+                        if (!$deanLog && $hName !== '' && stripos($hName, 'System Administrator') === false) {
+                          $deanLog = $h;
+                        }
+                      }
+                    }
+                  }
+                  $resolvedDeanSigner = $dynamicDeanFullName;
+                  if ($deanLog && !empty($deanLog['name']) && stripos($deanLog['name'], 'System Administrator') === false) {
+                    $resolvedDeanSigner = $deanLog['name'];
+                  } elseif (!empty($signatoryPayload['approvers'])) {
+                    foreach ($signatoryPayload['approvers'] as $apCard) {
+                      if (stripos((string)($apCard['role'] ?? ''), 'Dean') !== false && !empty($apCard['name']) && stripos($apCard['name'], 'System Administrator') === false) {
+                        $resolvedDeanSigner = $apCard['name'];
                         break;
                       }
                     }
@@ -1404,7 +1508,7 @@ $proposalPdfData = [
                 ?>
                 <?php if ($deanLog || strtolower($activity['status'] ?? '') === 'approved'): ?>
                   <div style="font-weight:700; font-size:1rem; color:var(--text-main); margin-bottom:2px;">
-                    <?= htmlspecialchars($deanLog['name'] ?? 'Academic Head / Dean') ?>
+                    <?= htmlspecialchars($resolvedDeanSigner) ?>
                   </div>
                   <div style="font-size:0.8rem; color:var(--text-muted); margin-bottom:8px;">
                     Academic Head / Institutional Dean
@@ -1414,10 +1518,10 @@ $proposalPdfData = [
                   </div>
                 <?php else: ?>
                   <div style="font-weight:600; font-size:0.95rem; color:var(--text-muted); margin-bottom:2px;">
-                    Office of the Academic Head / Dean
+                    <?= htmlspecialchars($dynamicDeanFullName) ?>
                   </div>
                   <div style="font-size:0.8rem; color:var(--text-muted); margin-bottom:8px;">
-                    Final Executive Signatory
+                    Academic Head / Institutional Dean (Final Signatory)
                   </div>
                 <?php endif; ?>
               </div>
@@ -1435,27 +1539,34 @@ $proposalPdfData = [
         </div>
       </div>
 
-    <!-- Proposal Collaborators & Contribution History (Task 14) -->
+    <!-- Proposal Collaborators & Contribution History -->
     <?php
-      $hasAddedContributors = !empty(array_filter($collaborators, static function ($c) {
+      $assignedCollaborators = array_values(array_filter($collaborators, static function ($c) {
           return empty($c['is_owner']) && (($c['role'] ?? '') !== 'owner');
       }));
+      $hasAddedContributors = !empty($assignedCollaborators);
     ?>
     <?php if ($hasAddedContributors): ?>
     <div class="card" id="proposalCollabHistoryCard">
-      <div class="card-header" style="display:flex; justify-content:space-between; align-items:center;">
-        <h2>👥 Proposal Collaborators &amp; Contribution History</h2>
-        <span class="badge badge-secondary" id="collabMemberCountBadge"><?= count($collaborators) ?> Member<?= count($collaborators) > 1 ? 's' : '' ?></span>
+      <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+        <h2>👥 Proposal Team &amp; Contribution History</h2>
+        <span class="badge badge-secondary" id="collabMemberCountBadge"><?= count($assignedCollaborators) ?> Collaborator<?= count($assignedCollaborators) !== 1 ? 's' : '' ?></span>
       </div>
       <div class="card-body">
-        <h4 style="font-size:0.95rem; font-weight:700; margin-bottom:12px; color:var(--text-main);">Assigned Collaborators</h4>
+        <div style="margin-bottom:16px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <span style="font-size:0.85rem; font-weight:700; color:var(--text-main);">Proposal Owner:</span>
+          <span class="badge" style="background:rgba(2, 132, 199, 0.12); color:#0284C7; border:1px solid #38BDF8; font-size:0.82rem; padding:4px 10px; border-radius:14px;">
+            👑 <?= htmlspecialchars($activity['faculty_name'] ?? 'Proposal Owner') ?>
+          </span>
+        </div>
+        <h4 style="font-size:0.95rem; font-weight:700; margin-bottom:12px; color:var(--text-main);">Assigned Collaborators (<?= count($assignedCollaborators) ?>)</h4>
         <div style="display:grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap:12px; margin-bottom:24px;">
-          <?php foreach ($collaborators as $collab): ?>
+          <?php foreach ($assignedCollaborators as $collab): ?>
             <?php
               $isEd = in_array($collab['role'], ['co_author', 'can_edit'], true);
-              $bgCol = $collab['role'] === 'owner' ? 'rgba(2, 132, 199, 0.08)' : ($isEd ? 'rgba(16, 185, 129, 0.08)' : 'rgba(100, 116, 139, 0.08)');
-              $borderCol = $collab['role'] === 'owner' ? '#38BDF8' : ($isEd ? '#6EE7B7' : 'var(--border)');
-              $roleIcon = $collab['role'] === 'owner' ? '👑' : ($isEd ? '✍️' : '👁️');
+              $bgCol = $isEd ? 'rgba(16, 185, 129, 0.08)' : 'rgba(100, 116, 139, 0.08)';
+              $borderCol = $isEd ? '#6EE7B7' : 'var(--border)';
+              $roleIcon = $isEd ? '✍️' : '👁️';
             ?>
             <div style="border:1px solid <?= $borderCol ?>; background:<?= $bgCol ?>; padding:12px 14px; border-radius:8px;">
               <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
@@ -1474,6 +1585,74 @@ $proposalPdfData = [
         </div>
 
         <h4 style="font-size:0.95rem; font-weight:700; margin-bottom:12px; color:var(--text-main);">Recorded Contribution History</h4>
+        <style>
+          .contrib-history-row.is-paginated-hidden {
+            display: none !important;
+          }
+          .contrib-pagination-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 10px;
+            padding: 12px 14px;
+            margin-top: 8px;
+            background: var(--bg-subtle, #f8fafc);
+            border: 1px solid var(--border, #e2e8f0);
+            border-radius: 10px;
+            font-size: 0.82rem;
+            color: var(--text-muted, #64748b);
+          }
+          [data-theme="dark"] .contrib-pagination-bar {
+            background: rgba(15, 23, 42, 0.45);
+            border-color: var(--border, #334155);
+          }
+          .contrib-pagination-controls {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 6px;
+          }
+          .contrib-page-btn {
+            min-width: 32px;
+            height: 32px;
+            padding: 0 10px;
+            border-radius: 7px;
+            border: 1px solid var(--border, #cbd5e1);
+            background: var(--bg-card, #ffffff);
+            color: var(--text-main, #1e293b);
+            font-size: 0.8rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+          }
+          .contrib-page-btn:hover:not(:disabled):not(.active) {
+            border-color: var(--primary, #0072ce);
+            color: var(--primary, #0072ce);
+          }
+          .contrib-page-btn.active {
+            background: var(--primary, #0072ce);
+            border-color: var(--primary, #0072ce);
+            color: #ffffff;
+          }
+          .contrib-page-btn:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+          }
+          [data-theme="dark"] .contrib-page-btn {
+            background: var(--bg-card, #1e293b);
+            border-color: var(--border, #334155);
+            color: var(--text-main, #f1f5f9);
+          }
+          [data-theme="dark"] .contrib-page-btn.active {
+            background: var(--primary, #38bdf8);
+            border-color: var(--primary, #38bdf8);
+            color: #0f172a;
+          }
+        </style>
         <div id="contribHistoryContainer">
         <?php if (!empty($contributionLogs)): ?>
           <div class="table-wrap contribution-history-table-wrap">
@@ -1521,6 +1700,10 @@ $proposalPdfData = [
               </tbody>
             </table>
           </div>
+          <div id="contribHistoryPaginationBar" class="contrib-pagination-bar" style="display:none;" aria-label="Contribution history pagination">
+            <div id="contribHistoryPageInfo" class="contrib-pagination-info"></div>
+            <div id="contribHistoryPageControls" class="contrib-pagination-controls"></div>
+          </div>
         <?php else: ?>
           <p style="font-size:0.85rem; color:var(--text-muted); font-style:italic; margin:0;">
             No contribution logs recorded yet for this proposal.
@@ -1531,6 +1714,85 @@ $proposalPdfData = [
     </div>
     <script>
       (function () {
+        var CONTRIB_PER_PAGE = 5;
+        var currentContribPage = 1;
+
+        function applyContribHistoryPagination(targetPage) {
+          var tbody = document.getElementById('contribHistoryTbody');
+          var bar = document.getElementById('contribHistoryPaginationBar');
+          var infoEl = document.getElementById('contribHistoryPageInfo');
+          var controlsEl = document.getElementById('contribHistoryPageControls');
+          if (!tbody) return;
+
+          var rows = Array.prototype.slice.call(tbody.querySelectorAll('tr.contrib-history-row'));
+          var totalRows = rows.length;
+          if (totalRows === 0) {
+            if (bar) bar.style.display = 'none';
+            return;
+          }
+
+          var totalPages = Math.max(1, Math.ceil(totalRows / CONTRIB_PER_PAGE));
+          if (typeof targetPage === 'number' && !isNaN(targetPage)) {
+            currentContribPage = targetPage;
+          }
+          if (currentContribPage < 1) currentContribPage = 1;
+          if (currentContribPage > totalPages) currentContribPage = totalPages;
+
+          var startIdx = (currentContribPage - 1) * CONTRIB_PER_PAGE;
+          var endIdx = Math.min(startIdx + CONTRIB_PER_PAGE, totalRows);
+
+          rows.forEach(function (row, idx) {
+            if (idx >= startIdx && idx < endIdx) {
+              row.classList.remove('is-paginated-hidden');
+            } else {
+              row.classList.add('is-paginated-hidden');
+            }
+          });
+
+          if (!bar || !infoEl || !controlsEl) return;
+          if (totalRows <= CONTRIB_PER_PAGE) {
+            bar.style.display = 'none';
+            return;
+          }
+
+          bar.style.display = 'flex';
+          infoEl.textContent = 'Showing ' + (startIdx + 1) + '–' + endIdx + ' of ' + totalRows + ' entries (Page ' + currentContribPage + ' of ' + totalPages + ')';
+
+          controlsEl.innerHTML = '';
+
+          function addBtn(label, pageNum, isDisabled, isActive) {
+            var btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'contrib-page-btn' + (isActive ? ' active' : '');
+            btn.textContent = label;
+            btn.disabled = !!isDisabled;
+            if (!isDisabled && !isActive) {
+              btn.addEventListener('click', function () {
+                applyContribHistoryPagination(pageNum);
+              });
+            }
+            controlsEl.appendChild(btn);
+          }
+
+          addBtn('‹ Prev', currentContribPage - 1, currentContribPage <= 1, false);
+
+          for (var p = 1; p <= totalPages; p++) {
+            if (totalPages <= 7 || p === 1 || p === totalPages || Math.abs(p - currentContribPage) <= 1) {
+              addBtn(String(p), p, false, p === currentContribPage);
+            } else if (
+              (p === 2 && currentContribPage > 3) ||
+              (p === totalPages - 1 && currentContribPage < totalPages - 2)
+            ) {
+              var dots = document.createElement('span');
+              dots.textContent = '…';
+              dots.style.padding = '0 4px';
+              controlsEl.appendChild(dots);
+            }
+          }
+
+          addBtn('Next ›', currentContribPage + 1, currentContribPage >= totalPages, false);
+        }
+
         function formatRelativeTime(isoStr) {
           if (!isoStr) return '';
           var ms = Date.parse(isoStr);
@@ -1565,7 +1827,7 @@ $proposalPdfData = [
               if (!data || !data.success || !Array.isArray(data.contribution_logs)) return;
               var badge = document.getElementById('collabMemberCountBadge');
               if (badge && typeof data.collaborator_count === 'number') {
-                badge.textContent = data.collaborator_count + ' Member' + (data.collaborator_count > 1 ? 's' : '');
+                badge.textContent = data.collaborator_count + ' Collaborator' + (data.collaborator_count !== 1 ? 's' : '');
               }
               var tbody = document.getElementById('contribHistoryTbody');
               if (!tbody || data.contribution_logs.length === 0) return;
@@ -1595,24 +1857,27 @@ $proposalPdfData = [
                   '</td>' +
                 '</tr>';
               }).join('');
+              applyContribHistoryPagination(currentContribPage);
               refreshContribRelativeTimes();
             })
             .catch(function () {});
         }
 
+        applyContribHistoryPagination(1);
         refreshContribRelativeTimes();
         setInterval(refreshContribRelativeTimes, 15000);
         setInterval(pollContribHistory, 15000);
       })();
     </script>
     <?php endif; ?>
+    <?php endif; // end !$isReferenceGateActive ?>
 
     </div><!-- content -->
   </div><!-- main-wrap -->
 
   <!-- Client-Side jsPDF Proposal Exporter -->
   <script>
-    const PROPOSAL_PDF_DATA = <?= json_encode($proposalPdfData, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+    const PROPOSAL_PDF_DATA = <?= json_encode($isReferenceGateActive ? [] : $proposalPdfData, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
 
     function exportProposalPdf() {
       if (typeof window.jspdf === 'undefined' || !window.jspdf.jsPDF) {
@@ -1907,18 +2172,11 @@ $proposalPdfData = [
             fillColor: [248, 250, 252]
           },
           columnStyles: {
-            0: {
-              cellWidth: 32
-            },
-            1: {
-              cellWidth: 65
-            },
-            2: {
-              cellWidth: 45
-            },
-            3: {
-              cellWidth: 40
-            }
+            0: { cellWidth: 24 },
+            1: { cellWidth: 28 },
+            2: { cellWidth: 52 },
+            3: { cellWidth: 42 },
+            4: { cellWidth: 36 }
           }
         });
         currentY = doc.lastAutoTable.finalY + 4;
@@ -2205,6 +2463,49 @@ $proposalPdfData = [
         currentY = doc.lastAutoTable.finalY + 4;
       }
 
+      // --- PROPONENT & CO-AUTHOR SIGNATORIES (Keep heading + entire grid together on one page) ---
+      const sigCards = Array.isArray(PROPOSAL_PDF_DATA.signatory_cards) && PROPOSAL_PDF_DATA.signatory_cards.length > 0
+        ? PROPOSAL_PDF_DATA.signatory_cards
+        : [{ name: PROPOSAL_PDF_DATA.proponent || 'Lead Proponent', role: 'Project Author / Lead Proponent', sub: 'Prepared & Submitted (' + (PROPOSAL_PDF_DATA.created_date || '—') + ')' }];
+      const sigCols = 2;
+      const sigGap = 8;
+      const sigBoxW = (contentWidth - sigGap) / sigCols;
+      const sigBoxH = 26;
+      const sigRowsCount = Math.ceil(sigCards.length / sigCols);
+      const totalSigHeight = 14 + sigRowsCount * (sigBoxH + 5);
+      if (currentY + totalSigHeight > pageHeight - 16) {
+        doc.addPage();
+        currentY = 16;
+      }
+
+      addSectionHeading('Signatories & Project Author Endorsements');
+      for (let i = 0; i < sigCards.length; i += sigCols) {
+        for (let col = 0; col < sigCols; col++) {
+          const card = sigCards[i + col];
+          if (!card) continue;
+          const bx = marginX + col * (sigBoxW + sigGap);
+          const by = currentY;
+          doc.setDrawColor(203, 213, 225);
+          doc.setFillColor(248, 250, 252);
+          doc.roundedRect(bx, by, sigBoxW, sigBoxH, 1.5, 1.5, 'FD');
+          doc.setDrawColor(100, 116, 139);
+          doc.setLineWidth(0.3);
+          doc.line(bx + 10, by + 13, bx + sigBoxW - 10, by + 13);
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(8.5);
+          doc.setTextColor(15, 23, 42);
+          doc.text(String(card.name || ''), bx + sigBoxW / 2, by + 17.5, { align: 'center', maxWidth: sigBoxW - 8 });
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(7.5);
+          doc.setTextColor(71, 85, 105);
+          doc.text(String(card.role || ''), bx + sigBoxW / 2, by + 21.5, { align: 'center', maxWidth: sigBoxW - 8 });
+          doc.setFontSize(6.8);
+          doc.setTextColor(100, 116, 139);
+          doc.text(String(card.sub || ''), bx + sigBoxW / 2, by + 24.5, { align: 'center', maxWidth: sigBoxW - 8 });
+        }
+        currentY += sigBoxH + 5;
+      }
+
       // --- FOOTERS ON ALL PAGES ---
       const totalPages = doc.internal.getNumberOfPages();
       const exportTimestamp = new Date().toLocaleDateString('en-US', {
@@ -2245,7 +2546,7 @@ $proposalPdfData = [
      * Dedicated Single-Page Participant Evaluation QR Flyer Print
      * Generates a clean, standalone printable handout for event participants
      * without printing the 10-page proposal document.
-     */
+ */
     function printEvaluationFlyer() {
       const qrContainer = document.querySelector('.evaluation-qr-section .qr-container');
       const qrSvg = qrContainer ? qrContainer.innerHTML.trim() : '';
@@ -2489,6 +2790,44 @@ $proposalPdfData = [
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#039;');
+    }
+
+    async function submitProposalJoinRequest(btn) {
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Sending Request...';
+      }
+      const box = document.getElementById('joinActionAlertBox');
+      try {
+        const fd = new FormData();
+        fd.append('action', 'request_join');
+        fd.append('activity_id', String(<?= (int)$id ?>));
+        fd.append('ref', <?= json_encode($refToken) ?>);
+        const res = await fetch('<?= BASE_URL ?>/api/collaborators.php', { method: 'POST', body: fd });
+        const data = await res.json();
+        if (data && data.success) {
+          document.querySelectorAll('.btn-request-join').forEach(b => {
+            const span = document.createElement('span');
+            span.className = 'badge';
+            span.style.cssText = 'background:rgba(245,158,11,0.14); color:#B45309; border:1px solid #FCD34D; font-size:0.78rem; padding:6px 12px; border-radius:8px; font-weight:600;';
+            span.textContent = '⏳ Join Request Pending';
+            b.replaceWith(span);
+          });
+          if (box) {
+            box.innerHTML = `<div class="alert alert-success" style="margin-bottom:16px; border-radius:10px; padding:12px 16px; background:rgba(16,185,129,0.1); border:1px solid #6EE7B7; color:#047857;">✓ ${escapeHtml(data.message)}</div>`;
+          }
+        } else {
+          if (btn) { btn.disabled = false; btn.textContent = '🤝 Request to Join'; }
+          if (box) {
+            box.innerHTML = `<div class="alert alert-danger" style="margin-bottom:16px; border-radius:10px; padding:12px 16px; background:rgba(239,68,68,0.1); border:1px solid #FCA5A5; color:#B91C1C;">⚠️ ${escapeHtml((data && data.error) || 'Failed to send request.')}</div>`;
+          }
+        }
+      } catch (e) {
+        if (btn) { btn.disabled = false; btn.textContent = '🤝 Request to Join'; }
+        if (box) {
+          box.innerHTML = '<div class="alert alert-danger" style="margin-bottom:16px; border-radius:10px; padding:12px 16px;">⚠️ Network error sending join request.</div>';
+        }
+      }
     }
   </script>
   <script src="<?= BASE_URL ?>/assets/js/offline-drafts.js?v=<?= time() ?>"></script>

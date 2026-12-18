@@ -10,6 +10,8 @@ function getMailConfig() {
         'SMTP_USERNAME' => '',
         'SMTP_PASSWORD' => '',
         'SMTP_ENCRYPTION' => 'tls',
+        'BREVO_API_KEY' => '',
+        'BREVO_FROM_EMAIL' => '',
         'FROM_EMAIL' => '',
         'FROM_NAME' => 'STI Activity System',
         'OAUTH_CLIENT_ID' => '',
@@ -32,6 +34,29 @@ function getMailConfig() {
                     $config[$key] = $value;
                 }
             }
+        }
+    }
+
+    // Apply System Administrator UI overrides from system_settings when available
+    if (function_exists('getDB') && function_exists('getSystemConfigValue')) {
+        try {
+            $db = getDB();
+            $overrideMap = [
+                'mail_driver'              => 'MAIL_DRIVER',
+                'brevo_api_key'            => 'BREVO_API_KEY',
+                'brevo_from_email'         => 'BREVO_FROM_EMAIL',
+                'mail_from_email'          => 'FROM_EMAIL',
+                'mail_from_name'           => 'FROM_NAME',
+                'mail_oauth_refresh_token' => 'OAUTH_REFRESH_TOKEN',
+            ];
+            foreach ($overrideMap as $settingKey => $cfgKey) {
+                $val = getSystemConfigValue($db, $settingKey, '');
+                if (is_string($val) && trim($val) !== '') {
+                    $config[$cfgKey] = trim($val);
+                }
+            }
+        } catch (\Throwable $e) {
+            // Silently fall back to .env values if DB/table is unavailable
         }
     }
 

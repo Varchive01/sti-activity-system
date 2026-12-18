@@ -92,7 +92,7 @@ assertPhase4(
 );
 
 // 6. Verify System Administration Center & Capstone Governance Deliverables Document
-$sysAdminPhp = file_get_contents(__DIR__ . '/../dean/system-admin.php');
+$sysAdminPhp = file_get_contents(__DIR__ . '/../superadmin/system-admin.php');
 $deliverablesMd = file_get_contents(__DIR__ . '/../docs/CAPSTONE_PANEL_DELIVERABLES.md');
 assertPhase4(
     str_contains($sysAdminPhp, 'export_sql') &&

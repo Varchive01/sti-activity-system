@@ -92,7 +92,7 @@ if (!function_exists('topbarWidgetTimeAgo')) {
 
 <?php if (!defined('NOTIF_TOPBAR_STYLES_LOADED')): define('NOTIF_TOPBAR_STYLES_LOADED', true); ?>
 <style>
-/* ── Topbar Theme Toggle & Bell ── */
+/* Topbar Theme Toggle & Bell */
 #themeToggleBtn,
 #notifBellBtn,
 .theme-toggle-btn,
@@ -275,19 +275,19 @@ if (!function_exists('topbarWidgetTimeAgo')) {
   line-height: 1;
 }
 
-/* ── Hidden Backdrop (No full-screen overlay) ── */
+/* Hidden Backdrop (No full-screen overlay) */
 .notif-panel-backdrop {
   display: none !important;
 }
 
-/* ── Notification Popover Wrapper ── */
+/* Notification Popover Wrapper */
 .notif-topbar-wrapper {
   position: relative;
   display: inline-flex;
   align-items: center;
 }
 
-/* ── Floating Popover Card ── */
+/* Floating Popover Card */
 .notif-dropdown {
   display: none;
   position: absolute;
@@ -676,7 +676,7 @@ if (!function_exists('topbarWidgetTimeAgo')) {
   }
 }
 
-/* ── Notification Detail Modal ── */
+/* Notification Detail Modal */
 .notif-modal-overlay {
   display: none;
   position: fixed;
@@ -888,6 +888,8 @@ if (!function_exists('topbarWidgetTimeAgo')) {
         <?php endif; ?>
         <?php if (!empty($topbarNotifications)): ?>
           <button type="button" class="notif-action-btn notif-delete-all" id="deleteAllBtn">Delete all</button>
+        <?php else: ?>
+          <button type="button" class="notif-action-btn notif-delete-all" id="deleteAllBtn" style="display:none;">Delete all</button>
         <?php endif; ?>
         <button type="button" class="notif-close-btn" id="notifCloseBtn" aria-label="Close notifications">
           <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -905,7 +907,10 @@ if (!function_exists('topbarWidgetTimeAgo')) {
           </svg>
           <p>You're all caught up!<br><span style="font-size:.75rem;">No notifications yet.</span></p>
         </div>
-      <?php else: foreach ($topbarNotifications as $n):
+      <?php else:
+          $notifRole = (string)($topbarUser['role'] ?? 'faculty');
+          $notifBase = defined('BASE_URL') ? BASE_URL : '';
+          foreach ($topbarNotifications as $n):
           $msg = strtolower($n['message']);
           if (str_contains($msg, 'submitted')) {
             $type = 'submitted';
@@ -929,6 +934,17 @@ if (!function_exists('topbarWidgetTimeAgo')) {
             $type = 'default';
             $emoji = '🔔';
           }
+          $nActId = (int)($n['activity_id'] ?? 0);
+          $nHref = function_exists('resolveNotificationTargetUrl')
+            ? resolveNotificationTargetUrl($nActId, (string)$notifRole, (string)$msg, (string)$notifBase)
+            : '';
+          if ($nHref === '' && $nActId > 0) {
+            if (in_array($notifRole, ['admin1', 'admin2', 'dean'], true)) {
+              $nHref = $notifBase . '/' . $notifRole . '/review.php?id=' . $nActId;
+            } else {
+              $nHref = $notifBase . '/faculty/view-activity.php?id=' . $nActId;
+            }
+          }
         ?>
           <div class="notif-item <?= $n['is_read'] ? '' : 'unread' ?>"
             data-id="<?= $n['id'] ?>"
@@ -936,11 +952,14 @@ if (!function_exists('topbarWidgetTimeAgo')) {
             data-time="<?= htmlspecialchars($n['created_at']) ?>"
             data-activity-id="<?= $n['activity_id'] ?>"
             data-activity-title="<?= htmlspecialchars($n['activity_title'] ?? '') ?>"
-            data-emoji="<?= $emoji ?>">
+            data-emoji="<?= $emoji ?>"
+            <?php if ($nHref !== ''): ?>data-href="<?= htmlspecialchars($nHref) ?>" role="link" tabindex="0"<?php endif; ?>>
             <div class="notif-icon type-<?= $type ?>"><?= $emoji ?></div>
             <div class="notif-body">
               <p class="notif-msg"><?= htmlspecialchars($n['message']) ?></p>
-              <div class="notif-time"><?= topbarWidgetTimeAgo($n['created_at']) ?></div>
+              <div class="notif-time"
+                data-timestamp="<?= htmlspecialchars(date('c', strtotime($n['created_at']))) ?>"
+                title="<?= htmlspecialchars(date('M j, Y g:i A', strtotime($n['created_at']))) ?>"><?= topbarWidgetTimeAgo($n['created_at']) ?></div>
             </div>
             <?php if (!$n['is_read']): ?><div class="notif-unread-dot"></div><?php endif; ?>
           </div>
@@ -994,7 +1013,7 @@ if (!function_exists('topbarWidgetTimeAgo')) {
 </div>
 
 <!-- 5. Reusable notifications.js Script -->
-<script src="<?= defined('BASE_URL') ? BASE_URL : '' ?>/assets/js/notifications.js?v=1.2.2"></script>
+<script src="<?= defined('BASE_URL') ? BASE_URL : '' ?>/assets/js/notifications.js?v=1.2.3"></script>
 
 <!-- 6. Instant Resilient Topbar Notification Toggle Handler (Guarantees Mobile Responsiveness) -->
 <script>

@@ -27,13 +27,15 @@ $themeMap = [
 ];
 $bodyClass = $themeMap[$user['role']] ?? 'theme-faculty';
 
-// ── 1. Parse Filter & Sort Inputs ─────────────────────────────────────────────
+// ── 1. Parse Filter, Sort & Pagination Inputs ──────────────────────────────────
 $dateRange   = trim($_GET['date_range'] ?? 'all');
 $fromDate    = trim($_GET['from_date'] ?? '');
 $toDate      = trim($_GET['to_date'] ?? '');
 $sortOrder   = strtolower(trim($_GET['sort'] ?? 'newest'));
 $readStatus  = trim($_GET['status'] ?? 'all');
 $searchQuery = trim($_GET['q'] ?? '');
+$perPage     = 10;
+$page        = max(1, (int)($_GET['page'] ?? 1));
 
 // ── 2. Build Database Query (Strict User Scoping) ─────────────────────────────
 $whereClauses = ["n.user_id = ?"];
@@ -81,16 +83,45 @@ $orderSql = ($sortOrder === 'oldest') ? 'n.created_at ASC, n.id ASC' : 'n.create
 
 $sqlWhere = "WHERE " . implode(' AND ', $whereClauses);
 
+$countStmt = $db->prepare("
+    SELECT COUNT(*)
+    FROM notifications n
+    LEFT JOIN activities a ON n.activity_id = a.id
+    {$sqlWhere}
+");
+$countStmt->execute($params);
+$filteredCount = (int)$countStmt->fetchColumn();
+$totalPages    = max(1, (int)ceil($filteredCount / $perPage));
+$page          = min($totalPages, max(1, $page));
+$offset        = ($page - 1) * $perPage;
+
 $stmt = $db->prepare("
     SELECT n.*, a.title AS activity_title, a.status AS activity_status
     FROM notifications n
     LEFT JOIN activities a ON n.activity_id = a.id
     {$sqlWhere}
     ORDER BY {$orderSql}
+    LIMIT {$perPage} OFFSET {$offset}
 ");
 $stmt->execute($params);
 $notifications = $stmt->fetchAll(PDO::FETCH_ASSOC);
-$filteredCount = count($notifications);
+
+$showingStart = $filteredCount > 0 ? ($offset + 1) : 0;
+$showingEnd   = $filteredCount > 0 ? min($offset + count($notifications), $filteredCount) : 0;
+
+$notifPaginationParams = array_filter([
+    'date_range' => ($dateRange !== 'all') ? $dateRange : null,
+    'from_date'  => ($dateRange === 'custom' && $fromDate !== '') ? $fromDate : null,
+    'to_date'    => ($dateRange === 'custom' && $toDate !== '') ? $toDate : null,
+    'sort'       => ($sortOrder !== 'newest') ? $sortOrder : null,
+    'status'     => ($readStatus !== 'all') ? $readStatus : null,
+    'q'          => ($searchQuery !== '') ? $searchQuery : null,
+], static fn($v) => $v !== null && $v !== '');
+$buildNotifPageHref = static function (int $targetPage) use ($notifPaginationParams): string {
+    $q = $notifPaginationParams;
+    $q['page'] = $targetPage;
+    return BASE_URL . '/notifications.php?' . htmlspecialchars(http_build_query($q), ENT_QUOTES);
+};
 
 // Overall User Statistics
 $statStmt = $db->prepare("
@@ -116,8 +147,12 @@ function formatNotifRelativeTime($datetime) {
     return date('M j, Y', $time);
 }
 
-// Helper to resolve direct shortcut link by user role (routes reviewers directly to review.php where status auto-transitions to under_review)
-function getActivityViewUrl($activityId, $userRole) {
+// Helper to resolve direct shortcut link by user role (preserving collaboration reference/join links)
+function getActivityViewUrl($activityId, $userRole, $message = '') {
+    if (function_exists('resolveNotificationTargetUrl')) {
+        $resolved = resolveNotificationTargetUrl((int)$activityId, (string)$userRole, (string)$message);
+        return $resolved !== '' ? $resolved : '#';
+    }
     if (!$activityId) return '#';
     if (in_array($userRole, ['admin1', 'admin2', 'dean'], true)) {
         return BASE_URL . "/{$userRole}/review.php?id=" . (int)$activityId;
@@ -193,7 +228,7 @@ function getActivityViewUrl($activityId, $userRole) {
 
     .filter-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
       gap: 14px;
       align-items: flex-end;
     }
@@ -456,8 +491,8 @@ function getActivityViewUrl($activityId, $userRole) {
             <div class="filter-group">
               <label for="f_sort">Organize by Date & Time</label>
               <select name="sort" id="f_sort" class="form-control">
-                <option value="newest" <?= ($sortOrder === 'newest') ? 'selected' : '' ?>>⏱️ Newest First (Descending)</option>
-                <option value="oldest" <?= ($sortOrder === 'oldest') ? 'selected' : '' ?>>⏳ Oldest First (Ascending)</option>
+                <option value="newest" <?= ($sortOrder === 'newest') ? 'selected' : '' ?>>Newest First (Desc)</option>
+                <option value="oldest" <?= ($sortOrder === 'oldest') ? 'selected' : '' ?>>Oldest First (Asc)</option>
               </select>
             </div>
 
@@ -489,10 +524,19 @@ function getActivityViewUrl($activityId, $userRole) {
       </div>
 
       <!-- Notifications Results Strip -->
-      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
+      <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 14px;">
         <span style="font-size: 0.88rem; font-weight: 600; color: var(--text-muted);">
-          Showing <?= number_format($filteredCount) ?> <?= ($filteredCount === 1) ? 'Notification' : 'Notifications' ?>
+          <?php if ($filteredCount > 0): ?>
+            Showing <?= number_format($showingStart) ?>&ndash;<?= number_format($showingEnd) ?> of <?= number_format($filteredCount) ?> <?= ($filteredCount === 1) ? 'Notification' : 'Notifications' ?>
+          <?php else: ?>
+            Showing 0 Notifications
+          <?php endif; ?>
         </span>
+        <?php if ($totalPages > 1): ?>
+          <span style="font-size: 0.82rem; font-weight: 600; color: var(--text-muted);">
+            Page <?= number_format($page) ?> of <?= number_format($totalPages) ?>
+          </span>
+        <?php endif; ?>
       </div>
 
       <!-- Notifications List -->
@@ -530,7 +574,9 @@ function getActivityViewUrl($activityId, $userRole) {
                   $emoji = '🔔';
               }
               $isUnread = !$n['is_read'];
-              $fullDateTime = date('M j, Y \a\t g:i A', strtotime($n['created_at']));
+              $createdTs = strtotime($n['created_at']);
+              $isoTimestamp = $createdTs ? date('c', $createdTs) : '';
+              $fullDateTime = date('M j, Y \a\t g:i A', $createdTs);
               $relTime = formatNotifRelativeTime($n['created_at']);
           ?>
             <div class="page-notif-item <?= $isUnread ? 'unread' : '' ?>" id="notif-card-<?= (int)$n['id'] ?>">
@@ -543,11 +589,11 @@ function getActivityViewUrl($activityId, $userRole) {
 
                 <div class="page-notif-meta">
                   <span class="time-tag" title="<?= htmlspecialchars($fullDateTime) ?>">
-                    📅 <?= htmlspecialchars($fullDateTime) ?> (<?= htmlspecialchars($relTime) ?>)
+                    📅 <?= htmlspecialchars($fullDateTime) ?> (<span class="page-notif-rel" data-timestamp="<?= htmlspecialchars($isoTimestamp) ?>"><?= htmlspecialchars($relTime) ?></span>)
                   </span>
 
                   <?php if (!empty($n['activity_id'])): ?>
-                    <a href="<?= getActivityViewUrl($n['activity_id'], $user['role']) ?>" class="activity-tag">
+                    <a href="<?= htmlspecialchars(getActivityViewUrl($n['activity_id'], $user['role'], $n['message'] ?? '')) ?>" class="activity-tag" onclick="<?php if ($isUnread): ?>if(typeof markSingleAsRead==='function'){markSingleAsRead(<?= (int)$n['id'] ?>);}<?php endif; ?>">
                       <span>📄</span>
                       <span><?= !empty($n['activity_title']) ? htmlspecialchars($n['activity_title']) : ('Activity #' . (int)$n['activity_id']) ?></span>
                       <span>&rarr;</span>
@@ -573,6 +619,34 @@ function getActivityViewUrl($activityId, $userRole) {
             </div>
           <?php endforeach; ?>
         </div>
+
+        <?php if ($totalPages > 1): ?>
+          <nav class="pagination" aria-label="Notifications pagination" style="margin-top: 20px;">
+            <?php if ($page > 1): ?>
+              <a href="<?= $buildNotifPageHref($page - 1) ?>" aria-label="Previous page">&lsaquo; Prev</a>
+            <?php else: ?>
+              <span class="disabled" aria-disabled="true">&lsaquo; Prev</span>
+            <?php endif; ?>
+
+            <?php for ($p = 1; $p <= $totalPages; $p++): ?>
+              <?php if (abs($p - $page) <= 2 || $p === 1 || $p === $totalPages): ?>
+                <?php if ($p === $page): ?>
+                  <span class="active" aria-current="page"><?= $p ?></span>
+                <?php else: ?>
+                  <a href="<?= $buildNotifPageHref($p) ?>"><?= $p ?></a>
+                <?php endif; ?>
+              <?php elseif (abs($p - $page) === 3): ?>
+                <span class="disabled" aria-hidden="true">&hellip;</span>
+              <?php endif; ?>
+            <?php endfor; ?>
+
+            <?php if ($page < $totalPages): ?>
+              <a href="<?= $buildNotifPageHref($page + 1) ?>" aria-label="Next page">Next &rsaquo;</a>
+            <?php else: ?>
+              <span class="disabled" aria-disabled="true">Next &rsaquo;</span>
+            <?php endif; ?>
+          </nav>
+        <?php endif; ?>
       <?php endif; ?>
     </div>
   </div>

@@ -189,8 +189,8 @@
         const normName = name.toLowerCase();
         const cKey     = cleanNameKey(name);
 
-        // Exclude test/non-faculty accounts: Van, Rain, Hilary, Shaira, Frederic Yulo
-        const excludedNames = ['van', 'rain', 'hilary', 'shaira', 'fredericyulo', 'drfredericyulo'];
+        // Exclude non-faculty Dean account: Dr. Frederic Yulo
+        const excludedNames = ['fredericyulo', 'drfredericyulo'];
         if (excludedNames.includes(normName) || (cKey && excludedNames.includes(cKey))) return;
 
         // Prevent duplicate entries

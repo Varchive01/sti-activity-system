@@ -247,10 +247,10 @@ $b5 = getKpiStatusClass('Unknown');
 $passed = ($b1 === 'badge-success' && $b2 === 'badge-info' && $b3 === 'badge-warning' && $b4 === 'badge-danger' && $b5 === 'badge-secondary');
 $runner->record($mod, 'KPI Badge Resolver', 'getKpiStatusClass', "Standard KPI labels", "badge-success, info, warning, danger, secondary", "{$b1}, {$b2}, {$b3}, {$b4}, {$b5}", $passed);
 
-// Test 3.7: buildPeriodWhereClause for 1st sem (June to October)
+// Test 3.7: buildPeriodWhereClause for 1st sem (August to December)
 $act = buildPeriodWhereClause(2026, '1st_sem', 'a.event_date');
-$passed = (str_contains($act['where'], 'YEAR(a.event_date) = ?') && str_contains($act['where'], 'MONTH(a.event_date) BETWEEN 6 AND 10') && $act['params'] === [2026]);
-$runner->record($mod, 'Academic Period Engine', 'buildPeriodWhereClause', "Year: 2026, Period: '1st_sem'", "YEAR(a.event_date) = ? AND MONTH BETWEEN 6 AND 10", $act, $passed);
+$passed = (str_contains($act['where'], 'YEAR(a.event_date) = ?') && str_contains($act['where'], 'MONTH(a.event_date) BETWEEN 8 AND 12') && $act['params'] === [2026]);
+$runner->record($mod, 'Academic Period Engine', 'buildPeriodWhereClause', "Year: 2026, Period: '1st_sem'", "YEAR(a.event_date) = ? AND MONTH BETWEEN 8 AND 12", $act, $passed);
 
 // Test 3.8: buildPeriodWhereClause for all years
 $act = buildPeriodWhereClause('all', 'all', 'a.event_date');

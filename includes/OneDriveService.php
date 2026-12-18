@@ -41,7 +41,7 @@ class OneDriveService
     /**
      * @param OneDriveAuthService|null $authService
      * @param ClientInterface|null $httpClient
-     */
+ */
     public function __construct(
         ?OneDriveAuthService $authService = null,
         ?ClientInterface $httpClient = null
@@ -53,7 +53,7 @@ class OneDriveService
 
     /**
      * Check if OneDrive sync is enabled in configuration.
-     */
+ */
     public function isEnabled(): bool
     {
         return $this->authService->isEnabled();
@@ -61,7 +61,7 @@ class OneDriveService
 
     /**
      * Get the configured root folder name.
-     */
+ */
     public function getRootFolderName(): string
     {
         return $this->rootFolderName;
@@ -80,7 +80,7 @@ class OneDriveService
      *     created?: bool,
      *     error?: string
      * }
-     */
+ */
     public function ensureRootFolder(?string $customName = null): array
     {
         $folderName = !empty($customName) ? trim($customName) : $this->rootFolderName;
@@ -156,7 +156,7 @@ class OneDriveService
      *     created?: bool,
      *     error?: string
      * }
-     */
+ */
     public function createFolder(string $folderName, ?string $parentFolderId = null): array
     {
         $folderName = trim($folderName);
@@ -252,7 +252,7 @@ class OneDriveService
      *     created?: bool,
      *     error?: string
      * }
-     */
+ */
     public function ensureNestedFolder(string $relativePath, ?string $baseFolderId = null): array
     {
         $cleanPath = trim(str_replace('\\', '/', $relativePath), '/');
@@ -364,7 +364,7 @@ class OneDriveService
      *     created?: bool,
      *     error?: string
      * }
-     */
+ */
     public function ensureActivityFolder(int $activityId, ?string $activityTitle = null): array
     {
         if ($activityId <= 0) {
@@ -412,7 +412,7 @@ class OneDriveService
      *     parent_id?: string,
      *     error?: string
      * }
-     */
+ */
     public function uploadFile(
         string $localFilePath,
         ?string $targetFileName = null,
@@ -539,7 +539,7 @@ class OneDriveService
      *     destination_path?: string,
      *     error?: string
      * }
-     */
+ */
     public function downloadFile(string $itemId, ?string $destinationPath = null): array
     {
         $itemId = trim($itemId);
@@ -636,7 +636,7 @@ class OneDriveService
 
     /**
      * Fetches an existing child folder by name under a parent ID (used upon 409 conflict).
-     */
+ */
     private function getExistingChildFolder(string $parentId, string $folderName, string $token): array
     {
         $url = self::GRAPH_BASE_URL . '/me/drive/items/' . rawurlencode($parentId) . ':/' . rawurlencode($folderName);
@@ -678,7 +678,7 @@ class OneDriveService
 
     /**
      * Creates the root folder under /me/drive/root/children.
-     */
+ */
     private function createRootFolderInternal(string $folderName, string $token): array
     {
         $createUrl = self::GRAPH_BASE_URL . '/me/drive/root/children';
@@ -751,7 +751,7 @@ class OneDriveService
      * Acquires or reuses a valid bearer access token from OneDriveAuthService.
      *
      * @return array{success: bool, token?: string, error?: string}
-     */
+ */
     private function getValidAccessToken(): array
     {
         if ($this->cachedAccessToken !== null && time() < ($this->tokenExpiresAt - 60)) {
@@ -775,7 +775,7 @@ class OneDriveService
 
     /**
      * Safely parses Microsoft Graph error responses without exposing secrets, tokens, or raw payloads.
-     */
+ */
     private function parseGraphError(int $statusCode, mixed $data): string
     {
         if (is_string($data)) {
@@ -804,7 +804,7 @@ class OneDriveService
 
     /**
      * Creates default Guzzle client configured with SSL CA bundles for Windows/XAMPP.
-     */
+ */
     private function createDefaultHttpClient(): ClientInterface
     {
         $verify = true;

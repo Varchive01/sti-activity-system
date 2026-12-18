@@ -18,7 +18,7 @@ class PostEventAssessmentHelper
 {
     /**
      * Computes approved/estimated budget from the activity's materials table.
-     */
+ */
     public static function computeApprovedBudget(PDO $db, int $activityId): float
     {
         try {
@@ -39,7 +39,7 @@ class PostEventAssessmentHelper
 
     /**
      * Determines budget utilization status ('under_budget', 'fully_utilized', 'over_budget').
-     */
+ */
     public static function evaluateBudgetStatus(float $approvedBudget, ?float $actualExpenses): array
     {
         if ($actualExpenses === null) {
@@ -74,7 +74,7 @@ class PostEventAssessmentHelper
     /**
      * Generates AI-assisted (or deterministic fallback) post-event assessment narrative,
      * comments summary, and actionable improvement recommendations.
-     */
+ */
     public static function generateAssessmentAndRecommendations(PDO $db, int $activityId, array $overrides = []): array
     {
         $actStmt = $db->prepare("SELECT a.*, u.name AS faculty_name, u.department AS faculty_dept FROM activities a LEFT JOIN users u ON a.faculty_id = u.id WHERE a.id = ? LIMIT 1");
@@ -147,13 +147,20 @@ class PostEventAssessmentHelper
         }
         $avgPerfRating = !empty($ratings) ? round(array_sum($ratings) / count($ratings), 2) : 4.8;
 
-        // Collect qualitative comments from kpi_evaluations or override
+        // Collect qualitative comments from kpi_evaluations or override (excluding low-effort/non-substantive tokens)
         $rawCommentsInput = trim((string)($overrides['comments_summary'] ?? $pe['comments_summary'] ?? ''));
         $dbComments = [];
         try {
-            $cStmt = $db->prepare("SELECT comments FROM kpi_evaluations WHERE activity_id = ? AND comments IS NOT NULL AND TRIM(comments) != '' LIMIT 20");
+            $cStmt = $db->prepare("SELECT comments FROM kpi_evaluations WHERE activity_id = ? AND comments IS NOT NULL AND TRIM(comments) != '' LIMIT 30");
             $cStmt->execute([$activityId]);
-            $dbComments = $cStmt->fetchAll(PDO::FETCH_COLUMN);
+            $lowEffortTokens = ['n/a', 'na', 'none', 'nothing', 'nil', 'null', 'no', 'no comment', 'no comments', '-', '--', '.', '..'];
+            foreach ($cStmt->fetchAll(PDO::FETCH_COLUMN) as $rawC) {
+                $trimmedC = trim((string)$rawC);
+                $normC = strtolower(preg_replace('/\s+/', ' ', $trimmedC));
+                if ($trimmedC !== '' && !in_array($normC, $lowEffortTokens, true)) {
+                    $dbComments[] = $trimmedC;
+                }
+            }
         } catch (\Throwable $e) {}
 
         // Synthesize Comments & Suggestions Summary
@@ -224,7 +231,7 @@ class PostEventAssessmentHelper
      * Auto-generates and saves a formal PDF Assessment Report using ProposalPdfLayout
      * when final documents are uploaded and no manual PDF assessment report was provided
      * (or when refreshing the auto-generated PDF report).
-     */
+ */
     public static function autoGenerateAssessmentPdfFile(PDO $db, int $activityId, array $assessmentData, int $userId): ?string
     {
         try {

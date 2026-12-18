@@ -137,7 +137,7 @@ if ($activityId > 0) {
         }
     }
 
-    // ── Timing & Completion Calculation Helpers for Task Progress ─────────
+    // Timing & Completion Calculation Helpers for Task Progress
     if (!function_exists('calculateTaskTiming')) {
         function calculateTaskTiming(string $status, ?string $dueDate): array {
             if ($status === 'Completed') {
@@ -225,7 +225,7 @@ if ($activityId > 0) {
         }
     }
 
-    // ── Retrieve Task & Role Assignment Progress Data ────────────────────
+    // Retrieve Task & Role Assignment Progress Data
     $tasksStmt = $db->prepare("
         SELECT ft.*,
                au.name as assigned_user_name,
@@ -344,7 +344,7 @@ if ($activityId > 0) {
         fputcsv($out, ['Venue', $activity['venue'] ?? 'N/A']);
         fputcsv($out, ['Venue Address', $activity['venue_address'] ?? 'N/A']);
         fputcsv($out, ['Target Participants', $activity['target_participants'] ?? 'N/A']);
-        fputcsv($out, ['Source', ucfirst(str_replace('_', ' ', $activity['source'] ?? 'faculty'))]);
+        fputcsv($out, ['Headed by', ucfirst(str_replace('_', ' ', $activity['source'] ?? 'faculty'))]);
         fputcsv($out, ['Overall Performance Score', ($kpiResults['overall_performance'] !== null ? $kpiResults['overall_performance'] . '%' : 'N/A') . ' (' . $kpiResults['overall_status'] . ')']);
         $clrInfoReport = getActivityClearanceInfo($activity);
         fputcsv($out, ['Large Event Clearance', $clrInfoReport['label']]);
@@ -553,7 +553,7 @@ if ($activityId > 0) {
   </script>
       <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/main.css?v=<?= time() ?>">
       <style>
-        /* ── Typography Standardization: Strict Plus Jakarta Sans ── */
+        /* Typography Standardization: Strict Plus Jakarta Sans */
         body, body *,
         h1, h2, h3, h4, h5, h6,
         .page-title,
@@ -684,7 +684,7 @@ if ($activityId > 0) {
         .report-header { border-bottom: 2px solid var(--accent); padding-bottom: 12px; margin-bottom: 20px; }
         .report-section { margin-bottom: 20px; }
 
-        /* ── AI-Powered Participant Feedback Summary Section ── */
+        /* AI-Powered Participant Feedback Summary Section */
         .feedback-question-card {
           animation: feedbackFadeIn 0.25s ease-in-out;
         }
@@ -779,7 +779,7 @@ if ($activityId > 0) {
           color: #38bdf8;
         }
 
-        /* ── Participant Comments Table & Drawer Pagination ── */
+        /* Participant Comments Table & Drawer Pagination */
         .comments-pagination-toolbar {
           display: flex;
           justify-content: space-between;
@@ -943,35 +943,87 @@ if ($activityId > 0) {
           position: relative;
         }
         .kpi-table {
-          width: max-content;
-          min-width: 100%;
+          width: 100%;
+          min-width: 0;
           border-collapse: collapse;
           margin-top: 0;
           table-layout: auto;
         }
         .kpi-table.no-mobile-cards {
-          width: max-content !important;
-          min-width: 100% !important;
+          width: 100% !important;
+          min-width: 0 !important;
         }
-        #taskPerformanceTable.no-mobile-cards {
-          min-width: 820px !important;
-          width: max-content !important;
-        }
-        #complianceChecksTable.no-mobile-cards {
-          min-width: 680px !important;
-          width: max-content !important;
-        }
+        #taskPerformanceTable.no-mobile-cards,
+        #complianceChecksTable.no-mobile-cards,
         #participantCommentsTable.no-mobile-cards {
-          min-width: 720px !important;
-          width: max-content !important;
+          width: 100% !important;
+          min-width: 0 !important;
         }
         #taskPerformanceTable th,
         #complianceChecksTable th,
         #participantCommentsTable th,
         .kpi-table th {
-          white-space: nowrap !important;
+          white-space: normal !important;
           word-break: normal !important;
-          overflow-wrap: normal !important;
+          overflow-wrap: break-word !important;
+          line-height: 1.25;
+        }
+        .detailed-register-table {
+          width: 100% !important;
+          min-width: 0 !important;
+          max-width: 100% !important;
+          table-layout: fixed !important;
+        }
+        .detailed-register-table th {
+          white-space: normal !important;
+          word-break: normal !important;
+          overflow-wrap: break-word !important;
+          line-height: 1.25;
+          padding: 0.55rem 0.4rem !important;
+          font-size: clamp(0.62rem, 0.7vw, 0.76rem) !important;
+          letter-spacing: 0.01em;
+        }
+        .detailed-register-table td {
+          padding: 0.6rem 0.4rem !important;
+          font-size: clamp(0.72rem, 0.8vw, 0.86rem) !important;
+          line-height: 1.35;
+          white-space: normal !important;
+          overflow-wrap: break-word;
+          word-break: break-word;
+        }
+        .detailed-register-table th:nth-child(1),
+        .detailed-register-table td:nth-child(1) { width: 3.5%; text-align: center; }
+        .detailed-register-table th:nth-child(2),
+        .detailed-register-table td:nth-child(2) { width: 22.5%; }
+        .detailed-register-table th:nth-child(3),
+        .detailed-register-table td:nth-child(3) { width: 10%; }
+        .detailed-register-table th:nth-child(4),
+        .detailed-register-table td:nth-child(4) { width: 13%; }
+        .detailed-register-table th:nth-child(5),
+        .detailed-register-table td:nth-child(5) { width: 9%; }
+        .detailed-register-table th:nth-child(6),
+        .detailed-register-table td:nth-child(6) { width: 9%; }
+        .detailed-register-table th:nth-child(7),
+        .detailed-register-table td:nth-child(7) { width: 11%; }
+        .detailed-register-table th:nth-child(8),
+        .detailed-register-table td:nth-child(8) { width: 8%; }
+        .detailed-register-table th:nth-child(9),
+        .detailed-register-table td:nth-child(9) { width: 7%; text-align: center; }
+        .detailed-register-table th:nth-child(10),
+        .detailed-register-table td:nth-child(10) { width: 7%; text-align: center; }
+        .detailed-register-table .badge {
+          font-size: 0.68rem;
+          padding: 2px 7px;
+          white-space: normal;
+          text-align: center;
+          line-height: 1.2;
+        }
+        @media (max-width: 768px) {
+          .detailed-register-table,
+          .kpi-table.no-mobile-cards {
+            min-width: 760px !important;
+            table-layout: auto !important;
+          }
         }
         @media (max-width: 768px) {
           .table-wrap {
@@ -2005,7 +2057,7 @@ if ($activityId > 0) {
         doc.save(filename);
       }
 
-      // ── AI Participant Feedback Summary Carousel & Drawer ──
+      // AI Participant Feedback Summary Carousel & Drawer
       (function() {
         function initFeedbackSummaryCarousel() {
           const cards = document.querySelectorAll('.feedback-question-card');
@@ -2343,7 +2395,7 @@ if ($user['role'] === 'admin1') {
 }
 
 // Academic oversight covers all officially submitted proposals across the institution (excludes private drafts)
-$where = "a.status != 'draft'";
+$where = "a.status != 'draft'" . (function_exists('getSyntheticActivityExclusionSql') ? getSyntheticActivityExclusionSql('a') : '');
 $params = [];
 $where .= " AND YEAR(a.event_date)=?";
 $params[] = $filterYear;
@@ -2469,7 +2521,7 @@ if (strtolower((string)($_GET['export'] ?? '')) === 'csv') {
     fputcsv($out, ['Academic Year', $filterYear]);
     fputcsv($out, ['Department Scope', ($filterDept && $filterDept !== 'all') ? $filterDept : 'All Departments']);
     fputcsv($out, ['Status Filter', ($filterStatus && $filterStatus !== 'all') ? ucfirst(str_replace('_', ' ', $filterStatus)) : 'All Statuses']);
-    fputcsv($out, ['Source Filter', ($filterSource && $filterSource !== 'all') ? ($sourceList[$filterSource] ?? ucfirst(str_replace('_', ' ', $filterSource))) : 'All Sources']);
+    fputcsv($out, ['Headed by Filter', ($filterSource && $filterSource !== 'all') ? ($sourceList[$filterSource] ?? ucfirst(str_replace('_', ' ', $filterSource))) : 'All Headed by']);
     fputcsv($out, ['Generated Date', date('Y-m-d H:i:s')]);
     fputcsv($out, ['Generated By', ($user['name'] ?? 'Administrator') . ' (' . getUserRoleLabel($user['role'] ?? 'dean') . ')']);
     fputcsv($out, []);
@@ -2489,9 +2541,9 @@ if (strtolower((string)($_GET['export'] ?? '')) === 'csv') {
     fputcsv($out, ['Average Participant Satisfaction', $avgSat !== null ? number_format($avgSat, 1) . ' / 5.0' : 'No data']);
     fputcsv($out, []);
 
-    // 3. Source Breakdown
-    fputcsv($out, ['--- BREAKDOWN BY ACTIVITY SOURCE ---']);
-    fputcsv($out, ['Source', 'Total', 'Completed', 'Approved', 'Returned', 'Rejected', 'Completion Rate', 'Avg KPI / 4.0', 'Avg Satisfaction / 5.0']);
+    // 3. Headed by Breakdown
+    fputcsv($out, ['--- BREAKDOWN BY HEADED BY ---']);
+    fputcsv($out, ['Headed by', 'Total', 'Completed', 'Approved', 'Returned', 'Rejected', 'Completion Rate', 'Avg KPI / 4.0', 'Avg Satisfaction / 5.0']);
     foreach ($sourceBreakdown as $sb) {
         fputcsv($out, [
             $sb['label'],
@@ -2509,7 +2561,7 @@ if (strtolower((string)($_GET['export'] ?? '')) === 'csv') {
 
     // 4. Detailed Activities
     fputcsv($out, ['--- DETAILED ACTIVITIES ---']);
-    fputcsv($out, ['#', 'Activity Title', 'Department', 'Faculty In-Charge', 'Event Date', 'Status', 'Source', 'Target Attendance', 'Actual Attendance', 'Turnout %', 'Avg KPI / 4.0', 'Satisfaction / 5.0']);
+    fputcsv($out, ['#', 'Activity Title', 'Department', 'Faculty In-Charge', 'Event Date', 'Status', 'Headed by', 'Target Attendance', 'Actual Attendance', 'Turnout %', 'Avg KPI / 4.0', 'Satisfaction / 5.0']);
     if (empty($activities)) {
         fputcsv($out, ['No activities found matching the specified criteria.']);
     } else {
@@ -2564,7 +2616,7 @@ $years = [2026];
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <style>
-/* ── Institutional Typography Standardization: Strict Plus Jakarta Sans ── */
+/* Institutional Typography Standardization: Strict Plus Jakarta Sans */
 body, body *,
 h1, h2, h3, h4, h5, h6,
 .page-title,
@@ -2934,6 +2986,67 @@ label, .form-label, input, button, select, textarea {
     page-break-inside: avoid !important;
   }
 }
+
+/* Dynamic 10-Column Detailed Activity Register (Fits 100% width on desktop/laptop/TV) */
+.detailed-register-table {
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  table-layout: fixed !important;
+}
+.detailed-register-table th {
+  white-space: normal !important;
+  word-break: normal !important;
+  overflow-wrap: normal !important;
+  line-height: 1.3;
+  padding: 0.7rem 0.45rem !important;
+  font-size: 0.74rem !important;
+  letter-spacing: 0.015em;
+}
+.detailed-register-table td {
+  padding: 0.75rem 0.45rem !important;
+  font-size: 0.86rem !important;
+  line-height: 1.45;
+  white-space: normal !important;
+  overflow-wrap: break-word !important;
+  word-break: normal !important;
+}
+.detailed-register-table td .text-sm {
+  font-size: 0.78rem !important;
+}
+.detailed-register-table th:nth-child(1),
+.detailed-register-table td:nth-child(1) { width: 3%; text-align: center; }
+.detailed-register-table th:nth-child(2),
+.detailed-register-table td:nth-child(2) { width: 19.5%; }
+.detailed-register-table th:nth-child(3),
+.detailed-register-table td:nth-child(3) { width: 9.5%; }
+.detailed-register-table th:nth-child(4),
+.detailed-register-table td:nth-child(4) { width: 12%; }
+.detailed-register-table th:nth-child(5),
+.detailed-register-table td:nth-child(5) { width: 9%; }
+.detailed-register-table th:nth-child(6),
+.detailed-register-table td:nth-child(6) { width: 8.5%; }
+.detailed-register-table th:nth-child(7),
+.detailed-register-table td:nth-child(7) { width: 10.5%; }
+.detailed-register-table th:nth-child(8),
+.detailed-register-table td:nth-child(8) { width: 10%; }
+.detailed-register-table th:nth-child(9),
+.detailed-register-table td:nth-child(9) { width: 7%; text-align: center; }
+.detailed-register-table th:nth-child(10),
+.detailed-register-table td:nth-child(10) { width: 11%; text-align: center; }
+.detailed-register-table .badge {
+  font-size: 0.76rem;
+  padding: 3px 8px;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.25;
+}
+@media (max-width: 768px) {
+  .detailed-register-table {
+    min-width: 760px !important;
+    table-layout: auto !important;
+  }
+}
 </style>
 </head>
 <?php
@@ -2995,9 +3108,9 @@ $bodyTheme = $themeMap[$user['role']] ?? 'theme-dean';
         </select>
       </div>
       <div class="form-group">
-        <label class="form-label">Source</label>
+        <label class="form-label">Headed by</label>
         <select name="source" class="form-control">
-          <option value="">All Sources</option>
+          <option value="">All Headed by</option>
           <option value="student_org" <?= $filterSource==='student_org'?'selected':'' ?>>Student Organization</option>
           <option value="faculty" <?= $filterSource==='faculty'?'selected':'' ?>>Faculty</option>
         </select>
@@ -3023,7 +3136,7 @@ $bodyTheme = $themeMap[$user['role']] ?? 'theme-dean';
             <span style="margin:0 8px;">·</span>
             <span><strong>Status Filter:</strong> <?= ($filterStatus && $filterStatus !== 'all') ? ucfirst(str_replace('_',' ',$filterStatus)) : 'All Statuses' ?></span>
             <span style="margin:0 8px;">·</span>
-            <span><strong>Source Filter:</strong> <?= ($filterSource && $filterSource !== 'all') ? ($sourceList[$filterSource] ?? ucfirst(str_replace('_',' ',$filterSource))) : 'All Sources' ?></span>
+            <span><strong>Headed by Filter:</strong> <?= ($filterSource && $filterSource !== 'all') ? ($sourceList[$filterSource] ?? ucfirst(str_replace('_',' ',$filterSource))) : 'All Headed by' ?></span>
           </div>
         </div>
         <div style="text-align:right; font-size:0.8rem; color:var(--text-muted); line-height:1.45;">
@@ -3125,14 +3238,14 @@ $bodyTheme = $themeMap[$user['role']] ?? 'theme-dean';
       <!-- Source Breakdown Card -->
       <div class="card" style="margin-bottom:0;">
         <div class="card-header">
-          <h2>Statistical Breakdown by Source</h2>
+          <h2>Statistical Breakdown by Headed by</h2>
         </div>
         <div class="card-body" style="padding:0;">
           <div class="table-wrap">
             <table class="no-mobile-cards">
               <thead>
                 <tr>
-                  <th>Activity Source</th>
+                  <th>Headed by</th>
                   <th style="text-align:center;">Events</th>
                   <th style="text-align:center;">Completed</th>
                   <th style="text-align:center;">Completion %</th>
@@ -3166,7 +3279,7 @@ $bodyTheme = $themeMap[$user['role']] ?? 'theme-dean';
       </div>
       <div class="card-body" style="padding:0;">
         <div class="table-wrap">
-          <table class="no-mobile-cards">
+          <table class="no-mobile-cards detailed-register-table">
             <thead>
               <tr>
                 <th>#</th>
@@ -3174,7 +3287,7 @@ $bodyTheme = $themeMap[$user['role']] ?? 'theme-dean';
                 <th>Department</th>
                 <th>Responsible Faculty</th>
                 <th>Date</th>
-                <th>Source</th>
+                <th>Headed by</th>
                 <th>Status</th>
                 <th>Attendance</th>
                 <th>KPI Avg</th>
@@ -3464,7 +3577,7 @@ $reportPdfData = [
     'year' => (string)$filterYear,
     'department_filter' => ($filterDept && $filterDept !== 'all') ? $filterDept : 'All Departments',
     'status_filter' => ($filterStatus && $filterStatus !== 'all') ? ucfirst(str_replace('_',' ',$filterStatus)) : 'All Statuses',
-    'source_filter' => ($filterSource && $filterSource !== 'all') ? ($sourceList[$filterSource] ?? ucfirst(str_replace('_',' ',$filterSource))) : 'All Sources',
+    'source_filter' => ($filterSource && $filterSource !== 'all') ? ($sourceList[$filterSource] ?? ucfirst(str_replace('_',' ',$filterSource))) : 'All Headed by',
     'generated_at' => date('F j, Y g:i A'),
     'preparer_name' => $user['name'],
     'preparer_role' => getUserRoleLabel($user['role']),
@@ -3608,7 +3721,7 @@ function exportReportToPdf() {
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
   doc.setTextColor(71, 85, 105);
-  const metaText = 'Reporting Year: CY ' + REPORT_PDF_DATA.year + '   |   Department: ' + (REPORT_PDF_DATA.department_filter || 'All Departments') + '   |   Status: ' + REPORT_PDF_DATA.status_filter + '   |   Source: ' + REPORT_PDF_DATA.source_filter + '   |   Generated: ' + REPORT_PDF_DATA.generated_at + '   |   Preparer: ' + REPORT_PDF_DATA.preparer_name + ' (' + REPORT_PDF_DATA.preparer_role + ')';
+  const metaText = 'Reporting Year: CY ' + REPORT_PDF_DATA.year + '   |   Department: ' + (REPORT_PDF_DATA.department_filter || 'All Departments') + '   |   Status: ' + REPORT_PDF_DATA.status_filter + '   |   Headed by: ' + REPORT_PDF_DATA.source_filter + '   |   Generated: ' + REPORT_PDF_DATA.generated_at + '   |   Preparer: ' + REPORT_PDF_DATA.preparer_name + ' (' + REPORT_PDF_DATA.preparer_role + ')';
   doc.text(metaText, marginX, currentY);
   currentY += 3;
 
@@ -3650,7 +3763,7 @@ function exportReportToPdf() {
   currentY = doc.lastAutoTable.finalY + 4;
 
   // 2. Statistical Breakdown
-  addSectionHeading('2. Statistical Breakdown by Status and Source');
+  addSectionHeading('2. Statistical Breakdown by Status and Headed by');
 
   const statusRows = REPORT_PDF_DATA.status_breakdown.map(function(s) { return [s.category, s.count, s.dist]; });
   doc.autoTable({
@@ -3680,7 +3793,7 @@ function exportReportToPdf() {
     theme: 'grid',
     styles: { font: 'helvetica', fontSize: 7.5, cellPadding: 2 },
     headStyles: { fillColor: [15, 46, 94], textColor: [255, 255, 255], fontStyle: 'bold' },
-    head: [['Activity Source', 'Events', 'Completed', 'Comp %', 'Avg KPI', 'Sat.']],
+    head: [['Headed by', 'Events', 'Completed', 'Comp %', 'Avg KPI', 'Sat.']],
     body: sourceRows,
     columnStyles: {
       0: { cellWidth: 42 },
@@ -3709,7 +3822,7 @@ function exportReportToPdf() {
     theme: 'grid',
     styles: { font: 'helvetica', fontSize: 7.5, cellPadding: 2, overflow: 'linebreak' },
     headStyles: { fillColor: [15, 46, 94], textColor: [255, 255, 255], fontStyle: 'bold' },
-    head: [['#', 'Activity Title & Venue', 'Responsible Faculty', 'Date', 'Source', 'Status', 'Attendance', 'KPI Avg', 'Satisfaction']],
+    head: [['#', 'Activity Title & Venue', 'Responsible Faculty', 'Date', 'Headed by', 'Status', 'Attendance', 'KPI Avg', 'Satisfaction']],
     body: actRows,
     columnStyles: {
       0: { cellWidth: 8, halign: 'center' },

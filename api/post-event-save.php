@@ -111,7 +111,8 @@ if ($hasNewSurveyCsv) {
     }
 }
 
-// 4. Validate Event Documentation files
+// 4. Validate Event Documentation files and Minimum 5-Photo Evidence Threshold
+$newUploadedPhotoCount = 0;
 if (!empty($_FILES['post_event_files']['name'][0])) {
     foreach ($_FILES['post_event_files']['name'] as $i => $fname) {
         if (!$fname) continue;
@@ -125,6 +126,21 @@ if (!empty($_FILES['post_event_files']['name'][0])) {
             header("Location: " . BASE_URL . "/faculty/post-event-form.php?activity_id={$id}&error=invalid_doc_format");
             exit;
         }
+        $fExt = strtolower(pathinfo((string)$fname, PATHINFO_EXTENSION));
+        if (in_array($fExt, ['jpg', 'jpeg', 'png', 'gif', 'webp'], true)) {
+            $newUploadedPhotoCount++;
+        }
+    }
+}
+
+$enforceEvidence = (($_POST['enforce_evidence_threshold'] ?? '') === '1') || ($newUploadedPhotoCount > 0);
+if ($enforceEvidence) {
+    $existingPhotoStmt = $db->prepare("SELECT COUNT(*) FROM documents WHERE activity_id = ? AND doc_type = 'photo'");
+    $existingPhotoStmt->execute([$id]);
+    $existingPhotoCount = (int)$existingPhotoStmt->fetchColumn();
+    if (($existingPhotoCount + $newUploadedPhotoCount) < 5) {
+        header("Location: " . BASE_URL . "/faculty/post-event-form.php?activity_id={$id}&error=insufficient_photos");
+        exit;
     }
 }
 
@@ -191,9 +207,6 @@ try {
                 if ($ext === 'csv' && $surveyCsvPath === null) {
                     $surveyCsvPath = $path;
                 }
-                if ($ext === 'pdf' && $assessmentReportPath === null && empty($existingPe['assessment_report_path'])) {
-                    $assessmentReportPath = $path;
-                }
                 $docType = in_array($ext, ['jpg', 'jpeg', 'png', 'gif', 'webp'], true) ? 'photo' : 'post_event';
                 $docFileName = mb_substr(sanitize($fname), 0, 290, 'UTF-8');
                 $docStmt->execute([$id, $docType, $docFileName, $path, $user['id']]);
@@ -205,14 +218,16 @@ try {
         }
     }
 
-    // Determine final values combining existing with new uploads
-    $finalAssessPath = $assessmentReportPath ?? ($existingPe['assessment_report_path'] ?? null);
-    $finalSurveyPath = $surveyCsvPath ?? ($existingPe['survey_csv_path'] ?? null);
+    // Determine final values combining existing with new uploads (or explicit clear flags)
+    $clearAssess = (!empty($_POST['clear_assessment_report']) && $_POST['clear_assessment_report'] === '1');
+    $clearSurvey = (!empty($_POST['clear_survey_csv']) && $_POST['clear_survey_csv'] === '1');
+    $finalAssessPath = $assessmentReportPath ?? ($clearAssess ? null : ($existingPe['assessment_report_path'] ?? null));
+    $finalSurveyPath = $surveyCsvPath ?? ($clearSurvey ? null : ($existingPe['survey_csv_path'] ?? null));
     $finalManualAtt  = $manualAttendance ?? ($existingPe['manual_attendance'] ?? null);
     $attendanceMethod = sanitize($_POST['attendance_method'] ?? ($existingPe['attendance_method'] ?? ($finalManualAtt !== null ? 'paper_list' : 'survey_only')));
 
     // Fallback: if no survey CSV path is set yet, check documents table or disk for a CSV belonging to this activity
-    if (!$finalSurveyPath) {
+    if (!$finalSurveyPath && !$clearSurvey) {
         $docCsvStmt = $db->prepare("SELECT file_path FROM documents WHERE activity_id = ? AND (file_path LIKE '%.csv' OR file_name LIKE '%.csv') ORDER BY id DESC LIMIT 1");
         $docCsvStmt->execute([$id]);
         $foundDocCsv = $docCsvStmt->fetchColumn();
@@ -289,18 +304,19 @@ try {
 
     $finalSatScore = $computedSurveyScore ?? ($existingPe['satisfaction_score'] ?? null);
 
-    // ── Phase 3: Budget & Expense Breakdown Processing ─────────────────
+    // Budget & Expense Breakdown Processing
     $approvedBudget = isset($_POST['approved_budget']) && trim((string)$_POST['approved_budget']) !== ''
         ? round((float)$_POST['approved_budget'], 2)
         : ($existingPe['approved_budget'] ?? PostEventAssessmentHelper::computeApprovedBudget($db, $id));
     $actualExpenses = isset($_POST['actual_expenses']) && trim((string)$_POST['actual_expenses']) !== ''
         ? round((float)$_POST['actual_expenses'], 2)
-        : (isset($existingPe['actual_expenses']) && $existingPe['actual_expenses'] !== null ? (float)$existingPe['actual_expenses'] : $approvedBudget);
+        : (isset($existingPe['actual_expenses']) && $existingPe['actual_expenses'] !== null ? (float)$existingPe['actual_expenses'] : 0.0);
     $budgetEval = PostEventAssessmentHelper::evaluateBudgetStatus((float)$approvedBudget, $actualExpenses);
     $budgetVariance = $budgetEval['variance'];
     $budgetStatus   = $budgetEval['status'];
 
-    $expenseBreakdownPath = $existingPe['expense_breakdown_path'] ?? null;
+    $clearExpenseBreakdown = (!empty($_POST['clear_expense_breakdown']) && $_POST['clear_expense_breakdown'] === '1');
+    $expenseBreakdownPath = $clearExpenseBreakdown ? null : ($existingPe['expense_breakdown_path'] ?? null);
     if (!empty($_FILES['expense_breakdown_file']['name']) && ($_FILES['expense_breakdown_file']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK) {
         $ebPath = uploadFile($_FILES['expense_breakdown_file'], 'post-event', $id);
         if ($ebPath) {
@@ -311,7 +327,7 @@ try {
         }
     }
 
-    // ── Phase 3: Equipment Return & Condition Status Report ────────────
+    // Equipment Return & Condition Status Report
     $equipmentItems = [];
     if (!empty($_POST['eq_item_name']) && is_array($_POST['eq_item_name'])) {
         foreach ($_POST['eq_item_name'] as $idx => $eqNameRaw) {
@@ -335,8 +351,8 @@ try {
         ? json_encode($equipmentItems, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
         : ($existingPe['equipment_report_json'] ?? null);
 
-    // ── Phase 3: Committee Head Task Verification & Personnel Performance ──
-    if (!empty($_POST['task_verify_id']) && is_array($_POST['task_verify_id'])) {
+    // Committee Head Task Verification & Personnel Performance (strictly Events Committee Head / admin2 only)
+    if (($user['role'] ?? '') === 'admin2' && !empty($_POST['task_verify_id']) && is_array($_POST['task_verify_id'])) {
         foreach ($_POST['task_verify_id'] as $tIdx => $tIdRaw) {
             $tId = (int)$tIdRaw;
             if ($tId <= 0) continue;
@@ -376,7 +392,7 @@ try {
         }
     }
 
-    // ── Phase 3: Cloud Drive Link, Comments Summary & AI-Assisted Auto-Generated Assessment Report ──
+    // Cloud Drive Link, Comments Summary & AI-Assisted Auto-Generated Assessment Report
     $mediaDriveLink  = trim((string)($_POST['media_drive_link'] ?? ($existingPe['media_drive_link'] ?? '')));
     $commentsSummary = trim((string)($_POST['comments_summary'] ?? ($existingPe['comments_summary'] ?? '')));
     $aiRecs          = trim((string)($_POST['ai_recommendations'] ?? ($existingPe['ai_recommendations'] ?? '')));
@@ -402,8 +418,9 @@ try {
         $aiAssessSummary = $synth['ai_assessment_summary'];
     }
 
-    // Auto-generate official PDF Assessment Report once final documents/report are saved if no manual PDF was uploaded
-    if (empty($finalAssessPath)) {
+    // Auto-generate (or refresh auto-generated) official PDF Assessment Report when no custom PDF was manually uploaded
+    $isPrevAutoPdf = !empty($finalAssessPath) && str_contains(basename((string)$finalAssessPath), 'ai_assessment_report_');
+    if (empty($finalAssessPath) || ($assessmentReportPath === null && !$clearAssess && $isPrevAutoPdf)) {
         $autoPdfPath = PostEventAssessmentHelper::autoGenerateAssessmentPdfFile($db, $id, [
             'ai_assessment_summary' => $aiAssessSummary,
             'approved_budget'       => $approvedBudget,
@@ -453,11 +470,11 @@ try {
             $updateFields[] = "manual_attendance = ?";
             $params[] = $finalManualAtt;
         }
-        if ($hasAssessCol && $finalAssessPath) {
+        if ($hasAssessCol && ($finalAssessPath !== null || $clearAssess)) {
             $updateFields[] = "assessment_report_path = ?";
             $params[] = $finalAssessPath;
         }
-        if ($hasSurveyCol && $finalSurveyPath) {
+        if ($hasSurveyCol && ($finalSurveyPath !== null || $clearSurvey)) {
             $updateFields[] = "survey_csv_path = ?";
             $params[] = $finalSurveyPath;
         }

@@ -25,7 +25,7 @@ class GoogleOAuthService
 
     /**
      * Resolves the CA certificate bundle path for HTTPS verification in XAMPP/Windows environments.
-     */
+ */
     public static function resolveCaBundle(): ?string
     {
         $candidates = [
@@ -65,7 +65,7 @@ class GoogleOAuthService
      * Verifies that the required Google OAuth credentials are set.
      *
      * @return array{valid: bool, error?: string}
-     */
+ */
     public function validateCredentials(): array
     {
         if (empty($this->config['GOOGLE_CLIENT_ID'])) {
@@ -92,7 +92,7 @@ class GoogleOAuthService
      *     token_type?: string,
      *     error?: string
      * }
-     */
+ */
     public function getAccessToken(): array
     {
         $validation = $this->validateCredentials();
@@ -176,7 +176,7 @@ class GoogleOAuthService
      * Verifies that the client ID and client secret are set for the authorization flow.
      *
      * @return array{valid: bool, error?: string}
-     */
+ */
     public function validateClientCredentials(): array
     {
         if (empty($this->config['GOOGLE_CLIENT_ID'])) {
@@ -195,7 +195,7 @@ class GoogleOAuthService
      * @param string $redirectUri
      * @param string|null $state Optional CSRF protection state
      * @return string
-     */
+ */
     public function getAuthorizationUrl(string $redirectUri, ?string $state = null): string
     {
         $params = [
@@ -228,7 +228,7 @@ class GoogleOAuthService
      *     scope?: string,
      *     error?: string
      * }
-     */
+ */
     public function exchangeAuthorizationCode(string $code, string $redirectUri): array
     {
         $validation = $this->validateClientCredentials();

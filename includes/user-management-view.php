@@ -12,10 +12,22 @@ if (!defined('BASE_URL')) {
 }
 
 $user = currentUser();
+if (($user['role'] ?? '') !== 'superadmin') {
+    http_response_code(403);
+    exit('Access denied: User Management is restricted to System Administrator.');
+}
 $db   = getDB();
 
+// Ensure is_active column exists before querying
+try {
+    $acCheck = $db->query("SHOW COLUMNS FROM users LIKE 'is_active'")->fetch(PDO::FETCH_ASSOC);
+    if (!$acCheck) {
+        $db->exec("ALTER TABLE users ADD COLUMN is_active TINYINT(1) NOT NULL DEFAULT 1 AFTER department");
+    }
+} catch (\Throwable $e) {}
+
 // Fetch all users in directory
-$userQuery = $db->query("SELECT id, name, email, role, department, created_at FROM users ORDER BY created_at DESC, id ASC");
+$userQuery = $db->query("SELECT id, name, email, role, department, COALESCE(is_active, 1) AS is_active, created_at FROM users ORDER BY created_at DESC, id ASC");
 $userList  = $userQuery->fetchAll(PDO::FETCH_ASSOC);
 
 $deanCount = 0;
@@ -49,6 +61,9 @@ if (isset($_GET['error'])) {
         'user_not_found'            => 'The specified user account was not found.',
         'database_error'            => 'A database error occurred. Please try again.',
         'invalid_method'            => 'Invalid request method.',
+        'unauthorized'              => 'You are not authorized to perform this action.',
+        'forbidden_identity_change' => 'Email address and password are personal credentials and can only be modified by the account owner themselves.',
+        'forbidden_self_service_only' => 'Passwords and personal credentials can only be modified by the individual user themselves.',
     ];
     $errorMessage = $errorMap[$errCode] ?? 'An unexpected error occurred. Please try again.';
 }
@@ -83,7 +98,7 @@ $csrfToken = generateCsrfToken();
       box-shadow: 0 2px 6px rgba(220, 38, 38, 0.15);
     }
 
-    /* ── Info Notice Banner (Delete Modal & Reset Password Modal) ── */
+    /* Info Notice Banner (Delete Modal & Reset Password Modal) */
     .delete-audit-notice,
     .um-modal-info-banner {
       background: rgba(2, 132, 199, 0.08);
@@ -124,7 +139,7 @@ $csrfToken = generateCsrfToken();
       color: #F0F9FF;
     }
 
-    /* ── Modal Cancel Button (Add, Edit, Delete & Reset Modals) ── */
+    /* Modal Cancel Button (Add, Edit, Delete & Reset Modals) */
     #btnCancelAddUser,
     #btnCancelEditUser,
     #btnCancelDeleteUser,
@@ -175,7 +190,7 @@ $csrfToken = generateCsrfToken();
     </header>
 
     <div class="content">
-      <!-- ── UNIFIED HEADER WITH ADD USER ACTION ── -->
+      <!-- UNIFIED HEADER WITH ADD USER ACTION -->
       <div class="um-header">
         <div class="um-header-text">
           <h1>Manage System Accounts</h1>
@@ -188,7 +203,7 @@ $csrfToken = generateCsrfToken();
         </div>
       </div>
 
-      <!-- ── FEEDBACK ALERTS ── -->
+      <!-- FEEDBACK ALERTS -->
       <?php if (isset($_GET['created']) && $_GET['created'] === '1'): ?>
         <div class="alert alert-success" style="margin-bottom:20px;">
           <i class="fa-solid fa-circle-check"></i>
@@ -224,7 +239,7 @@ $csrfToken = generateCsrfToken();
         </div>
       <?php endif; ?>
 
-      <!-- ── UNIFIED USER DIRECTORY TABLE ── -->
+      <!-- UNIFIED USER DIRECTORY TABLE -->
       <div class="card" style="overflow:hidden;">
         <div class="card-body" style="padding:0;">
           <div class="table-wrap">
@@ -257,7 +272,8 @@ $csrfToken = generateCsrfToken();
                           'program_head' => 'Program Head',
                           'admin1'       => 'Student Organization Head',
                           'admin2'       => 'Events Committee Head',
-                          'dean'         => 'Dean'
+                          'dean'         => 'Dean',
+                          'superadmin'   => 'System Administrator'
                       ];
                       $roleLabel = $roleLabels[$roleKey] ?? ucfirst($roleKey);
                       $badgeClass = 'role-' . $roleKey;
@@ -270,21 +286,21 @@ $csrfToken = generateCsrfToken();
                       $canEdit = false;
                       $canDelete = false;
 
-                      if ($user['role'] === 'dean') {
+                      if ($user['role'] === 'superadmin') {
                           $canEdit = true;
                           if (!$isSelf) {
                               $canDelete = ($u['role'] !== 'dean' || $deanCount > 1);
-                          }
-                      } elseif ($user['role'] === 'admin2') {
-                          $canEdit = in_array($u['role'], ['faculty', 'program_head'], true);
-                          if (!$isSelf) {
-                              $canDelete = in_array($u['role'], ['faculty', 'program_head'], true);
                           }
                       }
                     ?>
                     <tr>
                       <td>
                         <strong style="color:var(--text-main);"><?= htmlspecialchars($u['name'], ENT_QUOTES, 'UTF-8') ?></strong>
+                        <?php if ((int)($u['is_active'] ?? 1) === 0): ?>
+                          <span class="um-status-pill um-status-deactivated" style="display:inline-block;margin-left:6px;padding:2px 7px;border-radius:999px;font-size:0.68rem;font-weight:700;background:#FEE2E2;color:#991B1B;">Deactivated</span>
+                        <?php else: ?>
+                          <span class="um-status-pill um-status-active" style="display:inline-block;margin-left:6px;padding:2px 7px;border-radius:999px;font-size:0.68rem;font-weight:700;background:#DCFCE7;color:#166534;">Active</span>
+                        <?php endif; ?>
                       </td>
                       <td style="color:var(--text-muted);">
                         <?= htmlspecialchars($u['email'], ENT_QUOTES, 'UTF-8') ?>
@@ -307,11 +323,22 @@ $csrfToken = generateCsrfToken();
                             </button>
                           <?php endif; ?>
 
-                          <?php if ($canDelete): ?>
+                          <?php if ($canDelete):
+                            $isTargetActive = ((int)($u['is_active'] ?? 1) === 1);
+                          ?>
+                            <form method="POST" action="<?= BASE_URL ?>/api/user-toggle-status.php" style="display:inline;" onsubmit="return confirm('<?= $isTargetActive ? 'Deactivate' : 'Reactivate' ?> account for <?= htmlspecialchars(addslashes($u['name']), ENT_QUOTES, 'UTF-8') ?>?');">
+                              <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
+                              <input type="hidden" name="user_id" value="<?= (int)$u['id'] ?>">
+                              <button type="submit" class="btn-action <?= $isTargetActive ? 'um-btn-deactivate' : 'um-btn-activate' ?>">
+                                <i class="fa-solid <?= $isTargetActive ? 'fa-user-slash' : 'fa-user-check' ?>"></i> <?= $isTargetActive ? 'Deactivate' : 'Activate' ?>
+                              </button>
+                            </form>
+                            <?php if (($user['role'] ?? '') !== 'superadmin'): ?>
                             <button type="button" class="btn-action btn-action-danger" id="btnDeleteUser_<?= (int)$u['id'] ?>"
                               onclick="openDeleteModal(<?= (int)$u['id'] ?>, '<?= htmlspecialchars(addslashes($u['name']), ENT_QUOTES, 'UTF-8') ?>', '<?= htmlspecialchars(addslashes($u['email']), ENT_QUOTES, 'UTF-8') ?>', '<?= htmlspecialchars($roleLabel, ENT_QUOTES, 'UTF-8') ?>')">
                               <i class="fa-regular fa-trash-can" style="color:var(--danger, #DC2626);"></i> Delete
                             </button>
+                            <?php endif; ?>
                           <?php endif; ?>
 
                           <?php if (!$canEdit && !$canDelete): ?>
@@ -330,7 +357,7 @@ $csrfToken = generateCsrfToken();
     </div>
   </div>
 
-  <!-- ── 1. ADD USER MODAL ── -->
+  <!-- 1. ADD USER MODAL -->
   <div class="um-modal-backdrop" id="addModalBackdrop" onclick="handleBackdropClick(event, 'addModalBackdrop')">
     <div class="um-modal" role="dialog" aria-labelledby="addModalTitle" aria-modal="true">
       <div class="um-modal-header">
@@ -344,7 +371,7 @@ $csrfToken = generateCsrfToken();
         <div class="um-modal-body">
           <div class="form-group">
             <label for="add_name">Full Name <span style="color:var(--danger, #DC2626);">*</span></label>
-            <input type="text" name="name" id="add_name" class="form-control" placeholder="e.g. Maria Santos" required autocomplete="off">
+            <input type="text" name="name" id="add_name" class="form-control" placeholder="e.g. Michelle Carlos" required autocomplete="off">
           </div>
 
           <div class="form-group">
@@ -354,11 +381,12 @@ $csrfToken = generateCsrfToken();
 
           <div class="form-group">
             <label for="add_department">Department <span id="add_dept_required" style="display:none; color:var(--danger, #DC2626);">*</span></label>
+            <?php $umDynamicDepts = function_exists('getDynamicDepartments') ? getDynamicDepartments($db) : ['IT Department', 'G.E. Department', 'THM Department']; ?>
             <select name="department" id="add_department" class="form-control">
               <option value="">Select Department (Optional)...</option>
-              <option value="IT Department">IT Department</option>
-              <option value="G.E. Department">G.E. Department</option>
-              <option value="THM Department">THM Department</option>
+              <?php foreach ($umDynamicDepts as $dOpt): ?>
+                <option value="<?= htmlspecialchars($dOpt) ?>"><?= htmlspecialchars($dOpt) ?></option>
+              <?php endforeach; ?>
               <option value="Administration" id="optAddDeptAdmin">Administration</option>
             </select>
           </div>
@@ -366,22 +394,15 @@ $csrfToken = generateCsrfToken();
           <div class="form-group">
             <label for="add_role">Role <span style="color:var(--danger, #DC2626);">*</span></label>
             <select name="role" id="add_role" class="form-control" required onchange="handleRoleChange('add')">
-              <?php if ($user['role'] === 'dean'): ?>
-                <option value="faculty">Faculty</option>
-                <option value="program_head">Program Head</option>
-                <option value="admin1">Student Organization Head</option>
-                <option value="admin2">Events Committee Head</option>
-              <?php else: ?>
-                <option value="faculty" selected>Faculty</option>
-                <option value="program_head">Program Head</option>
-              <?php endif; ?>
+              <option value="faculty">Faculty</option>
+              <option value="program_head">Program Head</option>
+              <option value="admin1">Student Organization Head</option>
+              <option value="admin2">Events Committee Head</option>
+              <option value="dean">Dean / Academic Head</option>
+              <option value="superadmin">System Administrator</option>
             </select>
             <div class="form-help">
-              <?php if ($user['role'] === 'dean'): ?>
-                Dean can create Faculty, Program Head, Student Organization Head, and Events Committee Head accounts.
-              <?php else: ?>
-                Events Committee Head is authorized to create Faculty and Program Head accounts.
-              <?php endif; ?>
+              Only System Administrator can create new system user accounts.
             </div>
           </div>
         </div>
@@ -396,7 +417,7 @@ $csrfToken = generateCsrfToken();
     </div>
   </div>
 
-  <!-- ── 2. EDIT USER MODAL ── -->
+  <!-- 2. EDIT USER MODAL -->
   <div class="um-modal-backdrop" id="editModalBackdrop" onclick="handleBackdropClick(event, 'editModalBackdrop')">
     <div class="um-modal" role="dialog" aria-labelledby="editModalTitle" aria-modal="true">
       <div class="um-modal-header">
@@ -418,14 +439,17 @@ $csrfToken = generateCsrfToken();
             <label for="edit_email">Email Address <span style="color:var(--danger, #DC2626);">*</span></label>
             <input type="email" name="email" id="edit_email" class="form-control" required autocomplete="off">
           </div>
+          <div id="edit_identity_lock_notice" style="display:none; font-size:0.76rem; color:var(--text-muted, #64748b); background:var(--bg-base, #f8fafc); border:1px solid var(--border, #e2e8f0); border-radius:6px; padding:7px 10px; margin-top:-6px; margin-bottom:12px;">
+            <i class="fa-solid fa-lock" style="margin-right:4px;"></i> Email address and password are personal credentials and can only be edited by the account owner themselves.
+          </div>
 
           <div class="form-group">
             <label for="edit_department">Department <span id="edit_dept_required" style="display:none; color:var(--danger, #DC2626);">*</span></label>
             <select name="department" id="edit_department" class="form-control">
               <option value="">Select Department (Optional)...</option>
-              <option value="IT Department">IT Department</option>
-              <option value="G.E. Department">G.E. Department</option>
-              <option value="THM Department">THM Department</option>
+              <?php foreach ($umDynamicDepts as $dOpt): ?>
+                <option value="<?= htmlspecialchars($dOpt) ?>"><?= htmlspecialchars($dOpt) ?></option>
+              <?php endforeach; ?>
               <option value="Administration" id="optEditDeptAdmin">Administration</option>
             </select>
           </div>
@@ -433,23 +457,15 @@ $csrfToken = generateCsrfToken();
           <div class="form-group">
             <label for="edit_role">Role <span style="color:var(--danger, #DC2626);">*</span></label>
             <select name="role" id="edit_role" class="form-control" required onchange="handleRoleChange('edit')">
-              <?php if ($user['role'] === 'dean'): ?>
-                <option value="faculty">Faculty</option>
-                <option value="program_head">Program Head</option>
-                <option value="admin1">Student Organization Head</option>
-                <option value="admin2">Events Committee Head</option>
-                <option value="dean" id="optEditDean" disabled>Dean (Cannot assign)</option>
-              <?php else: ?>
-                <option value="faculty" selected>Faculty</option>
-                <option value="program_head">Program Head</option>
-              <?php endif; ?>
+              <option value="faculty">Faculty</option>
+              <option value="program_head">Program Head</option>
+              <option value="admin1">Student Organization Head</option>
+              <option value="admin2">Events Committee Head</option>
+              <option value="dean">Dean / Academic Head</option>
+              <option value="superadmin">System Administrator</option>
             </select>
             <div class="form-help" id="editRoleHelp">
-              <?php if ($user['role'] === 'dean'): ?>
-                Dean can modify roles between Faculty, Program Head, Student Organization Head, and Events Committee Head.
-              <?php else: ?>
-                Events Committee Head is authorized to modify roles between Faculty and Program Head.
-              <?php endif; ?>
+              System Administrator can modify roles and departments across user accounts (personal credentials remain self-service only).
             </div>
           </div>
         </div>
@@ -464,7 +480,7 @@ $csrfToken = generateCsrfToken();
     </div>
   </div>
 
-  <!-- ── 3. SET DEFAULT PASSWORD MODAL ── -->
+  <!-- 3. SET DEFAULT PASSWORD MODAL -->
   <div class="um-modal-backdrop" id="resetModalBackdrop" onclick="handleBackdropClick(event, 'resetModalBackdrop')">
     <div class="um-modal" role="dialog" aria-labelledby="resetModalTitle" aria-modal="true">
       <div class="um-modal-header">
@@ -502,7 +518,7 @@ $csrfToken = generateCsrfToken();
     </div>
   </div>
 
-  <!-- ── 4. DELETE USER CONFIRMATION MODAL ── -->
+  <!-- 4. DELETE USER CONFIRMATION MODAL -->
   <div class="um-modal-backdrop" id="deleteModalBackdrop" onclick="handleBackdropClick(event, 'deleteModalBackdrop')">
     <div class="um-modal" role="dialog" aria-labelledby="deleteModalTitle" aria-modal="true">
       <div class="um-modal-header" style="border-bottom:1px solid var(--border);">
@@ -584,8 +600,17 @@ $csrfToken = generateCsrfToken();
       const editForm = document.getElementById('editUserForm');
       if (!editForm) return;
       document.getElementById('edit_user_id').value = userId;
-      document.getElementById('edit_name').value = name;
-      document.getElementById('edit_email').value = email;
+      const nameInput = document.getElementById('edit_name');
+      const emailInput = document.getElementById('edit_email');
+      const lockNotice = document.getElementById('edit_identity_lock_notice');
+      nameInput.value = name;
+      emailInput.value = email;
+      const isSuperAdminOther = (<?= json_encode(($user['role'] ?? '') === 'superadmin') ?> && parseInt(userId, 10) !== <?= (int)($user['id'] ?? 0) ?>);
+      nameInput.readOnly = false;
+      emailInput.readOnly = isSuperAdminOther;
+      nameInput.style.opacity = '';
+      emailInput.style.opacity = isSuperAdminOther ? '0.7' : '';
+      if (lockNotice) lockNotice.style.display = isSuperAdminOther ? 'block' : 'none';
       
       const deptSelect = document.getElementById('edit_department');
       if (deptSelect) {
@@ -701,13 +726,13 @@ $csrfToken = generateCsrfToken();
     window.addEventListener('hashchange', checkHash);
 
     // Client-side quick validation
+    const dynamicValidPHDepts = <?= json_encode(array_values($umDynamicDepts ?? ['IT Department', 'G.E. Department', 'THM Department']), JSON_UNESCAPED_UNICODE) ?>;
     document.getElementById('addUserForm')?.addEventListener('submit', function(e) {
       const role = document.getElementById('add_role')?.value || '';
       const dept = document.getElementById('add_department')?.value || '';
       if (role === 'program_head') {
-        const validPHDepts = ['IT Department', 'G.E. Department', 'THM Department'];
-        if (!validPHDepts.includes(dept)) {
-          alert('Program Head accounts must be assigned to an academic department (IT, THM, or GE).');
+        if (!dynamicValidPHDepts.includes(dept)) {
+          alert('Program Head accounts must be assigned to an academic department.');
           e.preventDefault();
           return;
         }
@@ -718,9 +743,8 @@ $csrfToken = generateCsrfToken();
       const role = document.getElementById('edit_role')?.value || document.getElementById('hidden_edit_role')?.value || '';
       const dept = document.getElementById('edit_department')?.value || '';
       if (role === 'program_head') {
-        const validPHDepts = ['IT Department', 'G.E. Department', 'THM Department'];
-        if (!validPHDepts.includes(dept)) {
-          alert('Program Head accounts must be assigned to an academic department (IT, THM, or GE).');
+        if (!dynamicValidPHDepts.includes(dept)) {
+          alert('Program Head accounts must be assigned to an academic department.');
           e.preventDefault();
           return;
         }

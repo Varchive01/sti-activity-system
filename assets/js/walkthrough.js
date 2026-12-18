@@ -59,7 +59,7 @@
 
   /**
    * Builds the DOM elements for overlay, spotlight highlight, and popover card.
-   */
+ */
   function buildDOM() {
     if (containerEl && document.body.contains(containerEl)) {
       return;
@@ -165,7 +165,7 @@
 
   /**
    * Positions spotlight and popover around the target element.
-   */
+ */
   function updatePosition() {
     if (!isRunning || currentIndex < 0 || currentIndex >= currentSteps.length) {
       return;
@@ -311,7 +311,7 @@
 
   /**
    * Navigates to a specific step index.
-   */
+ */
   function goTo(index) {
     if (!isRunning || !currentSteps || currentSteps.length === 0) {
       return;
@@ -342,7 +342,7 @@
 
   /**
    * Advances to next step.
-   */
+ */
   function next() {
     if (currentIndex < currentSteps.length - 1) {
       goTo(currentIndex + 1);
@@ -353,7 +353,7 @@
 
   /**
    * Navigates to previous step.
-   */
+ */
   function prev() {
     if (currentIndex > 0) {
       goTo(currentIndex - 1);
@@ -364,7 +364,7 @@
    * Starts the guided walkthrough.
    *
    * @param {Array|string|null} customSteps - Array of step objects, or registered key name, or null for default.
-   */
+ */
   function start(customSteps) {
     buildDOM();
 
@@ -462,7 +462,7 @@
 
   /**
    * Stops the walkthrough and completely restores normal page interactions.
-   */
+ */
   function stop() {
     isRunning = false;
     currentIndex = -1;
@@ -498,7 +498,7 @@
 
   /**
    * Registers a named set of steps for future role or page extensions.
-   */
+ */
   function registerSteps(key, stepsArray) {
     if (typeof key === 'string' && Array.isArray(stepsArray)) {
       registeredStepSets[key] = stepsArray;
@@ -507,7 +507,7 @@
 
   /**
    * Overrides current steps directly.
-   */
+ */
   function setSteps(stepsArray) {
     if (Array.isArray(stepsArray)) {
       currentSteps = stepsArray;
@@ -516,21 +516,21 @@
 
   /**
    * Returns current active step definitions.
-   */
+ */
   function getSteps() {
     return currentSteps.length > 0 ? currentSteps : defaultFoundationSteps;
   }
 
   /**
    * Checks if walkthrough is currently active.
-   */
+ */
   function getIsRunning() {
     return isRunning;
   }
 
   /**
    * Automatically bind to Help button in sidebar when DOM is loaded.
-   */
+ */
   function initAutoBinding() {
     const bindBtn = function () {
       const helpBtn = document.getElementById('sidebar-help-btn');

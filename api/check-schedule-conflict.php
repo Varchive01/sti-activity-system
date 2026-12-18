@@ -30,6 +30,7 @@ if (!is_array($input)) {
 
 $venue      = trim((string)($input['venue'] ?? ''));
 $eventDate  = trim((string)($input['event_date'] ?? ''));
+$endDate    = trim((string)($input['end_date'] ?? ''));
 $startTime  = trim((string)($input['start_time'] ?? ''));
 $endTime    = trim((string)($input['end_time'] ?? ''));
 $activityId = (int)($input['activity_id'] ?? 0);
@@ -61,6 +62,20 @@ if (!$d || $d->format('Y-m-d') !== $eventDate) {
         'details' => 'event_date must be in YYYY-MM-DD format.'
     ]);
     exit;
+}
+
+if ($endDate === '') {
+    $endDate = $eventDate;
+} else {
+    $ed = DateTime::createFromFormat('Y-m-d', $endDate);
+    if (!$ed || $ed->format('Y-m-d') !== $endDate) {
+        http_response_code(400);
+        echo json_encode([
+            'error' => 'Invalid date format.',
+            'details' => 'end_date must be in YYYY-MM-DD format.'
+        ]);
+        exit;
+    }
 }
 
 // If venue or times are omitted/empty, return an explicit preliminary date-only result.
@@ -101,7 +116,7 @@ if (!$timeCheck['valid']) {
 }
 
 try {
-    $result = checkScheduleConflict($venue, $eventDate, $startTime, $endTime, $activityId);
+    $result = checkScheduleConflict($venue, $eventDate, $startTime, $endTime, $activityId, $endDate);
     $result['is_preliminary']         = false;
     $result['date_valid']             = true;
     $result['availability_confirmed'] = ($result['conflict'] === false);

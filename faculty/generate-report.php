@@ -28,7 +28,7 @@ $activities = $db->query("SELECT a.*,u.name as faculty_name FROM activities a JO
 <title>Generate Report – STI Activity System</title>
 <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/main.css?v=<?= time() ?>">
 <style>
-/* ── Typography Standardization: Strict Plus Jakarta Sans ── */
+/* Typography Standardization: Strict Plus Jakarta Sans */
 body, body *,
 h1, h2, h3, h4, h5, h6,
 .page-title,

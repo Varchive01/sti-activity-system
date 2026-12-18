@@ -23,7 +23,7 @@ class MicrosoftAzureProvider extends Azure
      *
      * @param mixed|null $token
      * @return array<string, string>
-     */
+ */
     protected function getAuthorizationHeaders($token = null): array
     {
         if ($token) {
@@ -43,7 +43,7 @@ class MicrosoftAzureProvider extends Azure
      *
      * @param AccessToken $token
      * @return string
-     */
+ */
     public function getResourceOwnerDetailsUrl(AccessToken $token): string
     {
         return $this->urlResourceOwnerDetails;
@@ -57,7 +57,7 @@ class MicrosoftAzureProvider extends Azure
      * @param mixed $data
      * @return void
      * @throws IdentityProviderException
-     */
+ */
     protected function checkResponse(ResponseInterface $response, $data): void
     {
         if (isset($data['error'])) {

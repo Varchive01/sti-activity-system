@@ -13,7 +13,7 @@ if (!defined('KPI_THRESHOLD_NEAR')) define('KPI_THRESHOLD_NEAR', 70.0);
 if (!function_exists('getKpiStatus')) {
     /**
      * Determines performance status based on achievement percentage using centralized thresholds.
-     */
+ */
     function getKpiStatus(?float $achievementPct): string
     {
         if ($achievementPct === null) {
@@ -37,7 +37,7 @@ if (!function_exists('getKpiStatusClass')) {
     /**
      * Returns the appropriate badge class for a given KPI status.
      * Supports both standardized school labels and legacy aliases.
-     */
+ */
     function getKpiStatusClass(string $status): string
     {
         switch ($status) {
@@ -66,7 +66,7 @@ if (!function_exists('calculateActivityKpis')) {
      * Computes KPI results using the criteria defined in the proposal (from Step 9).
      * Attendance is dynamically calculated from paper-based list, survey responses, or both (with deduplication).
      * Generates a deterministic data hash signature for cache detection.
-     */
+ */
     function calculateActivityKpis(int $activityId, PDO $db): array
     {
         try {
@@ -226,17 +226,18 @@ if (!function_exists('calculateActivityKpis')) {
                 $achPct = null;
                 $calcDetails = '';
 
-                $isAttendance = (
-                    str_contains($indLower, 'attend') || str_contains($indLower, 'participant') || 
-                    str_contains($indLower, 'headcount') || str_contains($indLower, 'turnout') ||
-                    str_contains($methodLower, 'attendance') || str_contains($methodLower, 'paper')
-                );
-
                 $isSatisfaction = (
                     str_contains($indLower, 'satisfact') || str_contains($indLower, 'survey') ||
                     str_contains($indLower, 'rating') || str_contains($indLower, 'feedback') ||
                     str_contains($indLower, 'evaluat') || str_contains($methodLower, 'survey') ||
-                    str_contains($methodLower, 'student evaluation')
+                    str_contains($methodLower, 'student evaluation') ||
+                    (($parsed['type'] ?? '') === 'ratio' && (float)($parsed['scale'] ?? 0) <= 5.0)
+                );
+
+                $isAttendance = !$isSatisfaction && (
+                    str_contains($indLower, 'attend') || str_contains($indLower, 'participant') || 
+                    str_contains($indLower, 'headcount') || str_contains($indLower, 'turnout') ||
+                    str_contains($methodLower, 'attendance') || str_contains($methodLower, 'paper')
                 );
 
                 if ($isAttendance) {
@@ -249,13 +250,21 @@ if (!function_exists('calculateActivityKpis')) {
                         $calcDetails = "Insufficient attendance data recorded. Target: {$effTarget}.";
                     }
                 } elseif ($isSatisfaction) {
+                    $targetScale = (float)($parsed['scale'] ?? 5.0);
                     $targetRating = ($targetVal && $targetVal > 0) ? $targetVal : 4.0;
-                    $actualVal = $actualSat;
-                    if ($actualVal !== null && $targetRating > 0) {
-                        $achPct = round(($actualVal / $targetRating) * 100, 1);
-                        $calcDetails = "Calculation: Actual Rating ({$actualVal}/5.0) / Target Rating ({$targetRating}/5.0) = {$achPct}% [Survey Responses: {$surveyRespondentCount}].";
+                    if ($targetScale === 4.0 && $actualSat !== null) {
+                        $scaledActual = round(($actualSat / 5.0) * 4.0, 2);
+                        $achPct = round(($scaledActual / $targetRating) * 100, 1);
+                        $actualVal = $scaledActual;
+                        $calcDetails = "Calculation: Actual Rating ({$scaledActual}/4.0) / Target Rating ({$targetRating}/4.0) = {$achPct}% [Survey Responses: {$surveyRespondentCount}].";
                     } else {
-                        $calcDetails = "Pending participant evaluation survey responses or post-event ratings.";
+                        $actualVal = $actualSat;
+                        if ($actualVal !== null && $targetRating > 0) {
+                            $achPct = round(($actualVal / $targetRating) * 100, 1);
+                            $calcDetails = "Calculation: Actual Rating ({$actualVal}/5.0) / Target Rating ({$targetRating}/5.0) = {$achPct}% [Survey Responses: {$surveyRespondentCount}].";
+                        } else {
+                            $calcDetails = "Pending participant evaluation survey responses or post-event ratings.";
+                        }
                     }
                 } else {
                     // Check if criterion matches one of the evaluation questions
@@ -378,7 +387,7 @@ if (!function_exists('calculateActivityKpis')) {
 if (!function_exists('buildPeriodWhereClause')) {
     /**
      * Builds SQL where clause and parameter array adhering strictly to existing semester conventions.
-     */
+ */
     function buildPeriodWhereClause($year, string $period, string $dateColumn = 'a.event_date'): array
     {
         if ($year === 'all' || $year === null || $year === 0 || $year === '') {
@@ -390,11 +399,11 @@ if (!function_exists('buildPeriodWhereClause')) {
         }
 
         if ($period === '1st_sem') {
-            // 1st Sem typically June to October
-            $where .= " AND MONTH({$dateColumn}) BETWEEN 6 AND 10";
+            // 1st Sem: August to December
+            $where .= " AND MONTH({$dateColumn}) BETWEEN 8 AND 12";
         } elseif ($period === '2nd_sem') {
-            // 2nd Sem typically November to March
-            $where .= " AND (MONTH({$dateColumn}) >= 11 OR MONTH({$dateColumn}) <= 3)";
+            // 2nd Sem: January to June
+            $where .= " AND MONTH({$dateColumn}) BETWEEN 1 AND 6";
         }
         return ['where' => $where, 'params' => $params];
     }
@@ -405,7 +414,7 @@ if (!function_exists('getInstitutionalKpiSummary')) {
      * Deterministically calculates institutional activity statistics and KPI performance metrics.
      * Strictly separates overall activity statistics from KPI performance calculations
      * (only activities with completed post-event/KPI data are evaluated for KPI performance).
-     */
+ */
     function getInstitutionalKpiSummary($year, string $period, PDO $db, ?int $deanId = null): array
     {
         $periodBounds = buildPeriodWhereClause($year, $period, 'a.event_date');
@@ -602,15 +611,15 @@ if (!function_exists('getApprovalTrends')) {
     /**
      * Retrieves monthly approval, returned, and rejected proposal trends for the selected period
      * based on actual decision dates (approved_at, approval_logs.acted_at, or updated_at).
-     */
+ */
     function getApprovalTrends($year, string $period, PDO $db, ?string $source = null, ?int $reviewerId = null): array
     {
         // Determine active month range for period
         $activeMonths = range(1, 12);
         if ($period === '1st_sem') {
-            $activeMonths = range(6, 10);
+            $activeMonths = range(8, 12);
         } elseif ($period === '2nd_sem') {
-            $activeMonths = [11, 12, 1, 2, 3];
+            $activeMonths = range(1, 6);
         }
 
         $monthData = [];
@@ -787,7 +796,7 @@ if (!function_exists('generateDeterministicQuestionSummary')) {
     /**
      * Synthesizes a natural-language qualitative feedback summary for a single survey question
      * using rating distributions and participant written comments.
-     */
+ */
     function generateDeterministicQuestionSummary(array $q): array
     {
         $question = $q['question'] ?? 'General Criteria';
@@ -951,7 +960,7 @@ if (!function_exists('generateDeterministicQuestionSummary')) {
 if (!function_exists('getFeedbackQuestionSummaries')) {
     /**
      * Aggregates participant evaluations by question/criteria and compiles AI-powered qualitative summaries.
-     */
+ */
     function getFeedbackQuestionSummaries(int $activityId, array $allEvaluations, PDO $db, string $activityTitle = '', ?array $cachedAiInsights = null): array
     {
         if (empty($allEvaluations)) {

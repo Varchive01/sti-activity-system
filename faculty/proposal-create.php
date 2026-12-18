@@ -7,93 +7,30 @@ requireRole('faculty', 'program_head', 'admin1', 'admin2');
 $user = currentUser();
 $db = getDB();
 $eligibleFacultyList = function_exists('getEligibleFacultyMembers') ? getEligibleFacultyMembers($db) : [];
-$facultyUsersStmt = $db->query("SELECT id, name, department, role FROM users WHERE role IN ('faculty', 'program_head', 'admin1', 'admin2') ORDER BY name ASC");
+$facultyUsersStmt = $db->query("SELECT id, name, department, role FROM users WHERE role IN ('faculty', 'program_head', 'admin1', 'admin2') AND COALESCE(is_active, 1) = 1 ORDER BY name ASC");
 $facultyUsers = $facultyUsersStmt ? $facultyUsersStmt->fetchAll(PDO::FETCH_ASSOC) : [];
 
-$facultyDepartmentGroups = [
-  'THM Department' => [
-    'Aldwin D. Alminar',
-    'Andrea J. Gatbonton',
-    'Divine Grace E. Ibarrola',
-    'Mary Darlene A. Mariano',
-    'Julieta Caridad C. Cruz',
-    'Exequiel L. Magnipis',
-    'Frankie Chiu'
-  ],
-  'Information Technology Department' => [
-    'Dave Lord M. Rubaya',
-    'Michelle Carlos',
-    'Ar-Jay C. Agbayani',
-    'Emilou G. Magnaye',
-    'John Cedrick Agapito',
-    'Jedekiah Veloso',
-    'Shintaro Lagare',
-    'Geo V. De Leon',
-    'Johanna Kristel T. Montejo',
-    'Felmar Solbita',
-    'Michael André Sayson'
-  ],
-  'General Education Department' => [
-    'Tristan S. Unabia',
-    'Ian Jade C. Barangan',
-    'Ulysses Neil Patrick B. Edquilang',
-    'Gregg Anthony J. Rana',
-    'Ricky E. Manliguis',
-    'Regina Kate D. Dominguez',
-    'Benedicto A. Arnoco',
-    'Jennilyn Q. Abarra',
-    'Ruby Ann G. Dasalla',
-    'Perine O. Dela Cruz'
-  ]
-];
+$facultyDepartmentGroups = function_exists('getDynamicFacultyDepartmentGroups') ? getDynamicFacultyDepartmentGroups($db) : [];
 
 if (!function_exists('renderFacultyTaskOptgroups')) {
-  function renderFacultyTaskOptgroups(array $groups, array $facultyUsers = [], $selectedUserId = null, $selectedName = null): string {
-    $simplify = function(string $n): string {
-      $clean = preg_replace('/\b(Mr|Ms|Mrs|Dr|LPT|MAEd|PE|RN|MBA)\b\.?/i', '', $n);
-      return preg_replace('/[^a-zA-Z0-9]/', '', strtolower($clean));
-    };
-    $html = '';
-    foreach ($groups as $dept => $names) {
-      $html .= '<optgroup label="' . htmlspecialchars($dept, ENT_QUOTES) . '">';
-      foreach ($names as $facName) {
-        $matchedId = '';
-        $target = $simplify($facName);
-        if (!empty($facultyUsers)) {
-          foreach ($facultyUsers as $fu) {
-            $uName = $fu['name'] ?? '';
-            if (strcasecmp(trim($uName), trim($facName)) === 0 || ($target !== '' && $simplify($uName) === $target)) {
-              $matchedId = (int)$fu['id'];
-              break;
-            }
-          }
-        }
-        $isSel = false;
-        if (!empty($selectedUserId) && $matchedId && (int)$selectedUserId === (int)$matchedId) {
-          $isSel = true;
-        } elseif (!empty($selectedName)) {
-          $selTarget = $simplify($selectedName);
-          if (strcasecmp(trim($selectedName), trim($facName)) === 0 || ($target !== '' && $selTarget === $target)) {
-            $isSel = true;
-          }
-        }
-        $selAttr = $isSel ? ' selected' : '';
-        $valAttr = $matchedId ? (string)$matchedId : '';
-        $html .= '<option value="' . htmlspecialchars($valAttr, ENT_QUOTES) . '" data-name="' . htmlspecialchars($facName, ENT_QUOTES) . '"' . $selAttr . '>' . htmlspecialchars($facName, ENT_QUOTES) . '</option>';
-      }
-      $html .= '</optgroup>';
+  function renderFacultyTaskOptgroups(array $groups, array $facultyUsers = [], $selectedUserId = null, $selectedName = null): string
+  {
+    if (function_exists('renderDynamicFacultyTaskOptgroups')) {
+      return renderDynamicFacultyTaskOptgroups($groups, $facultyUsers, $selectedUserId, $selectedName);
     }
-    return $html;
+    return '';
   }
 }
 $todayManila = date('Y-m-d');
 $tomorrowManila = date('Y-m-d', strtotime('+1 day'));
 
-// Initialize temporary workspace session token for proposal collaborator invitation
+// Initialize a fresh workspace session token for every brand-new proposal so staged
+// collaborators and live-sync history from earlier sessions never bleed over.
 if (session_status() === PHP_SESSION_NONE) {
   session_start();
 }
-if (empty($_SESSION['proposal_create_token'])) {
+$isResumingLocalDraft = !empty($_GET['local_id']) || !empty($_GET['resume']);
+if (!$isResumingLocalDraft || empty($_SESSION['proposal_create_token'])) {
   $_SESSION['proposal_create_token'] = bin2hex(random_bytes(16));
 }
 $sessionToken = $_SESSION['proposal_create_token'];
@@ -105,7 +42,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
 <html lang="en">
 
 <head>
-<?php include __DIR__ . '/../includes/head-theme-init.php'; ?>
+  <?php include __DIR__ . '/../includes/head-theme-init.php'; ?>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="base-url" content="<?= BASE_URL ?>">
@@ -123,8 +60,11 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
     }
 
     @keyframes spin {
-      to { transform: rotate(360deg); }
+      to {
+        transform: rotate(360deg);
+      }
     }
+
     .spinner-border {
       display: inline-block;
       width: 1rem;
@@ -160,6 +100,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       -webkit-backdrop-filter: blur(10px) !important;
       animation: none !important;
     }
+
     [data-theme="dark"] .modal,
     html[data-theme="dark"] .modal,
     body.dark-mode .modal {
@@ -167,66 +108,88 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       backdrop-filter: blur(12px) !important;
       -webkit-backdrop-filter: blur(12px) !important;
     }
+
     .modal.fade {
       transition: opacity 0.15s linear;
     }
+
     .modal.show {
       display: block !important;
     }
+
     .modal-dialog {
       position: relative;
       width: auto;
       margin: 1.75rem auto;
       pointer-events: none;
     }
+
     .modal-dialog-centered {
       display: flex;
       align-items: center;
       min-height: calc(100% - 3.5rem);
     }
+
     .modal-dialog-centered::before {
       display: block;
       height: calc(100vh - 3.5rem);
       height: min-content;
       content: "";
     }
+
     @media (max-width: 575.98px) {
       .modal-dialog {
         margin: 0.5rem;
       }
+
       .modal-dialog-centered {
         min-height: calc(100% - 1rem);
       }
+
       .modal-dialog-centered::before {
         height: calc(100vh - 1rem);
       }
     }
+
     @media (min-width: 576px) {
       .modal-dialog {
         max-width: 500px;
       }
     }
+
     @media (min-width: 992px) {
       .modal-lg {
         max-width: 800px;
       }
     }
+
     @media (min-width: 1200px) {
       .modal-xl {
         max-width: 1050px;
       }
     }
+
+    @media (min-width: 1025px) {
+      #aiProposalValidationModal .modal-dialog {
+        width: min(92vw, 1140px);
+        max-width: min(92vw, 1140px);
+        margin: 1.75rem auto;
+      }
+    }
+
     #aiProposalValidationModal .modal-dialog {
       width: calc(100% - 3.5rem);
       max-width: 1050px;
       margin: 1.75rem auto;
     }
+
     @media (max-width: 768px) {
       #aiProposalValidationModal .modal-dialog {
         width: calc(100% - 1.5rem);
         margin: 0.75rem auto;
       }
     }
+
     .modal-content {
       position: relative;
       display: flex;
@@ -235,11 +198,12 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       pointer-events: auto;
       background-color: var(--bg-card, #fff);
       background-clip: padding-box;
-      border: 1px solid var(--border, rgba(0,0,0,.2));
+      border: 1px solid var(--border, rgba(0, 0, 0, .2));
       border-radius: var(--radius, 14px);
       outline: 0;
       color: var(--text-main);
     }
+
     .modal-backdrop {
       position: fixed;
       top: 0;
@@ -251,12 +215,15 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       backdrop-filter: blur(10px);
       -webkit-backdrop-filter: blur(10px);
     }
+
     .modal-backdrop.fade {
       opacity: 0;
     }
+
     .modal-backdrop.show {
       opacity: 1;
     }
+
     [data-theme="dark"] .modal-backdrop,
     html[data-theme="dark"] .modal-backdrop,
     body.dark-mode .modal-backdrop {
@@ -271,7 +238,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       margin-top: 24px;
     }
 
-    /* ── Validation styles ── */
+    /* Validation styles */
     .form-control.is-invalid {
       border-color: #dc3545 !important;
       box-shadow: 0 0 0 2px rgba(220, 53, 69, 0.15);
@@ -311,7 +278,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       color: #FCD34D !important;
     }
 
-    /* ── Wizard step navigation ── */
+    /* Wizard step navigation */
     .wizard-steps {
       display: flex !important;
       align-items: stretch !important;
@@ -413,7 +380,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       background: rgba(255, 255, 255, 0.03) !important;
     }
 
-    /* ── Materials total ── */
+    /* Materials total */
     .materials-total-row {
       display: flex;
       justify-content: flex-end;
@@ -444,9 +411,11 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       background: var(--bg-card-elevated) !important;
       border-color: var(--border) !important;
     }
+
     [data-theme="dark"] .materials-total-row label {
       color: var(--text-muted) !important;
     }
+
     [data-theme="dark"] .materials-total-row span {
       color: var(--text-main) !important;
     }
@@ -463,7 +432,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       margin-top: 16px;
     }
 
-    /* ── Venue Address Dropdown ── */
+    /* Venue Address Dropdown */
     .venue-address-wrapper {
       position: relative;
       width: 100%;
@@ -527,7 +496,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       color: #38BDF8;
     }
 
-    /* ── Form Controls Design System Consistency ── */
+    /* Form Controls Design System Consistency */
     .content .form-control,
     .content input[type="text"],
     .content input[type="email"],
@@ -619,7 +588,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       opacity: 0.8;
     }
 
-    /* ── Dynamic Tables in Wizard Steps ── */
+    /* Dynamic Tables in Wizard Steps */
     .dynamic-table {
       border: 1px solid var(--border);
       border-radius: var(--radius-sm, 8px);
@@ -670,6 +639,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       gap: 12px;
       flex-wrap: wrap;
     }
+
     .total-participants-badge {
       display: inline-flex;
       align-items: center;
@@ -682,6 +652,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       padding: 6px 12px;
       border-radius: 6px;
     }
+
     .target-participants-scroll-box {
       border: 1px solid #e2e8f0;
       border-radius: 8px 8px 0 0;
@@ -691,17 +662,21 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       background: #ffffff;
       position: relative;
     }
+
     .target-participants-scroll-box::-webkit-scrollbar {
       width: 6px;
       height: 6px;
     }
+
     .target-participants-scroll-box::-webkit-scrollbar-thumb {
       background: #cbd5e1;
       border-radius: 3px;
     }
+
     .target-participants-scroll-box::-webkit-scrollbar-track {
       background: #f8fafc;
     }
+
     .target-participants-scroll-box table {
       width: 100%;
       border-collapse: separate;
@@ -709,6 +684,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       background: #ffffff;
       margin: 0;
     }
+
     .target-participants-scroll-box table th {
       background: #f8fafc !important;
       color: #475569 !important;
@@ -722,6 +698,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       top: 0;
       z-index: 5;
     }
+
     .target-participants-scroll-box table td {
       background: #ffffff;
       border-bottom: 1px solid #f1f5f9;
@@ -729,6 +706,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       vertical-align: middle;
       position: relative;
     }
+
     .target-participants-footer {
       display: flex;
       justify-content: space-between;
@@ -741,44 +719,53 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       font-size: 0.8rem;
       color: #64748b;
     }
+
     [data-theme="dark"] .target-participants-scroll-box {
       background: var(--bg-card, #0F1B2E) !important;
       border-color: var(--border, #1E2D45) !important;
     }
+
     [data-theme="dark"] .target-participants-scroll-box::-webkit-scrollbar-thumb {
       background: #334155;
     }
+
     [data-theme="dark"] .target-participants-scroll-box::-webkit-scrollbar-track {
       background: #0B1524;
     }
+
     [data-theme="dark"] .target-participants-scroll-box table {
       background: var(--bg-card, #0F1B2E) !important;
     }
+
     [data-theme="dark"] .target-participants-scroll-box table th {
       background: var(--bg-card-elevated, #15243C) !important;
       color: var(--text-secondary, #CBD5E1) !important;
       border-bottom-color: var(--border, #1E2D45) !important;
     }
+
     [data-theme="dark"] .target-participants-scroll-box table td {
       background: var(--bg-card, #0F1B2E) !important;
       border-bottom-color: var(--border, #1E2D45) !important;
     }
+
     [data-theme="dark"] .target-participants-footer {
       background: var(--bg-card-elevated, #15243C) !important;
       border-color: var(--border, #1E2D45) !important;
       color: var(--text-muted, #94A3B8) !important;
     }
+
     [data-theme="dark"] .part-num-badge {
       background: #1E2D45 !important;
       color: #94A3B8 !important;
     }
+
     [data-theme="dark"] .total-participants-badge {
       background: var(--bg-card-elevated, #15243C) !important;
       border-color: var(--border, #1E2D45) !important;
       color: var(--text-main, #F8FAFC) !important;
     }
 
-    /* ── Activity Evaluation and KPI Measurement Styles ── */
+    /* Activity Evaluation and KPI Measurement Styles */
     .kpi-component-card {
       background: #ffffff;
       border: 1px solid #e2e8f0;
@@ -786,18 +773,21 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       padding: 20px;
       transition: box-shadow 0.2s ease;
     }
+
     .kpi-component-card .dynamic-table {
       background: #ffffff !important;
       border: 1px solid #e2e8f0 !important;
       border-radius: 8px !important;
       overflow-x: auto;
     }
+
     .kpi-component-card .dynamic-table table {
       width: 100%;
       border-collapse: collapse;
       background: #ffffff !important;
       margin: 0;
     }
+
     .kpi-component-card .dynamic-table table th {
       background: #f8fafc !important;
       color: #475569 !important;
@@ -807,51 +797,61 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       padding: 10px 12px !important;
       text-transform: none !important;
     }
+
     .kpi-component-card .dynamic-table table td {
       background: #ffffff !important;
       border-bottom: 1px solid #f1f5f9 !important;
       padding: 8px 12px !important;
       vertical-align: middle;
     }
+
     .kpi-legend-card {
       background: #f8fafc;
       border: 1px solid #e2e8f0;
       border-radius: 8px;
       padding: 16px;
     }
+
     [data-theme="dark"] .kpi-component-card {
       background: var(--bg-card, #0F1B2E) !important;
       border-color: var(--border, #1E2D45) !important;
     }
+
     [data-theme="dark"] .kpi-component-card h3 {
       color: var(--text-main, #F8FAFC) !important;
     }
+
     [data-theme="dark"] .kpi-component-card .dynamic-table {
       background: var(--bg-card, #0F1B2E) !important;
       border-color: var(--border, #1E2D45) !important;
     }
+
     [data-theme="dark"] .kpi-component-card .dynamic-table table {
       background: var(--bg-card, #0F1B2E) !important;
     }
+
     [data-theme="dark"] .kpi-component-card .dynamic-table table th {
       background: var(--bg-card-elevated, #15243C) !important;
       color: var(--text-secondary, #CBD5E1) !important;
       border-bottom-color: var(--border, #1E2D45) !important;
     }
+
     [data-theme="dark"] .kpi-component-card .dynamic-table table td {
       background: var(--bg-card, #0F1B2E) !important;
       border-bottom-color: var(--border, #1E2D45) !important;
       color: var(--text-main, #F8FAFC) !important;
     }
+
     [data-theme="dark"] .kpi-legend-card {
       background: var(--bg-card-elevated, #15243C) !important;
       border-color: var(--border, #1E2D45) !important;
     }
+
     [data-theme="dark"] .kpi-legend-card div {
       color: var(--text-main, #F8FAFC) !important;
     }
 
-    /* ── Evaluation Tool styles ── */
+    /* Evaluation Tool styles */
     .eval-question-row {
       display: grid;
       grid-template-areas:
@@ -960,16 +960,20 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         grid-template-areas: "qtext qtype qcat qdel";
         grid-template-columns: 1fr 140px 240px auto;
       }
+
       .eval-question-row .eval-question-delete {
         width: auto;
       }
+
       .eval-delete-btn {
         padding: 6px 8px;
         border: none;
       }
+
       .eval-delete-btn:hover {
         background-color: #ffe8e8;
       }
+
       .eval-delete-btn .delete-text {
         display: none;
       }
@@ -981,16 +985,19 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       }
     }
 
-        @media (max-width: 768px) {
+    @media (max-width: 768px) {
+
       .form-grid,
       .form-grid.three {
         grid-template-columns: 1fr !important;
         gap: 12px !important;
       }
+
       .col-span-2,
       .col-span-3 {
         grid-column: span 1 !important;
       }
+
       .wizard-steps {
         display: grid !important;
         grid-template-columns: repeat(4, 1fr) !important;
@@ -1006,9 +1013,11 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         box-sizing: border-box !important;
         scrollbar-width: none !important;
       }
+
       .wizard-steps::-webkit-scrollbar {
         display: none !important;
       }
+
       .wizard-step {
         flex: none !important;
         width: 100% !important;
@@ -1030,30 +1039,38 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         box-sizing: border-box !important;
         border-radius: 0 !important;
       }
+
       .wizard-step:nth-child(4n) {
         border-right: none !important;
       }
+
       .wizard-step:nth-child(n+5) {
         border-bottom: none !important;
       }
+
       .wizard-step:nth-child(1) {
         border-top-left-radius: calc(var(--radius, 12px) - 1px) !important;
       }
+
       .wizard-step:nth-child(4) {
         border-top-right-radius: calc(var(--radius, 12px) - 1px) !important;
       }
+
       .wizard-step:nth-child(5) {
         border-bottom-left-radius: calc(var(--radius, 12px) - 1px) !important;
       }
+
       .wizard-step:nth-child(8) {
         border-bottom-right-radius: calc(var(--radius, 12px) - 1px) !important;
       }
+
       .wizard-step .step-num {
         width: 20px !important;
         height: 20px !important;
         font-size: 0.65rem !important;
         margin-bottom: 1px !important;
       }
+
       .proposal-layout-grid {
         grid-template-columns: 1fr !important;
       }
@@ -1064,13 +1081,15 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         flex-direction: column-reverse !important;
         gap: 10px !important;
       }
-      .nav-btns > div,
-      .nav-btns > div:last-child {
+
+      .nav-btns>div,
+      .nav-btns>div:last-child {
         width: 100% !important;
         display: flex !important;
         flex-direction: column !important;
         gap: 8px !important;
       }
+
       .nav-btns button,
       .nav-btns a.btn {
         width: 100% !important;
@@ -1078,9 +1097,11 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         justify-content: center !important;
         padding: 10px 16px !important;
       }
+
       #addCollaboratorForm {
         grid-template-columns: 1fr !important;
       }
+
       #addCollaboratorForm button {
         width: 100% !important;
       }
@@ -1090,11 +1111,13 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       .topbar .page-title {
         font-size: 0.90rem;
       }
+
       .card-header {
         flex-direction: column !important;
         align-items: flex-start !important;
         gap: 8px !important;
       }
+
       .card-header .btn {
         width: 100% !important;
       }
@@ -1106,6 +1129,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         padding: 6px 2px !important;
         font-size: 0.6rem !important;
       }
+
       .wizard-step .step-num {
         width: 20px !important;
         height: 20px !important;
@@ -1118,7 +1142,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       display: none;
     }
 
-    /* ── Mobile Responsive Refinements ── */
+    /* Mobile Responsive Refinements */
     @media (max-width: 767.98px) {
       #target-participants-scroll-box {
         overflow: visible !important;
@@ -1128,6 +1152,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         width: 100% !important;
         box-sizing: border-box !important;
       }
+
       #target-participants-scroll-box table {
         display: block !important;
         width: 100% !important;
@@ -1135,15 +1160,18 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         max-width: 100% !important;
         border: none !important;
       }
+
       #target-participants-scroll-box thead {
         display: none !important;
       }
+
       #target-participants-scroll-box tbody {
         display: flex !important;
         flex-direction: column !important;
         gap: 12px !important;
         width: 100% !important;
       }
+
       #target-participants-scroll-box tr.participant-row {
         display: grid !important;
         grid-template-columns: 28px 1fr 75px 32px !important;
@@ -1159,42 +1187,51 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         box-sizing: border-box !important;
         width: 100% !important;
       }
+
       #target-participants-scroll-box td {
         display: block !important;
         padding: 0 !important;
         border: none !important;
         background: transparent !important;
       }
+
       #target-participants-scroll-box td.part-row-num {
         grid-area: num !important;
       }
+
       #target-participants-scroll-box td:nth-child(2) {
         grid-area: sec !important;
       }
+
       #target-participants-scroll-box td:nth-child(3) {
         grid-area: cnt !important;
         width: auto !important;
       }
+
       #target-participants-scroll-box td:nth-child(4) {
         grid-area: tch !important;
         min-width: 0 !important;
         width: 100% !important;
       }
+
       #target-participants-scroll-box td:nth-child(5) {
         grid-area: del !important;
         text-align: right !important;
         width: auto !important;
       }
+
       [data-theme="dark"] #target-participants-scroll-box tr.participant-row {
         background: var(--bg-card, #0F1B2E) !important;
         border-color: var(--border, #1E2D45) !important;
       }
+
       .target-participants-footer {
         border-radius: 8px !important;
         border: 1px solid var(--border, #cbd5e1) !important;
         margin-top: 4px !important;
       }
-      /* ── Materials Table Universal Mobile Responsiveness (Zero Sideways Scroll) ── */
+
+      /* Materials Table Universal Mobile Responsiveness (Zero Sideways Scroll) */
       .materials-table,
       .dynamic-table:has(#materials-body) {
         overflow: visible !important;
@@ -1205,6 +1242,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         width: 100% !important;
         box-sizing: border-box !important;
       }
+
       .materials-table table,
       .dynamic-table:has(#materials-body) table {
         display: block !important;
@@ -1213,16 +1251,19 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         max-width: 100% !important;
         border: none !important;
       }
+
       .materials-table thead,
       .dynamic-table:has(#materials-body) thead {
         display: none !important;
       }
+
       #materials-body {
         display: flex !important;
         flex-direction: column !important;
         gap: 12px !important;
         width: 100% !important;
       }
+
       #materials-body tr {
         display: grid !important;
         grid-template-columns: repeat(12, 1fr) !important;
@@ -1234,24 +1275,28 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         box-sizing: border-box !important;
         width: 100% !important;
         position: relative !important;
-        box-shadow: 0 1px 4px rgba(0,0,0,0.03) !important;
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.03) !important;
       }
+
       #materials-body td {
         display: block !important;
         padding: 0 !important;
         border: none !important;
         background: transparent !important;
       }
+
       #materials-body td input,
       #materials-body td select {
         width: 100% !important;
         box-sizing: border-box !important;
       }
+
       /* Item 1: Item Name (spans columns 1-10 on row 1) */
       #materials-body td:nth-child(1) {
         grid-column: 1 / 11 !important;
         grid-row: 1 !important;
       }
+
       #materials-body td:nth-child(1)::before {
         content: "Item Name *" !important;
         font-size: 0.72rem !important;
@@ -1260,6 +1305,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         display: block !important;
         margin-bottom: 3px !important;
       }
+
       /* Item 8: Remove button (sits on columns 11-12 next to Item Name) */
       #materials-body td:nth-child(8) {
         grid-column: 11 / 13 !important;
@@ -1268,6 +1314,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         justify-content: flex-end !important;
         align-items: flex-end !important;
       }
+
       #materials-body td:nth-child(8) button {
         width: 36px !important;
         height: 36px !important;
@@ -1276,11 +1323,13 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         align-items: center !important;
         justify-content: center !important;
       }
+
       /* Item 2: Description (full width on row 2) */
       #materials-body td:nth-child(2) {
         grid-column: 1 / 13 !important;
         grid-row: 2 !important;
       }
+
       #materials-body td:nth-child(2)::before {
         content: "Description / Type" !important;
         font-size: 0.72rem !important;
@@ -1289,11 +1338,13 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         display: block !important;
         margin-bottom: 3px !important;
       }
+
       /* Item 4: Provider / Supplier (spans columns 1-8 ~67% on row 3) */
       #materials-body td:nth-child(4) {
         grid-column: 1 / 9 !important;
         grid-row: 3 !important;
       }
+
       #materials-body td:nth-child(4)::before {
         content: "Provider / Supplier *" !important;
         font-size: 0.72rem !important;
@@ -1302,11 +1353,13 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         display: block !important;
         margin-bottom: 3px !important;
       }
+
       /* Item 3: Quantity (spans columns 9-12 ~33% on row 3 - spacious!) */
       #materials-body td:nth-child(3) {
         grid-column: 9 / 13 !important;
         grid-row: 3 !important;
       }
+
       #materials-body td:nth-child(3)::before {
         content: "Qty *" !important;
         font-size: 0.72rem !important;
@@ -1316,11 +1369,13 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         margin-bottom: 3px !important;
         white-space: nowrap !important;
       }
+
       /* Item 5: Billing Unit (full width on row 4 - prevents "Fixed / Per Ite" clipping) */
       #materials-body td:nth-child(5) {
         grid-column: 1 / 13 !important;
         grid-row: 4 !important;
       }
+
       #materials-body td:nth-child(5)::before {
         content: "Billing Unit" !important;
         font-size: 0.72rem !important;
@@ -1329,11 +1384,13 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         display: block !important;
         margin-bottom: 3px !important;
       }
+
       /* Item 6: Rate (spans columns 1-6 ~50% on row 5) */
       #materials-body td:nth-child(6) {
         grid-column: 1 / 7 !important;
         grid-row: 5 !important;
       }
+
       #materials-body td:nth-child(6)::before {
         content: "Rate (₱)" !important;
         font-size: 0.72rem !important;
@@ -1343,11 +1400,13 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         margin-bottom: 3px !important;
         white-space: nowrap !important;
       }
+
       /* Item 7: Est. Cost (spans columns 7-12 ~50% on row 5 - spacious & single-line label!) */
       #materials-body td:nth-child(7) {
         grid-column: 7 / 13 !important;
         grid-row: 5 !important;
       }
+
       #materials-body td:nth-child(7)::before {
         content: "Est. Cost (₱)" !important;
         font-size: 0.72rem !important;
@@ -1357,10 +1416,12 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         margin-bottom: 3px !important;
         white-space: nowrap !important;
       }
+
       [data-theme="dark"] #materials-body tr {
         background: var(--bg-card, #0F1B2E) !important;
         border-color: var(--border, #1E2D45) !important;
       }
+
       .materials-total-row {
         justify-content: space-between !important;
         padding: 10px 14px !important;
@@ -1370,37 +1431,44 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         width: 100% !important;
         box-sizing: border-box !important;
       }
+
       [data-theme="dark"] .materials-total-row {
         background: var(--bg-card, #0F1B2E) !important;
         border-color: var(--border, #1E2D45) !important;
       }
+
       .target-participants-panel .card-header {
         flex-direction: column !important;
         align-items: stretch !important;
         gap: 10px !important;
       }
+
       .target-participants-controls {
         flex-direction: column !important;
         align-items: stretch !important;
         width: 100% !important;
         gap: 8px !important;
       }
+
       .target-participants-controls button,
       .target-participants-controls .total-participants-badge {
         width: 100% !important;
         justify-content: center !important;
         box-sizing: border-box !important;
       }
+
       .ai-guidance-toolbar {
         flex-direction: column !important;
         align-items: stretch !important;
         gap: 10px !important;
       }
+
       .ai-guidance-toolbar button {
         width: 100% !important;
         justify-content: center !important;
       }
-      /* ── AI Proposal Guidance Modal Universal Mobile Card Responsiveness ── */
+
+      /* AI Proposal Guidance Modal Universal Mobile Card Responsiveness */
       #aiProposalGuidanceModal #aiRightPanelActions {
         display: flex !important;
         width: 100% !important;
@@ -1408,6 +1476,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         gap: 6px !important;
         margin-top: 8px !important;
       }
+
       #aiProposalGuidanceModal #aiRightPanelActions button {
         flex: 1 1 auto !important;
         text-align: center !important;
@@ -1415,6 +1484,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         padding: 6px 8px !important;
         font-size: 0.72rem !important;
       }
+
       #aiProposalGuidanceModal .form-control {
         width: 100% !important;
         box-sizing: border-box !important;
@@ -1425,6 +1495,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       #aiProposalGuidanceModal #ai_preview_table_materials thead {
         display: none !important;
       }
+
       #aiProposalGuidanceModal #ai_preview_table_materials,
       #aiProposalGuidanceModal #ai_preview_table_materials tbody {
         display: flex !important;
@@ -1432,6 +1503,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         gap: 10px !important;
         width: 100% !important;
       }
+
       #aiProposalGuidanceModal #ai_preview_table_materials tbody tr {
         display: grid !important;
         grid-template-columns: repeat(12, 1fr) !important;
@@ -1443,10 +1515,12 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         box-sizing: border-box !important;
         width: 100% !important;
       }
+
       [data-theme="dark"] #aiProposalGuidanceModal #ai_preview_table_materials tbody tr {
         background: var(--aig-card-bg, #15243C) !important;
         border-color: var(--aig-border, #1E2D45) !important;
       }
+
       #aiProposalGuidanceModal #ai_preview_table_materials td {
         display: block !important;
         padding: 0 !important;
@@ -1455,6 +1529,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         width: auto !important;
         background: transparent !important;
       }
+
       #aiProposalGuidanceModal #ai_preview_table_materials td:nth-child(1) {
         grid-column: 1 / 9 !important;
         grid-row: 1 !important;
@@ -1463,6 +1538,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         color: var(--aig-text-main) !important;
         line-height: 1.3 !important;
       }
+
       #aiProposalGuidanceModal #ai_preview_table_materials td:nth-child(7) {
         grid-column: 9 / 13 !important;
         grid-row: 1 !important;
@@ -1471,6 +1547,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         font-weight: 700 !important;
         color: #0284C7 !important;
       }
+
       #aiProposalGuidanceModal #ai_preview_table_materials td:nth-child(2) {
         grid-column: 1 / 13 !important;
         grid-row: 2 !important;
@@ -1478,12 +1555,14 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         color: var(--aig-text-muted) !important;
         line-height: 1.35 !important;
       }
+
       #aiProposalGuidanceModal #ai_preview_table_materials td:nth-child(4) {
         grid-column: 1 / 8 !important;
         grid-row: 3 !important;
         display: flex !important;
         align-items: center !important;
       }
+
       #aiProposalGuidanceModal #ai_preview_table_materials td:nth-child(3) {
         grid-column: 8 / 13 !important;
         grid-row: 3 !important;
@@ -1495,12 +1574,14 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         align-items: center !important;
         gap: 4px !important;
       }
+
       #aiProposalGuidanceModal #ai_preview_table_materials td:nth-child(3)::before {
         content: "Qty: " !important;
         font-size: 0.72rem !important;
         color: var(--aig-text-muted) !important;
         font-weight: 500 !important;
       }
+
       #aiProposalGuidanceModal #ai_preview_table_materials td:nth-child(5) {
         grid-column: 1 / 7 !important;
         grid-row: 4 !important;
@@ -1510,11 +1591,13 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         align-items: center !important;
         gap: 4px !important;
       }
+
       #aiProposalGuidanceModal #ai_preview_table_materials td:nth-child(5)::before {
         content: "Unit: " !important;
         font-size: 0.70rem !important;
         font-weight: 600 !important;
       }
+
       #aiProposalGuidanceModal #ai_preview_table_materials td:nth-child(6) {
         grid-column: 7 / 13 !important;
         grid-row: 4 !important;
@@ -1526,6 +1609,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         align-items: center !important;
         gap: 4px !important;
       }
+
       #aiProposalGuidanceModal #ai_preview_table_materials td:nth-child(6)::before {
         content: "Rate: " !important;
         font-size: 0.70rem !important;
@@ -1536,6 +1620,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       #aiProposalGuidanceModal #edit_table_schedule thead {
         display: none !important;
       }
+
       #aiProposalGuidanceModal #edit_table_schedule,
       #aiProposalGuidanceModal #edit_table_schedule tbody {
         display: flex !important;
@@ -1543,6 +1628,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         gap: 10px !important;
         width: 100% !important;
       }
+
       #aiProposalGuidanceModal #edit_table_schedule tr.edit-schedule-row {
         display: grid !important;
         grid-template-columns: repeat(12, 1fr) !important;
@@ -1554,10 +1640,12 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         width: 100% !important;
         box-sizing: border-box !important;
       }
+
       [data-theme="dark"] #aiProposalGuidanceModal #edit_table_schedule tr.edit-schedule-row {
         background: var(--aig-card-bg, #15243C) !important;
         border-color: var(--aig-border, #1E2D45) !important;
       }
+
       #aiProposalGuidanceModal #edit_table_schedule td {
         display: block !important;
         padding: 0 !important;
@@ -1566,10 +1654,12 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         width: auto !important;
         background: transparent !important;
       }
+
       #aiProposalGuidanceModal #edit_table_schedule td:nth-child(1) {
         grid-column: 1 / 10 !important;
         grid-row: 1 !important;
       }
+
       #aiProposalGuidanceModal #edit_table_schedule td:nth-child(1)::before {
         content: "Time" !important;
         font-size: 0.70rem !important;
@@ -1578,6 +1668,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         display: block !important;
         margin-bottom: 2px !important;
       }
+
       #aiProposalGuidanceModal #edit_table_schedule td:nth-child(5) {
         grid-column: 10 / 13 !important;
         grid-row: 1 !important;
@@ -1585,6 +1676,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         justify-content: flex-end !important;
         align-items: flex-end !important;
       }
+
       #aiProposalGuidanceModal #edit_table_schedule td:nth-child(5) button {
         width: 32px !important;
         height: 32px !important;
@@ -1593,10 +1685,12 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         align-items: center !important;
         justify-content: center !important;
       }
+
       #aiProposalGuidanceModal #edit_table_schedule td:nth-child(2) {
         grid-column: 1 / 13 !important;
         grid-row: 2 !important;
       }
+
       #aiProposalGuidanceModal #edit_table_schedule td:nth-child(2)::before {
         content: "Program Segment *" !important;
         font-size: 0.70rem !important;
@@ -1605,10 +1699,12 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         display: block !important;
         margin-bottom: 2px !important;
       }
+
       #aiProposalGuidanceModal #edit_table_schedule td:nth-child(3) {
         grid-column: 1 / 13 !important;
         grid-row: 3 !important;
       }
+
       #aiProposalGuidanceModal #edit_table_schedule td:nth-child(3)::before {
         content: "Description" !important;
         font-size: 0.70rem !important;
@@ -1617,10 +1713,12 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         display: block !important;
         margin-bottom: 2px !important;
       }
+
       #aiProposalGuidanceModal #edit_table_schedule td:nth-child(4) {
         grid-column: 1 / 13 !important;
         grid-row: 4 !important;
       }
+
       #aiProposalGuidanceModal #edit_table_schedule td:nth-child(4)::before {
         content: "In-Charge (PIC)" !important;
         font-size: 0.70rem !important;
@@ -1634,6 +1732,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       #aiProposalGuidanceModal #edit_table_materials thead {
         display: none !important;
       }
+
       #aiProposalGuidanceModal #edit_table_materials,
       #aiProposalGuidanceModal #edit_table_materials tbody {
         display: flex !important;
@@ -1641,6 +1740,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         gap: 10px !important;
         width: 100% !important;
       }
+
       #aiProposalGuidanceModal #edit_table_materials tr.edit-mat-row {
         display: grid !important;
         grid-template-columns: repeat(12, 1fr) !important;
@@ -1652,10 +1752,12 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         width: 100% !important;
         box-sizing: border-box !important;
       }
+
       [data-theme="dark"] #aiProposalGuidanceModal #edit_table_materials tr.edit-mat-row {
         background: var(--aig-card-bg, #15243C) !important;
         border-color: var(--aig-border, #1E2D45) !important;
       }
+
       #aiProposalGuidanceModal #edit_table_materials td {
         display: block !important;
         padding: 0 !important;
@@ -1664,10 +1766,12 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         width: auto !important;
         background: transparent !important;
       }
+
       #aiProposalGuidanceModal #edit_table_materials td:nth-child(1) {
         grid-column: 1 / 10 !important;
         grid-row: 1 !important;
       }
+
       #aiProposalGuidanceModal #edit_table_materials td:nth-child(1)::before {
         content: "Item Name *" !important;
         font-size: 0.70rem !important;
@@ -1676,6 +1780,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         display: block !important;
         margin-bottom: 2px !important;
       }
+
       #aiProposalGuidanceModal #edit_table_materials td:nth-child(8) {
         grid-column: 10 / 13 !important;
         grid-row: 1 !important;
@@ -1683,6 +1788,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         justify-content: flex-end !important;
         align-items: flex-end !important;
       }
+
       #aiProposalGuidanceModal #edit_table_materials td:nth-child(8) button {
         width: 32px !important;
         height: 32px !important;
@@ -1691,10 +1797,12 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         align-items: center !important;
         justify-content: center !important;
       }
+
       #aiProposalGuidanceModal #edit_table_materials td:nth-child(2) {
         grid-column: 1 / 13 !important;
         grid-row: 2 !important;
       }
+
       #aiProposalGuidanceModal #edit_table_materials td:nth-child(2)::before {
         content: "Description" !important;
         font-size: 0.70rem !important;
@@ -1703,10 +1811,12 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         display: block !important;
         margin-bottom: 2px !important;
       }
+
       #aiProposalGuidanceModal #edit_table_materials td:nth-child(4) {
         grid-column: 1 / 9 !important;
         grid-row: 3 !important;
       }
+
       #aiProposalGuidanceModal #edit_table_materials td:nth-child(4)::before {
         content: "Provider / Supplier *" !important;
         font-size: 0.70rem !important;
@@ -1715,10 +1825,12 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         display: block !important;
         margin-bottom: 2px !important;
       }
+
       #aiProposalGuidanceModal #edit_table_materials td:nth-child(3) {
         grid-column: 9 / 13 !important;
         grid-row: 3 !important;
       }
+
       #aiProposalGuidanceModal #edit_table_materials td:nth-child(3)::before {
         content: "Qty *" !important;
         font-size: 0.70rem !important;
@@ -1727,10 +1839,12 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         display: block !important;
         margin-bottom: 2px !important;
       }
+
       #aiProposalGuidanceModal #edit_table_materials td:nth-child(5) {
         grid-column: 1 / 13 !important;
         grid-row: 4 !important;
       }
+
       #aiProposalGuidanceModal #edit_table_materials td:nth-child(5)::before {
         content: "Billing Unit" !important;
         font-size: 0.70rem !important;
@@ -1739,10 +1853,12 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         display: block !important;
         margin-bottom: 2px !important;
       }
+
       #aiProposalGuidanceModal #edit_table_materials td:nth-child(6) {
         grid-column: 1 / 7 !important;
         grid-row: 5 !important;
       }
+
       #aiProposalGuidanceModal #edit_table_materials td:nth-child(6)::before {
         content: "Rate (₱)" !important;
         font-size: 0.70rem !important;
@@ -1751,10 +1867,12 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         display: block !important;
         margin-bottom: 2px !important;
       }
+
       #aiProposalGuidanceModal #edit_table_materials td:nth-child(7) {
         grid-column: 7 / 13 !important;
         grid-row: 5 !important;
       }
+
       #aiProposalGuidanceModal #edit_table_materials td:nth-child(7)::before {
         content: "Est. Cost (₱)" !important;
         font-size: 0.70rem !important;
@@ -1768,6 +1886,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       #aiProposalGuidanceModal #edit_table_people thead {
         display: none !important;
       }
+
       #aiProposalGuidanceModal #edit_table_people,
       #aiProposalGuidanceModal #edit_table_people tbody {
         display: flex !important;
@@ -1775,6 +1894,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         gap: 10px !important;
         width: 100% !important;
       }
+
       #aiProposalGuidanceModal #edit_table_people tr.edit-people-row {
         display: grid !important;
         grid-template-columns: repeat(12, 1fr) !important;
@@ -1786,10 +1906,12 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         width: 100% !important;
         box-sizing: border-box !important;
       }
+
       [data-theme="dark"] #aiProposalGuidanceModal #edit_table_people tr.edit-people-row {
         background: var(--aig-card-bg, #15243C) !important;
         border-color: var(--aig-border, #1E2D45) !important;
       }
+
       #aiProposalGuidanceModal #edit_table_people td {
         display: block !important;
         padding: 0 !important;
@@ -1798,10 +1920,12 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         width: auto !important;
         background: transparent !important;
       }
+
       #aiProposalGuidanceModal #edit_table_people td:nth-child(1) {
         grid-column: 1 / 10 !important;
         grid-row: 1 !important;
       }
+
       #aiProposalGuidanceModal #edit_table_people td:nth-child(1)::before {
         content: "Role *" !important;
         font-size: 0.70rem !important;
@@ -1810,6 +1934,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         display: block !important;
         margin-bottom: 2px !important;
       }
+
       #aiProposalGuidanceModal #edit_table_people td:nth-child(4) {
         grid-column: 10 / 13 !important;
         grid-row: 1 !important;
@@ -1817,6 +1942,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         justify-content: flex-end !important;
         align-items: flex-end !important;
       }
+
       #aiProposalGuidanceModal #edit_table_people td:nth-child(4) button {
         width: 32px !important;
         height: 32px !important;
@@ -1825,10 +1951,12 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         align-items: center !important;
         justify-content: center !important;
       }
+
       #aiProposalGuidanceModal #edit_table_people td:nth-child(2) {
         grid-column: 1 / 8 !important;
         grid-row: 2 !important;
       }
+
       #aiProposalGuidanceModal #edit_table_people td:nth-child(2)::before {
         content: "Assigned Person *" !important;
         font-size: 0.70rem !important;
@@ -1837,10 +1965,12 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         display: block !important;
         margin-bottom: 2px !important;
       }
+
       #aiProposalGuidanceModal #edit_table_people td:nth-child(3) {
         grid-column: 8 / 13 !important;
         grid-row: 2 !important;
       }
+
       #aiProposalGuidanceModal #edit_table_people td:nth-child(3)::before {
         content: "Type" !important;
         font-size: 0.70rem !important;
@@ -1854,6 +1984,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       #aiProposalGuidanceModal #edit_table_faculty_tasks thead {
         display: none !important;
       }
+
       #aiProposalGuidanceModal #edit_table_faculty_tasks,
       #aiProposalGuidanceModal #edit_table_faculty_tasks tbody {
         display: flex !important;
@@ -1861,6 +1992,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         gap: 10px !important;
         width: 100% !important;
       }
+
       #aiProposalGuidanceModal #edit_table_faculty_tasks tr.edit-ft-row {
         display: grid !important;
         grid-template-columns: repeat(12, 1fr) !important;
@@ -1872,10 +2004,12 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         width: 100% !important;
         box-sizing: border-box !important;
       }
+
       [data-theme="dark"] #aiProposalGuidanceModal #edit_table_faculty_tasks tr.edit-ft-row {
         background: var(--aig-card-bg, #15243C) !important;
         border-color: var(--aig-border, #1E2D45) !important;
       }
+
       #aiProposalGuidanceModal #edit_table_faculty_tasks td {
         display: block !important;
         padding: 0 !important;
@@ -1884,10 +2018,12 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         width: auto !important;
         background: transparent !important;
       }
+
       #aiProposalGuidanceModal #edit_table_faculty_tasks td:nth-child(1) {
         grid-column: 1 / 10 !important;
         grid-row: 1 !important;
       }
+
       #aiProposalGuidanceModal #edit_table_faculty_tasks td:nth-child(1)::before {
         content: "Specific Task *" !important;
         font-size: 0.70rem !important;
@@ -1896,6 +2032,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         display: block !important;
         margin-bottom: 2px !important;
       }
+
       #aiProposalGuidanceModal #edit_table_faculty_tasks td:nth-child(5) {
         grid-column: 10 / 13 !important;
         grid-row: 1 !important;
@@ -1903,6 +2040,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         justify-content: flex-end !important;
         align-items: flex-end !important;
       }
+
       #aiProposalGuidanceModal #edit_table_faculty_tasks td:nth-child(5) button {
         width: 32px !important;
         height: 32px !important;
@@ -1911,10 +2049,12 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         align-items: center !important;
         justify-content: center !important;
       }
+
       #aiProposalGuidanceModal #edit_table_faculty_tasks td:nth-child(2) {
         grid-column: 1 / 13 !important;
         grid-row: 2 !important;
       }
+
       #aiProposalGuidanceModal #edit_table_faculty_tasks td:nth-child(2)::before {
         content: "Contribution / Deliverable" !important;
         font-size: 0.70rem !important;
@@ -1923,10 +2063,12 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         display: block !important;
         margin-bottom: 2px !important;
       }
+
       #aiProposalGuidanceModal #edit_table_faculty_tasks td:nth-child(3) {
         grid-column: 1 / 7 !important;
         grid-row: 3 !important;
       }
+
       #aiProposalGuidanceModal #edit_table_faculty_tasks td:nth-child(3)::before {
         content: "Faculty Role" !important;
         font-size: 0.70rem !important;
@@ -1935,10 +2077,12 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         display: block !important;
         margin-bottom: 2px !important;
       }
+
       #aiProposalGuidanceModal #edit_table_faculty_tasks td:nth-child(4) {
         grid-column: 7 / 13 !important;
         grid-row: 3 !important;
       }
+
       #aiProposalGuidanceModal #edit_table_faculty_tasks td:nth-child(4)::before {
         content: "Due Date" !important;
         font-size: 0.70rem !important;
@@ -1952,6 +2096,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       #aiProposalGuidanceModal #edit_table_evaluation_kpi thead {
         display: none !important;
       }
+
       #aiProposalGuidanceModal #edit_table_evaluation_kpi,
       #aiProposalGuidanceModal #edit_table_evaluation_kpi tbody {
         display: flex !important;
@@ -1959,6 +2104,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         gap: 10px !important;
         width: 100% !important;
       }
+
       #aiProposalGuidanceModal #edit_table_evaluation_kpi tr.edit-kpi-row {
         display: grid !important;
         grid-template-columns: repeat(12, 1fr) !important;
@@ -1970,10 +2116,12 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         width: 100% !important;
         box-sizing: border-box !important;
       }
+
       [data-theme="dark"] #aiProposalGuidanceModal #edit_table_evaluation_kpi tr.edit-kpi-row {
         background: var(--aig-card-bg, #15243C) !important;
         border-color: var(--aig-border, #1E2D45) !important;
       }
+
       #aiProposalGuidanceModal #edit_table_evaluation_kpi td {
         display: block !important;
         padding: 0 !important;
@@ -1982,10 +2130,12 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         width: auto !important;
         background: transparent !important;
       }
+
       #aiProposalGuidanceModal #edit_table_evaluation_kpi td:nth-child(1) {
         grid-column: 1 / 10 !important;
         grid-row: 1 !important;
       }
+
       #aiProposalGuidanceModal #edit_table_evaluation_kpi td:nth-child(1)::before {
         content: "Evaluation Indicator *" !important;
         font-size: 0.70rem !important;
@@ -1994,6 +2144,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         display: block !important;
         margin-bottom: 2px !important;
       }
+
       #aiProposalGuidanceModal #edit_table_evaluation_kpi td:nth-child(4) {
         grid-column: 10 / 13 !important;
         grid-row: 1 !important;
@@ -2001,6 +2152,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         justify-content: flex-end !important;
         align-items: flex-end !important;
       }
+
       #aiProposalGuidanceModal #edit_table_evaluation_kpi td:nth-child(4) button {
         width: 32px !important;
         height: 32px !important;
@@ -2009,10 +2161,12 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         align-items: center !important;
         justify-content: center !important;
       }
+
       #aiProposalGuidanceModal #edit_table_evaluation_kpi td:nth-child(2) {
         grid-column: 1 / 13 !important;
         grid-row: 2 !important;
       }
+
       #aiProposalGuidanceModal #edit_table_evaluation_kpi td:nth-child(2)::before {
         content: "Measurable Target *" !important;
         font-size: 0.70rem !important;
@@ -2021,10 +2175,12 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         display: block !important;
         margin-bottom: 2px !important;
       }
+
       #aiProposalGuidanceModal #edit_table_evaluation_kpi td:nth-child(3) {
         grid-column: 1 / 13 !important;
         grid-row: 3 !important;
       }
+
       #aiProposalGuidanceModal #edit_table_evaluation_kpi td:nth-child(3)::before {
         content: "Evaluation Method" !important;
         font-size: 0.70rem !important;
@@ -2033,7 +2189,8 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         display: block !important;
         margin-bottom: 2px !important;
       }
-      /* ── People & Manpower Universal Mobile Card Responsiveness (Zero Sideways Scroll) ── */
+
+      /* People & Manpower Universal Mobile Card Responsiveness (Zero Sideways Scroll) */
       .manpower-table,
       .dynamic-table:has(#manpower-body) {
         overflow: visible !important;
@@ -2044,6 +2201,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         width: 100% !important;
         box-sizing: border-box !important;
       }
+
       .manpower-table table,
       .dynamic-table:has(#manpower-body) table {
         display: block !important;
@@ -2052,16 +2210,19 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         max-width: 100% !important;
         border: none !important;
       }
+
       .manpower-table thead,
       .dynamic-table:has(#manpower-body) thead {
         display: none !important;
       }
+
       #manpower-body {
         display: flex !important;
         flex-direction: column !important;
         gap: 12px !important;
         width: 100% !important;
       }
+
       #manpower-body tr {
         display: grid !important;
         grid-template-columns: repeat(12, 1fr) !important;
@@ -2073,12 +2234,14 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         box-sizing: border-box !important;
         width: 100% !important;
         position: relative !important;
-        box-shadow: 0 1px 4px rgba(0,0,0,0.03) !important;
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.03) !important;
       }
+
       [data-theme="dark"] #manpower-body tr {
         background: var(--bg-card, #0F1B2E) !important;
         border-color: var(--border, #1E2D45) !important;
       }
+
       #manpower-body td {
         display: block !important;
         padding: 0 !important;
@@ -2086,17 +2249,20 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         background: transparent !important;
         min-width: 0 !important;
       }
+
       #manpower-body td input,
       #manpower-body td select {
         width: 100% !important;
         box-sizing: border-box !important;
         min-width: 0 !important;
       }
+
       /* Item 1: Role / Position (spans columns 1-10 on row 1) */
       #manpower-body td:nth-child(1) {
         grid-column: 1 / 11 !important;
         grid-row: 1 !important;
       }
+
       #manpower-body td:nth-child(1)::before {
         content: "Role / Position *" !important;
         font-size: 0.72rem !important;
@@ -2105,6 +2271,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         display: block !important;
         margin-bottom: 3px !important;
       }
+
       /* Item 5: Remove button (sits on columns 11-12 next to Role) */
       #manpower-body td:nth-child(5) {
         grid-column: 11 / 13 !important;
@@ -2113,6 +2280,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         justify-content: flex-end !important;
         align-items: flex-end !important;
       }
+
       #manpower-body td:nth-child(5) button {
         width: 36px !important;
         height: 36px !important;
@@ -2121,11 +2289,13 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         align-items: center !important;
         justify-content: center !important;
       }
+
       /* Item 2: Person in Charge (full width on row 2) */
       #manpower-body td:nth-child(2) {
         grid-column: 1 / 13 !important;
         grid-row: 2 !important;
       }
+
       #manpower-body td:nth-child(2)::before {
         content: "Person in Charge *" !important;
         font-size: 0.72rem !important;
@@ -2134,11 +2304,13 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         display: block !important;
         margin-bottom: 3px !important;
       }
+
       /* Item 3: Type (spans columns 1-6 ~50% on row 3) */
       #manpower-body td:nth-child(3) {
         grid-column: 1 / 7 !important;
         grid-row: 3 !important;
       }
+
       #manpower-body td:nth-child(3)::before {
         content: "Type *" !important;
         font-size: 0.72rem !important;
@@ -2147,11 +2319,13 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         display: block !important;
         margin-bottom: 3px !important;
       }
+
       /* Item 4: Members Supervised (spans columns 7-12 ~50% on row 3) */
       #manpower-body td:nth-child(4) {
         grid-column: 7 / 13 !important;
         grid-row: 3 !important;
       }
+
       #manpower-body td:nth-child(4)::before {
         content: "Members Supervised *" !important;
         font-size: 0.72rem !important;
@@ -2161,36 +2335,42 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         margin-bottom: 3px !important;
         white-space: nowrap !important;
       }
+
       /* Panel 5 Header & Controls Mobile Responsiveness */
       #panel-5 .card-header {
         flex-direction: column !important;
         align-items: stretch !important;
         gap: 10px !important;
       }
-      #panel-5 .card-header > div,
+
+      #panel-5 .card-header>div,
       .manpower-header-controls {
         flex-direction: column !important;
         align-items: stretch !important;
         width: 100% !important;
         gap: 8px !important;
       }
+
       #panel-5 .card-header button,
       .manpower-header-controls button {
         width: 100% !important;
         justify-content: center !important;
         box-sizing: border-box !important;
       }
-      .manpower-summary-wrap > div:first-child {
+
+      .manpower-summary-wrap>div:first-child {
         flex-direction: column !important;
         align-items: stretch !important;
         gap: 8px !important;
       }
-      .manpower-summary-wrap > div:first-child > div {
+
+      .manpower-summary-wrap>div:first-child>div {
         width: 100% !important;
         box-sizing: border-box !important;
         text-align: center !important;
       }
-      /* ── Manpower Summary Responsive Mobile Table (Clean Scrollable Layout with Sticky Role Column) ── */
+
+      /* Manpower Summary Responsive Mobile Table (Clean Scrollable Layout with Sticky Role Column) */
       .manpower-summary-wrap .dynamic-table {
         overflow-x: auto !important;
         -webkit-overflow-scrolling: touch !important;
@@ -2203,14 +2383,17 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         box-sizing: border-box !important;
         margin: 0 !important;
       }
+
       [data-theme="dark"] .manpower-summary-wrap .dynamic-table {
         background: var(--bg-card, #1E293B) !important;
         border-color: var(--border, #334155) !important;
       }
+
       /* Hide pagination controls in table mode */
       .mp-pagination-wrap {
         display: none !important;
       }
+
       #manpower-summary-table {
         display: table !important;
         width: 100% !important;
@@ -2221,21 +2404,26 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         background: var(--bg-card, #ffffff) !important;
         margin: 0 !important;
       }
+
       [data-theme="dark"] #manpower-summary-table {
         background: var(--bg-card, #1E293B) !important;
       }
+
       #manpower-summary-table thead {
         display: table-header-group !important;
       }
+
       #manpower-summary-table thead tr {
         display: table-row !important;
         background: var(--bg-card-elevated, #f8fafc) !important;
         border-bottom: 1px solid var(--border, #cbd5e1) !important;
       }
+
       [data-theme="dark"] #manpower-summary-table thead tr {
         background: #1e293b !important;
         border-color: var(--border, #334155) !important;
       }
+
       #manpower-summary-table th {
         display: table-cell !important;
         padding: 10px 12px !important;
@@ -2250,11 +2438,13 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         word-break: normal !important;
         text-align: center !important;
       }
+
       [data-theme="dark"] #manpower-summary-table th {
         background: #1e293b !important;
         color: #94a3b8 !important;
         border-color: var(--border, #334155) !important;
       }
+
       #manpower-summary-table th:first-child {
         text-align: left !important;
         position: sticky !important;
@@ -2264,24 +2454,30 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         box-shadow: 2px 0 5px rgba(0, 0, 0, 0.05) !important;
         min-width: 140px !important;
       }
+
       [data-theme="dark"] #manpower-summary-table th:first-child {
         background: #1e293b !important;
         box-shadow: 2px 0 5px rgba(0, 0, 0, 0.3) !important;
       }
+
       #manpower-summary-table tbody {
         display: table-row-group !important;
         background: var(--bg-card, #ffffff) !important;
       }
+
       [data-theme="dark"] #manpower-summary-table tbody {
         background: var(--bg-card, #1E293B) !important;
       }
+
       .mp-summary-row {
         display: table-row !important;
         background: var(--bg-card, #ffffff) !important;
       }
+
       [data-theme="dark"] .mp-summary-row {
         background: var(--bg-card, #1E293B) !important;
       }
+
       #manpower-summary-table td {
         display: table-cell !important;
         padding: 10px 12px !important;
@@ -2293,10 +2489,12 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         vertical-align: middle !important;
         text-align: center !important;
       }
+
       [data-theme="dark"] #manpower-summary-table td {
         color: #f1f5f9 !important;
         border-color: var(--border, #334155) !important;
       }
+
       .mp-cell-role {
         position: sticky !important;
         left: 0 !important;
@@ -2308,19 +2506,23 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         color: var(--text-main, #1e293b) !important;
         min-width: 140px !important;
       }
+
       [data-theme="dark"] .mp-cell-role {
         background: var(--bg-card, #1E293B) !important;
         color: #f1f5f9 !important;
         box-shadow: 2px 0 5px rgba(0, 0, 0, 0.3) !important;
       }
+
       .mp-cell-total {
         font-weight: 700 !important;
         color: var(--sti-blue, #0284c7) !important;
         text-align: center !important;
       }
+
       [data-theme="dark"] .mp-cell-total {
         color: #38bdf8 !important;
       }
+
       /* Remove before pseudo elements from cards */
       .mp-cell-fac::before,
       .mp-cell-staff::before,
@@ -2333,22 +2535,27 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         content: none !important;
         display: none !important;
       }
+
       #manpower-summary-table tfoot {
         display: table-footer-group !important;
         background: var(--bg-card, #ffffff) !important;
       }
+
       [data-theme="dark"] #manpower-summary-table tfoot {
         background: var(--bg-card, #1E293B) !important;
       }
+
       #manpower-summary-foot tr {
         display: table-row !important;
         background: var(--bg-card, #ffffff) !important;
         border-top: 2px solid var(--border, #cbd5e1) !important;
       }
+
       [data-theme="dark"] #manpower-summary-foot tr {
         background: var(--bg-card, #1E293B) !important;
         border-color: var(--border, #334155) !important;
       }
+
       #manpower-summary-foot td {
         display: table-cell !important;
         padding: 10px 12px !important;
@@ -2362,10 +2569,12 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         vertical-align: middle !important;
         text-align: center !important;
       }
+
       [data-theme="dark"] #manpower-summary-foot td {
         color: #f1f5f9 !important;
         border-color: var(--border, #334155) !important;
       }
+
       #manpower-summary-foot td:first-child {
         position: sticky !important;
         left: 0 !important;
@@ -2376,21 +2585,26 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         font-weight: 700 !important;
         min-width: 140px !important;
       }
+
       [data-theme="dark"] #manpower-summary-foot td:first-child {
         background: var(--bg-card, #1E293B) !important;
         color: #f1f5f9 !important;
         box-shadow: 2px 0 5px rgba(0, 0, 0, 0.3) !important;
       }
+
       #mp-sum-total {
         font-weight: 800 !important;
         color: var(--sti-blue, #0284c7) !important;
       }
+
       [data-theme="dark"] #mp-sum-total {
         color: #38bdf8 !important;
       }
+
       .mp-summary-empty {
         display: table-row !important;
       }
+
       .mp-summary-empty td {
         display: table-cell !important;
         text-align: center !important;
@@ -2399,7 +2613,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         color: var(--text-muted, #64748b) !important;
       }
 
-      /* ── Key Performance Indicators Mobile Pagination & Card Layout ── */
+      /* Key Performance Indicators Mobile Pagination & Card Layout */
       .kpi-pagination-wrap {
         display: flex !important;
         flex-direction: column !important;
@@ -2409,6 +2623,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         box-sizing: border-box !important;
         margin-bottom: 12px !important;
       }
+
       .kpi-pag-row {
         display: flex !important;
         align-items: center !important;
@@ -2421,10 +2636,12 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         box-sizing: border-box !important;
         width: 100% !important;
       }
+
       [data-theme="dark"] .kpi-pag-row {
         background: var(--bg-card, #1E293B) !important;
         border-color: var(--border, #334155) !important;
       }
+
       .kpi-pag-prev,
       .kpi-pag-next {
         padding: 6px 14px !important;
@@ -2438,25 +2655,30 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         color: var(--text-main, #1e293b) !important;
         cursor: pointer !important;
       }
+
       [data-theme="dark"] .kpi-pag-prev,
       [data-theme="dark"] .kpi-pag-next {
         border-color: var(--border, #334155) !important;
         color: #f1f5f9 !important;
       }
+
       .kpi-pag-prev:disabled,
       .kpi-pag-next:disabled {
         opacity: 0.45 !important;
         cursor: not-allowed !important;
       }
+
       .kpi-pag-indicator {
         font-size: 0.88rem !important;
         font-weight: 700 !important;
         color: var(--text-main, #1e293b) !important;
         text-align: center !important;
       }
+
       [data-theme="dark"] .kpi-pag-indicator {
         color: #f1f5f9 !important;
       }
+
       .kpi-pag-pills {
         display: flex !important;
         align-items: center !important;
@@ -2467,15 +2689,18 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         box-sizing: border-box !important;
         padding: 2px 0 !important;
       }
+
       .kpi-pag-pills-label {
         font-size: 0.78rem !important;
         font-weight: 600 !important;
         color: var(--text-muted, #64748b) !important;
         margin-right: 2px !important;
       }
+
       [data-theme="dark"] .kpi-pag-pills-label {
         color: #94a3b8 !important;
       }
+
       .kpi-pag-dot {
         width: 30px !important;
         height: 30px !important;
@@ -2492,22 +2717,26 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         transition: all 0.15s ease !important;
         padding: 0 !important;
       }
+
       .kpi-pag-dot.active {
         background: var(--sti-blue, #0284c7) !important;
         color: #ffffff !important;
         border-color: var(--sti-blue, #0284c7) !important;
         box-shadow: 0 1px 4px rgba(2, 132, 199, 0.4) !important;
       }
+
       [data-theme="dark"] .kpi-pag-dot {
         background: var(--bg-card, #1E293B) !important;
         border-color: var(--border, #334155) !important;
         color: #cbd5e1 !important;
       }
+
       [data-theme="dark"] .kpi-pag-dot.active {
         background: #38bdf8 !important;
         color: #0f172a !important;
         border-color: #38bdf8 !important;
       }
+
       .kpi-pag-add-pill {
         padding: 4px 10px !important;
         border-radius: 20px !important;
@@ -2521,6 +2750,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         align-items: center !important;
         gap: 4px !important;
       }
+
       [data-theme="dark"] .kpi-pag-add-pill {
         border-color: #38bdf8 !important;
         color: #38bdf8 !important;
@@ -2536,6 +2766,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         overflow: visible !important;
         width: 100% !important;
       }
+
       #kpi-table-card table,
       .dynamic-table:has(#kpi-body) table {
         display: block !important;
@@ -2544,10 +2775,12 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         border: none !important;
         background: transparent !important;
       }
+
       #kpi-table-card thead,
       .dynamic-table:has(#kpi-body) thead {
         display: none !important;
       }
+
       #kpi-body {
         display: flex !important;
         flex-direction: column !important;
@@ -2575,6 +2808,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         width: 100% !important;
         max-width: 100% !important;
       }
+
       [data-theme="dark"] #kpi-body tr {
         background: var(--bg-card, #1E293B) !important;
         border-color: var(--border, #334155) !important;
@@ -2584,6 +2818,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       #kpi-body tr.kpi-card-hidden {
         display: none !important;
       }
+
       #kpi-body tr.kpi-card-active {
         display: grid !important;
       }
@@ -2603,6 +2838,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         align-items: center !important;
         width: auto !important;
       }
+
       .kpi-mobile-num {
         display: inline-flex !important;
         align-items: center !important;
@@ -2614,6 +2850,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         font-weight: 700 !important;
         letter-spacing: 0.3px !important;
       }
+
       [data-theme="dark"] .kpi-mobile-num {
         background: rgba(56, 189, 248, 0.15) !important;
         color: #38bdf8 !important;
@@ -2626,6 +2863,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         align-items: center !important;
         width: auto !important;
       }
+
       .kpi-cell-action .btn-delete-kpi {
         padding: 4px 10px !important;
         font-size: 0.85rem !important;
@@ -2640,6 +2878,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         justify-content: center !important;
         cursor: pointer !important;
       }
+
       [data-theme="dark"] .kpi-cell-action .btn-delete-kpi {
         color: #f87171 !important;
         border-color: #7f1d1d !important;
@@ -2648,9 +2887,11 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       .kpi-cell-indicator {
         grid-area: ind !important;
       }
+
       .kpi-cell-target {
         grid-area: target !important;
       }
+
       .kpi-cell-method {
         grid-area: method !important;
       }
@@ -2663,6 +2904,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         margin-bottom: 5px !important;
         line-height: 1.2 !important;
       }
+
       [data-theme="dark"] .kpi-mobile-lbl {
         color: #94a3b8 !important;
       }
@@ -2675,15 +2917,17 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         box-sizing: border-box !important;
         padding: 8px 12px !important;
       }
+
       .topbar-right {
         gap: 6px !important;
       }
+
       .topbar-right #offlineSyncBadge {
         display: none !important;
       }
     }
 
-    /* ── AI Evaluation Tool Side Panel ── */
+    /* AI Evaluation Tool Side Panel */
     .proposal-eval-side-panel {
       position: sticky;
       top: 90px;
@@ -2856,7 +3100,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
     }
 
     .eval-question-card:hover {
-      box-shadow: 0 4px 12px rgba(0,0,0,0.06);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
       border-color: var(--sti-blue);
     }
 
@@ -2920,7 +3164,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
 
     [data-theme="dark"] .eval-question-card:hover {
       border-color: var(--sti-blue-hover, #38bdf8) !important;
-      box-shadow: 0 4px 12px rgba(0,0,0,0.3) !important;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3) !important;
     }
 
     [data-theme="dark"] .badge-type-rating {
@@ -2953,7 +3197,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       color: #f87171 !important;
     }
 
-    /* ── Proposal Step 9 Conflict Banner ── */
+    /* Proposal Step 9 Conflict Banner */
     [data-theme="dark"] #scheduleConflictBannerStep9 {
       background: rgba(220, 38, 38, 0.12) !important;
       border-color: rgba(220, 38, 38, 0.3) !important;
@@ -2961,11 +3205,11 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       color: #fca5a5 !important;
     }
 
-    [data-theme="dark"] #scheduleConflictBannerStep9 .scu-alt-wrap > div:first-child {
+    [data-theme="dark"] #scheduleConflictBannerStep9 .scu-alt-wrap>div:first-child {
       color: #fca5a5 !important;
     }
 
-    /* ── Modals Consistency ── */
+    /* Modals Consistency */
     [data-theme="dark"] #previewModal .modal-content {
       background: var(--bg-card, #0F1B2E) !important;
       border-color: var(--border, #1E2D45) !important;
@@ -2980,7 +3224,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       color: var(--text-main, #F8FAFC) !important;
     }
 
-    [data-theme="dark"] #previewModal .modal-body > div:nth-child(2) {
+    [data-theme="dark"] #previewModal .modal-body>div:nth-child(2) {
       background: var(--bg-card-elevated, #15243C) !important;
       border-color: var(--border, #1E2D45) !important;
     }
@@ -2989,12 +3233,12 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       color: var(--text-main, #F8FAFC) !important;
     }
 
-    [data-theme="dark"] #preview-questions-list > div {
+    [data-theme="dark"] #preview-questions-list>div {
       background: var(--bg-card-elevated, #15243C) !important;
       border-color: var(--border, #1E2D45) !important;
     }
 
-    [data-theme="dark"] #preview-questions-list > div > div:first-child {
+    [data-theme="dark"] #preview-questions-list>div>div:first-child {
       color: var(--text-main, #F8FAFC) !important;
     }
 
@@ -3012,7 +3256,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       background: var(--bg-base, #070E18) !important;
     }
 
-    [data-theme="dark"] #scheduleConflictModal .modal-body > div {
+    [data-theme="dark"] #scheduleConflictModal .modal-body>div {
       background: var(--bg-card, #0F1B2E) !important;
       border-color: var(--border, #1E2D45) !important;
     }
@@ -3020,24 +3264,71 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
     [data-theme="dark"] #scheduleConflictModal .modal-footer {
       background: var(--bg-card, #0F1B2E) !important;
     }
+
     [data-theme="dark"] #scheduleConflictModal #scuConfTitle {
       color: #F8FAFC !important;
     }
+
     [data-theme="dark"] #scheduleConflictModal [style*="color: #4a5568"],
     [data-theme="dark"] #scheduleConflictModal [style*="color:#4a5568"] {
       color: #CBD5E1 !important;
     }
+
     [data-theme="dark"] #scheduleConflictModal .modal-body div[style*="background: #fff"],
     [data-theme="dark"] #scheduleConflictModal .modal-body div[style*="background:#fff"] {
       background: var(--bg-card, #0F1B2E) !important;
       border-color: var(--border, #1E2D45) !important;
       color: var(--text-main, #F8FAFC) !important;
     }
+
     [data-theme="dark"] #scheduleConflictModal .modal-footer {
       background: var(--bg-card, #0F1B2E) !important;
       border-top: 1px solid var(--border, #1E2D45) !important;
     }
-    </style>
+
+    #scheduleConflictModal .scu-alt-item {
+      background: var(--bg-card, #ffffff);
+      border-color: var(--border, #e2e8f0) !important;
+      color: var(--text-main, #1e293b);
+    }
+
+    #scheduleConflictModal .scu-alt-item.scu-alt-selected {
+      background: rgba(2, 132, 199, 0.08) !important;
+      border-color: #0284c7 !important;
+    }
+
+    #scheduleConflictModal .scu-alt-title {
+      color: var(--text-main, #0f172a);
+    }
+
+    #scheduleConflictModal .scu-alt-venue {
+      color: var(--text-main, #334155);
+    }
+
+    #scheduleConflictModal .scu-alt-reason {
+      color: var(--text-muted, #64748b);
+    }
+
+    [data-theme="dark"] #scheduleConflictModal .scu-alt-item {
+      background: var(--bg-base, #070E18);
+      border-color: var(--border, #1E2D45) !important;
+      color: #F8FAFC;
+    }
+
+    [data-theme="dark"] #scheduleConflictModal .scu-alt-item.scu-alt-selected {
+      background: rgba(56, 189, 248, 0.14) !important;
+      border-color: #38BDF8 !important;
+    }
+
+    [data-theme="dark"] #scheduleConflictModal .scu-alt-title,
+    [data-theme="dark"] #scheduleConflictModal .scu-alt-venue {
+      color: #F8FAFC !important;
+    }
+
+    [data-theme="dark"] #scheduleConflictModal .scu-alt-reason {
+      color: #CBD5E1 !important;
+    }
+  </style>
   <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/floorplan.css?v=<?= filemtime(__DIR__ . '/../assets/css/floorplan.css') ?>">
 </head>
 
@@ -3077,6 +3368,10 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       <?php elseif (isset($_GET['error']) && $_GET['error'] === 'invalid_time'): ?>
         <div class="alert alert-danger" style="margin-bottom:20px; border-left:6px solid #dc3545; background:#fff5f5; color:#742a2a; border-radius:8px; padding:16px 20px; border:1px solid #feb2b2;">
           <strong>⚠️ Invalid Time:</strong> End time must be later than the start time. Overnight activities are not supported.
+        </div>
+      <?php elseif (isset($_GET['error']) && $_GET['error'] === 'out_of_hours'): ?>
+        <div class="alert alert-danger" style="margin-bottom:20px; border-left:6px solid #dc3545; background:#fff5f5; color:#742a2a; border-radius:8px; padding:16px 20px; border:1px solid #feb2b2;">
+          <strong>⚠️ Outside Allowed Hours:</strong> Events must be scheduled between 6:00 AM and 8:00 PM.
         </div>
       <?php elseif (isset($_GET['error']) && $_GET['error'] === 'missing_time'): ?>
         <div class="alert alert-danger" style="margin-bottom:20px; border-left:6px solid #dc3545; background:#fff5f5; color:#742a2a; border-radius:8px; padding:16px 20px; border:1px solid #feb2b2;">
@@ -3126,6 +3421,18 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         <div class="alert alert-danger" style="margin-bottom:20px; border-left:6px solid #dc3545; background:#fff5f5; color:#742a2a; border-radius:8px; padding:16px 20px; border:1px solid #feb2b2;">
           <strong>⚠️ Rule Validation Check Failed:</strong> One or more required proposal sections are incomplete or have formatting issues. Please review highlighted fields in red before submitting.
         </div>
+      <?php elseif (isset($_GET['error']) && $_GET['error'] === 'missing_semester'): ?>
+        <div class="alert alert-danger" style="margin-bottom:20px; border-left:6px solid #dc3545; background:#fff5f5; color:#742a2a; border-radius:8px; padding:16px 20px; border:1px solid #feb2b2;">
+          <strong>⚠️ Semester Required:</strong> Please select a valid Semester (1st Semester or 2nd Semester) in Step 1 before submitting your proposal.
+        </div>
+      <?php elseif (isset($_GET['error']) && $_GET['error'] === 'invalid_semester_date'): ?>
+        <div class="alert alert-danger" style="margin-bottom:20px; border-left:6px solid #dc3545; background:#fff5f5; color:#742a2a; border-radius:8px; padding:16px 20px; border:1px solid #feb2b2;">
+          <strong>⚠️ Date Outside Selected Semester:</strong> The Event Date and End Date must fall within the months of your selected Semester (Aug–Dec for 1st Semester, Jan–June for 2nd Semester).
+        </div>
+      <?php elseif (isset($_GET['error']) && $_GET['error'] === 'missing_source'): ?>
+        <div class="alert alert-danger" style="margin-bottom:20px; border-left:6px solid #dc3545; background:#fff5f5; color:#742a2a; border-radius:8px; padding:16px 20px; border:1px solid #feb2b2;">
+          <strong>⚠️ Headed By Required:</strong> Please select who heads the activity (Student Organization or Faculty) in Step 1 before submitting your proposal.
+        </div>
       <?php elseif (isset($_GET['error']) && $_GET['error'] === 'invalid_faculty_assignment'): ?>
         <div class="alert alert-danger" style="margin-bottom:20px; border-left:6px solid #dc3545; background:#fff5f5; color:#742a2a; border-radius:8px; padding:16px 20px; border:1px solid #feb2b2;">
           <strong>⚠️ Invalid Faculty Assignment:</strong> One of the assigned faculty members in Committee Tasks does not exist or is inactive. Please select a valid faculty member.
@@ -3136,19 +3443,31 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         </div>
       <?php endif; ?>
 
-      <!-- Active Collaborators Staging Banner (visible when collaborators workflow is chosen) -->
-      <div id="collabActiveHeaderBar" class="collab-proposal-banner" style="display:none; margin-bottom:16px; background:rgba(2, 132, 199, 0.08); border:1px solid #bae6fd; border-left:4px solid #0284c7; border-radius:8px; padding:12px 16px; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
-        <div class="collab-banner-left" style="display:flex; align-items:center; gap:8px;">
-          <span style="font-size:1.1rem;">👥</span>
-          <div>
-            <strong style="color:#0369a1; font-size:0.9rem;">Collaborative Proposal Session:</strong>
-            <span id="collabHeaderSummary" style="font-size:0.85rem; color:#334155;">1 Owner, 0 Collaborators</span>
+      <!-- Persistent Inline Collaborative Proposal Bar (Visible by Default for All Proposal Creators) -->
+      <div class="card mb-4 collab-proposal-banner" id="collaborativeProposalBanner" style="border: 1px solid var(--border); border-left: 4px solid var(--sti-blue); background: var(--bg-card); padding: 14px 18px; border-radius: 8px; margin-bottom: 16px;">
+        <div class="collab-banner-content" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+          <div class="collab-banner-left" style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+            <div style="display:flex; align-items:center; gap:6px;">
+              <span style="font-size:1.25rem;">👥</span>
+              <strong style="font-size:0.95rem; color:var(--text-main);">Collaborative Proposal:</strong>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;" id="collaboratorsPillsContainer">
+              <span class="badge" style="background:rgba(2, 132, 199, 0.12); color:#0284C7; border:1px solid #38BDF8; font-size:0.82rem; padding:5px 10px; border-radius:14px; display:inline-flex; align-items:center; gap:5px;">
+                👑 <strong><?= htmlspecialchars($user['name'] ?? 'Proposal Owner') ?></strong> <span style="opacity:0.85;">(Proposal Owner)</span>
+              </span>
+            </div>
+            <span class="badge" style="background:rgba(245, 158, 11, 0.12); color:#B45309; border:1px solid #FCD34D; font-size:0.78rem; padding:5px 10px; border-radius:12px; font-weight:600; display:inline-flex; align-items:center; gap:4px; white-space:normal; max-width:100%; line-height:1.35; box-sizing:border-box;">
+              ℹ️ Note: Involve at least 3 faculty members (Proposal Owner + Collaborators).
+            </span>
           </div>
-        </div>
-        <div class="collab-banner-actions" style="display:flex; gap:8px; align-items:center;">
-          <button type="button" class="btn btn-outline btn-sm" onclick="openCollaboratorsModal()" style="font-size:0.8rem; padding:4px 12px; background:#fff;">
-            ⚙️ Manage Collaborators
-          </button>
+          <div class="collab-banner-actions" style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <button type="button" class="btn btn-outline btn-sm" onclick="openCollaboratorsModal()" style="display:inline-flex; align-items:center; gap:6px; font-size:0.82rem; padding:6px 12px; font-weight:600;">
+              <span>➕</span> Manage Collaborators
+            </button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="openContributionHistoryModal()" style="display:inline-flex; align-items:center; gap:6px; font-size:0.82rem; padding:6px 12px; font-weight:600;">
+              <span>📜</span> Contribution History
+            </button>
+          </div>
         </div>
       </div>
 
@@ -3214,925 +3533,977 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         <div class="proposal-layout-grid">
           <div class="proposal-wizard-container">
 
-        <!-- ── STEP 1: Event Details ── -->
-        <div class="wizard-panel active" id="panel-1">
-          <div class="card">
-            <div class="card-header">
-              <h2>📄 Event Proposal</h2>
-            </div>
-            <div class="card-body">
-              <div class="step-error-banner" id="err-banner-1">⚠️ Please fill in all required fields before continuing.</div>
-              <div class="form-grid">
-
-                <div class="form-group col-span-2">
-                  <label class="form-label">Event Name / Title <span class="text-danger">*</span></label>
-                  <input type="text" name="title" id="f1_title" class="form-control" placeholder="e.g. Foundation Day Celebration 2025">
-                  <span class="field-error" id="e_title">Event title is required.</span>
+            <!-- STEP 1: Event Details -->
+            <div class="wizard-panel active" id="panel-1">
+              <div class="card">
+                <div class="card-header">
+                  <h2>📄 Event Proposal</h2>
                 </div>
+                <div class="card-body">
+                  <div class="step-error-banner" id="err-banner-1">⚠️ Please fill in all required fields before continuing.</div>
+                  <div class="form-grid">
 
-                <div class="form-group">
-                  <label class="form-label">Date of Event <span class="text-danger">*</span></label>
-                  <input type="date" name="event_date" id="f1_event_date" class="form-control" min="<?= $tomorrowManila ?>">
-                  <span class="field-error" id="e_event_date">Event date is required.</span>
-                  <span class="field-error" id="e_event_date_past">Event date must be tomorrow or a future date.</span>
-                </div>
-
-                <div class="form-group">
-                  <label class="form-label">End Date of Event <span class="text-danger">*</span></label>
-                  <input type="date" name="end_date" id="f1_end_date" class="form-control" min="<?= $tomorrowManila ?>">
-                  <span class="field-error" id="e_end_date">End date is required.</span>
-                  <span class="field-error" id="e_end_date_order">End date cannot be earlier than start date.</span>
-                </div>
-
-                <div class="form-group">
-                  <label class="form-label">Start Time <span class="text-danger">*</span></label>
-                  <input type="time" name="start_time" id="f1_start_time" class="form-control" required>
-                  <span class="field-error" id="e_start_time">Start time is required.</span>
-                </div>
-
-                <div class="form-group">
-                  <label class="form-label">End Time <span class="text-danger">*</span></label>
-                  <input type="time" name="end_time" id="f1_end_time" class="form-control" required>
-                  <span class="field-error" id="e_end_time">End time is required.</span>
-                  <span class="field-error" id="e_end_time_order">End time must be later than the start time.</span>
-                </div>
-
-                <div class="form-group">
-                  <label class="form-label">Headed by <span class="text-danger">*</span></label>
-                  <?php $defaultSource = ($user['role'] === 'admin2') ? 'faculty' : ''; ?>
-                  <select name="source" id="f1_source" class="form-control">
-                    <option value="">Select who heads the activity...</option>
-                    <option value="student_org" <?= ($defaultSource === 'student_org') ? 'selected' : '' ?>>Student Organization</option>
-                    <option value="faculty" <?= ($defaultSource === 'faculty') ? 'selected' : '' ?>>Faculty</option>
-                  </select>
-                  <span class="field-error" id="e_source">Please select who heads the activity.</span>
-                </div>
-
-                <div class="form-group">
-                  <label class="form-label">Venue <span class="text-danger">*</span></label>
-                  <input type="text" name="venue" id="f1_venue" class="form-control" placeholder="e.g. STI Marikina Auditorium">
-                  <span class="field-error" id="e_venue">Venue is required.</span>
-                </div>
-
-                <div class="form-group col-span-2">
-                  <label class="form-label" for="f1_venue_address">Venue Address <span class="text-danger">*</span></label>
-                  <div class="venue-address-wrapper">
-                    <input type="text" name="venue_address" id="f1_venue_address" class="form-control" placeholder="Full address" autocomplete="off">
-                    <div id="venue_address_dropdown" class="venue-address-dropdown" role="listbox" aria-label="Suggested venue address">
-                      <div class="venue-address-item" role="option" tabindex="0" onmousedown="selectVenueAddress('289 L. de Guzman Street, Concepcion I, Marikina City, 1807 Metro Manila', event)" onclick="selectVenueAddress('289 L. de Guzman Street, Concepcion I, Marikina City, 1807 Metro Manila', event)">
-                        289 L. de Guzman Street, Concepcion I, Marikina City, 1807 Metro Manila
-                      </div>
+                    <div class="form-group col-span-2">
+                      <label class="form-label">Event Name / Title <span class="text-danger">*</span></label>
+                      <input type="text" name="title" id="f1_title" class="form-control" placeholder="e.g. Foundation Day Celebration 2025">
+                      <span class="field-error" id="e_title">Event title is required.</span>
                     </div>
-                  </div>
-                  <span class="field-error" id="e_venue_address">Venue address is required.</span>
-                </div>
 
-                <div class="form-group col-span-2">
-                  <label class="form-label">Theme <span class="text-danger">*</span></label>
-                  <div class="theme-input-wrapper" style="position: relative; width: 100%;">
-                    <input type="text" name="theme" id="f1_theme" class="form-control" placeholder="e.g. Igniting Excellence, Empowering Tomorrow" style="padding-right: 42px;" aria-busy="false">
-                    <div id="themeInputSpinner" style="display: none; position: absolute; right: 14px; top: 50%; transform: translateY(-50%); pointer-events: none; color: #0284c7; align-items: center; justify-content: center;" aria-hidden="true">
-                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" style="animation: spin 0.8s linear infinite;">
-                        <circle cx="12" cy="12" r="9" stroke-opacity="0.25"></circle>
-                        <path d="M12 3a9 9 0 0 1 9 9"></path>
-                      </svg>
+                    <div class="form-group">
+                      <label class="form-label">Date of Event <span class="text-danger">*</span></label>
+                      <input type="date" name="event_date" id="f1_event_date" class="form-control" min="<?= $tomorrowManila ?>">
+                      <span class="field-error" id="e_event_date">Event date is required.</span>
+                      <span class="field-error" id="e_event_date_past">Event date must be tomorrow or a future date.</span>
+                      <span class="field-error" id="e_event_date_semester">Event date must fall within the selected semester.</span>
                     </div>
-                  </div>
-                  <span class="field-error" id="e_theme">Theme is required.</span>
 
-                  <!-- Automatic AI Theme Status -->
-                  <div id="themeAiStatus" style="margin-top: 6px;"></div>
-                </div>
+                    <div class="form-group">
+                      <label class="form-label">End Date of Event <span class="text-danger">*</span></label>
+                      <input type="date" name="end_date" id="f1_end_date" class="form-control" min="<?= $tomorrowManila ?>">
+                      <span class="field-error" id="e_end_date">End date is required.</span>
+                      <span class="field-error" id="e_end_date_order">End date cannot be earlier than start date.</span>
+                      <span class="field-error" id="e_end_date_semester">End date must fall within the selected semester.</span>
+                    </div>
 
-                <div class="form-group col-span-2">
-                  <label class="form-label">Event Poster (Optional)</label>
-                  <input type="file" name="poster_file" id="f1_poster_file" class="form-control" accept=".jpg,.jpeg,.png,.webp,.gif,image/jpeg,image/png,image/webp,image/gif">
-                  <span class="field-error" id="e_poster_file">Invalid poster format or size exceeds limit.</span>
-                  <small style="color: var(--text-muted);">Optional: Upload an image poster for this event (JPG, PNG, WEBP, GIF). Videos are not allowed.</small>
-                </div>
-              </div>
-            </div>
-          </div>
+                    <div class="form-group">
+                      <label class="form-label">Start Time <span class="text-danger">*</span></label>
+                      <input type="time" name="start_time" id="f1_start_time" class="form-control" min="06:00" max="20:00" required>
+                      <span class="field-error" id="e_start_time">Start time is required.</span>
+                      <span class="field-error" id="e_start_time_hours">Start time must be between 6:00 AM and 8:00 PM.</span>
+                    </div>
 
-          <!-- Target Participants Panel -->
-          <div class="card target-participants-panel" id="target-participants-card" style="margin-top: 20px; overflow: visible;">
-            <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
-              <h2 style="margin: 0; font-size: 1.05rem; display: flex; align-items: center; gap: 6px;">
-                👥 Target Participants <span class="text-danger">*</span>
-              </h2>
-              <div class="target-participants-controls" style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-                <button type="button" class="btn btn-outline btn-sm" id="btn-add-section" onclick="addParticipantSectionRow()" style="font-weight: 600;">+ Add Section</button>
-                <button type="button" class="btn btn-outline btn-sm" id="btn-bulk-add-sections" onclick="openBulkAddSectionsModal()" style="font-weight: 600; color: #0284c7; border-color: #7dd3fc; background: #f0f9ff;">⚡ Bulk Add Sections</button>
-                <div class="total-participants-badge" style="display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 0.875rem; color: var(--text-main, #1e293b); background: #f8fafc; border: 1px solid #e2e8f0; padding: 6px 12px; border-radius: 6px;">
-                  <span>Total Target Participants:</span>
-                  <span id="target-participants-total-display" style="color: var(--primary, #0284c7); font-size: 1rem; font-weight: 700;">0</span>
-                </div>
-              </div>
-            </div>
-            <div class="card-body" style="padding: 20px; overflow: visible;">
-              <input type="hidden" name="target_participants" id="f1_target_participants" value="0">
-              <span class="field-error" id="e_target_participants" style="margin-bottom: 12px;">Target participants is required and must have at least 1 participant.</span>
+                    <div class="form-group">
+                      <label class="form-label">End Time <span class="text-danger">*</span></label>
+                      <input type="time" name="end_time" id="f1_end_time" class="form-control" min="06:00" max="20:00" required>
+                      <span class="field-error" id="e_end_time">End time is required.</span>
+                      <span class="field-error" id="e_end_time_hours">End time must be between 6:00 AM and 8:00 PM.</span>
+                      <span class="field-error" id="e_end_time_order">End time must be later than the start time.</span>
+                    </div>
 
-              <div class="target-participants-scroll-box" id="target-participants-scroll-box" style="border-radius: 8px 8px 0 0; min-height: auto; max-height: none; border: 1px solid #e2e8f0; background: #ffffff;">
-                <table class="table" style="margin: 0; width: 100%; border-collapse: separate; border-spacing: 0;">
-                  <thead style="position: sticky; top: 0; z-index: 5; background: #f8fafc;">
-                    <tr style="border-bottom: 1px solid #e2e8f0; background: #f8fafc;">
-                      <th style="width: 48px; text-align: center; padding: 9px 10px; font-size: 0.75rem; font-weight: 700; color: #475569; text-transform: uppercase;">#</th>
-                      <th style="padding: 9px 12px; font-size: 0.75rem; font-weight: 700; color: #475569; text-transform: uppercase;">Involved Subject / Section <span class="text-danger">*</span></th>
-                      <th style="width: 140px; padding: 9px 12px; font-size: 0.75rem; font-weight: 700; color: #475569; text-align: center; text-transform: uppercase;">Participants <span class="text-danger">*</span></th>
-                      <th style="min-width: 270px; padding: 9px 12px; font-size: 0.75rem; font-weight: 700; color: #475569; text-transform: uppercase;">Subject Teacher(s)</th>
-                      <th style="width: 55px; text-align: center; padding: 9px 10px; font-size: 0.75rem; font-weight: 700; color: #475569; text-transform: uppercase;">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody id="participant-sections-body">
-                    <tr class="participant-row" style="border-bottom: 1px solid #f1f5f9;">
-                      <td class="part-row-num" style="text-align: center; padding: 6px 8px; vertical-align: middle;">
-                        <span class="part-num-badge" style="display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 6px; background: #f1f5f9; color: #475569; font-weight: 700; font-size: 0.78rem;">1</span>
-                      </td>
-                      <td style="padding: 6px 10px; vertical-align: middle;">
-                        <input type="text" name="part_section[]" class="form-control part-section-input" placeholder="e.g. BSIT 301 / Data Structures" value="" style="height: 36px; font-size: 0.85rem; border-radius: 6px; padding: 4px 10px;">
-                      </td>
-                      <td style="padding: 6px 10px; vertical-align: middle; width: 140px;">
-                        <input type="number" name="part_count[]" class="form-control part-count-input" placeholder="0" min="0" value="" oninput="updateTotalTargetParticipants()" style="height: 36px; font-size: 0.85rem; font-weight: 600; text-align: center; border-radius: 6px; padding: 4px 8px;">
-                      </td>
-                      <td style="padding: 6px 10px; min-width: 270px; vertical-align: middle; position: relative;">
-                        <div class="teacher-multiselect" data-row-idx="1">
-                          <input type="hidden" name="part_teacher[]" class="part-teacher-input" value="">
-                          <div class="tms-control" onclick="focusTmsInput(this)" style="min-height: 36px; padding: 3px 8px; border-radius: 6px;">
-                            <div class="tms-tags"></div>
-                            <input type="text" class="tms-input" placeholder="Search and select faculty...">
-                          </div>
-                          <div class="tms-dropdown" style="display: none;">
-                            <div class="tms-list"></div>
-                            <div class="tms-empty" style="display: none;">No matching faculty found</div>
+                    <div class="form-group">
+                      <?php
+                      $dynSem = function_exists('getDynamicSemesterConfig') ? getDynamicSemesterConfig($db) : ['sem1_label' => '1st Semester', 'sem1_months' => 'Aug–Dec', 'sem2_label' => '2nd Semester', 'sem2_months' => 'Jan–June'];
+                      $dynVenues = function_exists('getDynamicVenues') ? getDynamicVenues($db) : [];
+                      $dynOrgs = function_exists('getDynamicStudentOrganizations') ? getDynamicStudentOrganizations($db) : [];
+                      $dynManpowerRoles = function_exists('getDynamicManpowerRoles') ? getDynamicManpowerRoles($db) : ['Medic', 'Customer Service', 'Usher', 'Marshall', 'Emcee', 'Floor Director', 'Sound & AVP Support', 'Tabulators', 'Photographers', 'Videographers', 'Expected Guest(s)', "Students' Audience", 'Adviser(s) / Teacher(s) / Staff(s)', 'VIP', 'Sponsor(s)'];
+                      $dynSigs = function_exists('getDynamicSignatories') ? getDynamicSignatories($db) : ['events_head_title' => 'Events Committee Head', 'dean_short' => 'Dean Yulo'];
+                      ?>
+                      <label class="form-label">Semester <span class="text-danger">*</span></label>
+                      <select name="semester" id="f1_semester" class="form-control" required>
+                        <option value="">Select semester...</option>
+                        <option value="<?= htmlspecialchars($dynSem['sem1_label']) ?>"><?= htmlspecialchars($dynSem['sem1_label'] . ' (' . $dynSem['sem1_months'] . ')') ?></option>
+                        <option value="<?= htmlspecialchars($dynSem['sem2_label']) ?>"><?= htmlspecialchars($dynSem['sem2_label'] . ' (' . $dynSem['sem2_months'] . ')') ?></option>
+                      </select>
+                      <span class="field-error" id="e_semester">Please select a semester.</span>
+                    </div>
+
+                    <div class="form-group">
+                      <label class="form-label">Headed by <span class="text-danger">*</span></label>
+                      <?php $defaultSource = ($user['role'] === 'admin2') ? 'faculty' : ''; ?>
+                      <select name="source" id="f1_source" class="form-control" required onchange="var g=document.getElementById('studentOrgGroup'); if(g){ g.style.display = (this.value === 'student_org') ? '' : 'none'; }">
+                        <option value="">Select who heads the activity...</option>
+                        <option value="student_org" <?= ($defaultSource === 'student_org') ? 'selected' : '' ?>>Student Organization</option>
+                        <option value="faculty" <?= ($defaultSource === 'faculty') ? 'selected' : '' ?>>Faculty</option>
+                      </select>
+                      <span class="field-error" id="e_source">Please select who heads the activity.</span>
+                    </div>
+
+                    <div class="form-group" id="studentOrgGroup" style="<?= ($defaultSource === 'student_org') ? '' : 'display:none;' ?>">
+                      <label class="form-label" for="f1_student_org">Student Organization</label>
+                      <select name="student_org" id="f1_student_org" class="form-control">
+                        <option value="">Select student organization...</option>
+                        <?php foreach ($dynOrgs as $org):
+                          $orgCode = trim((string)($org['org_code'] ?? ''));
+                          $orgName = trim((string)($org['org_name'] ?? ''));
+                          $orgLabel = $orgCode !== '' ? ($orgCode . ($orgName !== '' ? ' – ' . $orgName : '')) : $orgName;
+                        ?>
+                          <option value="<?= htmlspecialchars($orgCode ?: $orgName) ?>"><?= htmlspecialchars($orgLabel) ?></option>
+                        <?php endforeach; ?>
+                      </select>
+                    </div>
+
+                    <div class="form-group">
+                      <label class="form-label">Venue <span class="text-danger">*</span></label>
+                      <input type="text" name="venue" id="f1_venue" class="form-control" list="campusVenuesList" placeholder="e.g. STI Marikina Auditorium">
+                      <datalist id="campusVenuesList">
+                        <?php foreach ($dynVenues as $vOpt): ?>
+                          <option value="<?= htmlspecialchars($vOpt) ?>">
+                          <?php endforeach; ?>
+                      </datalist>
+                      <span class="field-error" id="e_venue">Venue is required.</span>
+                    </div>
+
+                    <div class="form-group col-span-2">
+                      <label class="form-label" for="f1_venue_address">Venue Address <span class="text-danger">*</span></label>
+                      <div class="venue-address-wrapper">
+                        <input type="text" name="venue_address" id="f1_venue_address" class="form-control" placeholder="Full address" autocomplete="off">
+                        <div id="venue_address_dropdown" class="venue-address-dropdown" role="listbox" aria-label="Suggested venue address">
+                          <div class="venue-address-item" role="option" tabindex="0" onmousedown="selectVenueAddress('289 L. de Guzman Street, Concepcion I, Marikina City, 1807 Metro Manila', event)" onclick="selectVenueAddress('289 L. de Guzman Street, Concepcion I, Marikina City, 1807 Metro Manila', event)">
+                            289 L. de Guzman Street, Concepcion I, Marikina City, 1807 Metro Manila
                           </div>
                         </div>
-                      </td>
-                      <td style="text-align: center; padding: 6px 8px; vertical-align: middle;">
-                        <button type="button" class="btn btn-outline btn-sm btn-delete-section" onclick="removeParticipantSectionRow(this)" title="Cannot delete the only row" disabled style="width: 28px; height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; color: #ef4444; border-color: #fca5a5; line-height: 1; opacity: 0.4; cursor: not-allowed;">✕</button>
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-
-              <!-- Sleek Table Footer Status Bar -->
-              <div class="target-participants-footer">
-                <div style="display: flex; align-items: center; gap: 8px;">
-                  <span><strong id="part-count-badge" style="color: #0f172a; font-weight: 700;">1</strong> Section(s)</span>
-                  <span style="color: #cbd5e1;">•</span>
-                  <span style="font-size: 0.78rem;">Scroll table to view all sections</span>
-                </div>
-                <div style="display: flex; align-items: center; gap: 10px;">
-                  <button type="button" class="btn btn-outline btn-sm" onclick="clearAllParticipantSections()" style="font-size: 0.75rem; padding: 3px 8px; color: #dc2626; border-color: #fca5a5; line-height: 1; border-radius: 4px;">Clear All Sections</button>
-                </div>
-              </div>
-            </div>
-          </div>
-          <div class="nav-btns">
-            <div>
-              <a href="<?= BASE_URL ?>/faculty/dashboard.php" class="btn btn-outline">Cancel</a>
-            </div>
-            <div style="display:flex; gap:10px; align-items:center;">
-              <button type="button" class="btn btn-info send-to-collab-btn" onclick="handleSendToCollaborators()" style="display:none; background:#0284c7; color:#fff; border:none; padding:8px 16px; font-weight:600; border-radius:6px; cursor:pointer;">
-                Send to Collaborators
-              </button>
-              <button type="button" class="btn btn-primary" onclick="nextStep()">Next: Objectives →</button>
-            </div>
-          </div>
-        </div>
-
-        <!-- ── STEP 2: Objectives & Academic Alignment ── -->
-        <div class="wizard-panel" id="panel-2">
-          <div class="card">
-            <div class="card-header">
-              <h2>🎯 Objectives & Academic Alignment</h2>
-            </div>
-            <div class="card-body">
-              <div class="step-error-banner" id="err-banner-2" data-default-msg="⚠️ Please fill in all required fields before continuing.">⚠️ Please fill in all required fields before continuing.</div>
-
-              <!-- AI Generation Status -->
-              <div id="objGenStatus" style="display:none;margin-bottom:16px;padding:12px 16px;border-radius:8px;font-size:.875rem;border:1px solid transparent;"></div>
-
-              <div class="form-grid">
-                <div class="form-group col-span-2">
-                  <label class="form-label">
-                    General Objectives <span class="text-danger">*</span>
-                    <span id="objInputSpinner" style="display:none;margin-left:8px;vertical-align:middle;" title="Generating objectives with AI...">
-                      <span class="spinner-border" style="width:0.875rem;height:0.875rem;border-width:0.18em;color:#0284c7;"></span>
-                    </span>
-                  </label>
-                  <textarea name="general_objectives" id="f2_general_objectives" class="form-control" rows="4" placeholder="State the broad goals of this activity..."></textarea>
-                  <span class="field-error" id="e_general_objectives">General objectives are required.</span>
-                </div>
-
-                <div class="form-group col-span-2">
-                  <label class="form-label">Specific Objectives <span class="text-danger">*</span></label>
-                  <textarea name="specific_objectives" id="f2_specific_objectives" class="form-control" rows="6" placeholder="List measurable specific goals..."></textarea>
-                  <span class="field-error" id="e_specific_objectives">Specific objectives are required.</span>
-                </div>
-
-                <input type="hidden" name="involved_subjects" id="f2_involved_subjects" value="">
-
-                <div class="form-group col-span-2">
-                  <label class="form-label">Rationale <span class="text-danger">*</span></label>
-                  <textarea name="rationale" id="f2_rationale" class="form-control" rows="3" placeholder="Why is this activity necessary? State the educational or institutional justification..."></textarea>
-                  <span class="field-error" id="e_rationale">Rationale is required.</span>
-                </div>
-              </div>
-            </div>
-          </div>
-          <div class="nav-btns">
-            <button type="button" class="btn btn-outline" onclick="prevStep()">← Back</button>
-            <div style="display:flex; gap:10px; align-items:center;">
-              <button type="button" class="btn btn-info send-to-collab-btn" onclick="handleSendToCollaborators()" style="display:none; background:#0284c7; color:#fff; border:none; padding:8px 16px; font-weight:600; border-radius:6px; cursor:pointer;">
-                Send to Collaborators
-              </button>
-              <button type="button" class="btn btn-primary" onclick="nextStep()">Next: Materials →</button>
-            </div>
-          </div>
-        </div>
-
-
-
-        <!-- ── STEP 3: Materials ── -->
-        <div class="wizard-panel" id="panel-3">
-          <div class="card">
-            <div class="card-header">
-              <h2>📄 Materials Needed</h2>
-              <button type="button" class="btn btn-outline btn-sm" onclick="addRow('materials')">+ Add Item</button>
-            </div>
-            <div class="card-body">
-              <div class="step-error-banner" id="err-banner-3">⚠️ Please fill in all material fields before continuing.</div>
-              <div class="dynamic-table materials-table">
-                <table>
-                  <thead>
-                    <tr>
-                      <th style="min-width:140px;">Item Name <span class="text-danger">*</span></th>
-                      <th style="min-width:140px;">Description / Type</th>
-                      <th style="width:90px;">Quantity <span class="text-danger">*</span></th>
-                      <th style="min-width:140px;">Provider / Supplier <span class="text-danger">*</span></th>
-                      <th style="min-width:120px;">Billing Unit</th>
-                      <th style="width:110px;">Rate (₱)</th>
-                      <th style="width:120px;">Est. Cost (₱)</th>
-                      <th style="width:40px;"></th>
-                    </tr>
-                  </thead>
-                  <tbody id="materials-body">
-                    <tr>
-                      <td><input type="text" name="mat_item[]" class="form-control mat-field" placeholder="e.g. Chairs"></td>
-                      <td><input type="text" name="mat_desc[]" class="form-control mat-field" placeholder="Plastic monobloc"></td>
-                      <td><input type="number" name="mat_qty[]" class="form-control mat-qty" value="1" min="1" placeholder="1" oninput="calculateMaterialRow(this)"></td>
-                      <td>
-                        <select name="mat_provider[]" class="form-control mat-field mat-provider-select" onchange="handleMaterialProviderChange(this)">
-                          <option value="in_house">In-House (School)</option>
-                          <option value="rental">Rental (Supplier)</option>
-                        </select>
-                      </td>
-                      <td>
-                        <select name="mat_unit[]" class="form-control mat-field mat-unit-select" onchange="calculateMaterialRow(this)" disabled style="opacity:0.6;">
-                          <option value="per_hour">Per Hour</option>
-                          <option value="per_day">Per Day</option>
-                          <option value="fixed">Fixed / Per Item</option>
-                        </select>
-                      </td>
-                      <td>
-                        <input type="number" name="mat_rate[]" class="form-control mat-rate" placeholder="0.00" step="0.01" min="0" value="0.00" disabled style="opacity:0.6;" oninput="calculateMaterialRow(this)">
-                      </td>
-                      <td>
-                        <input type="number" name="mat_cost[]" class="form-control mat-cost" placeholder="0.00" step="0.01" min="0" value="0.00" readonly style="background:var(--bg-muted, #f8fafc); font-weight:600;">
-                      </td>
-                      <td><button type="button" class="btn btn-outline btn-sm" onclick="removeRow(this)">✕</button></td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-              <!-- Total cost display -->
-              <div class="materials-total-row">
-                <label>Total Estimated Cost:</label>
-                <span id="materials-total">₱ 0.00</span>
-              </div>
-            </div>
-          </div>
-          <div class="nav-btns">
-            <button type="button" class="btn btn-outline" onclick="prevStep()">← Back</button>
-            <div style="display:flex; gap:10px; align-items:center;">
-              <button type="button" class="btn btn-info send-to-collab-btn" onclick="handleSendToCollaborators()" style="display:none; background:#0284c7; color:#fff; border:none; padding:8px 16px; font-weight:600; border-radius:6px; cursor:pointer;">
-                Send to Collaborators
-              </button>
-              <button type="button" class="btn btn-primary" onclick="nextStep()">Next: Floor Plan →</button>
-            </div>
-          </div>
-        </div>
-
-        <!-- ── STEP 4: Floor Plan ── -->
-        <div class="wizard-panel" id="panel-4">
-          <div class="card">
-            <div class="card-header" style="display:flex; justify-content:space-between; align-items:center;">
-              <h2>🗺️ Floor Plan Layout</h2>
-              <button type="button" class="btn btn-outline btn-xs" onclick="openFloorPlanRequirementModal()" style="font-size:0.8rem; padding:4px 10px;">Change Requirement</button>
-            </div>
-            <div class="card-body">
-              <div class="step-error-banner" id="err-banner-4">⚠️ Please upload a floor plan file or draw your layout on the canvas before continuing.</div>
-
-              <!-- Hidden input carries floor plan requirement choice -->
-              <input type="hidden" name="floor_plan_required" id="floor_plan_required" value="yes">
-
-              <!-- Collapsible Floor Plan Interface -->
-              <div id="floor-plan-interface-wrap">
-                <?php include __DIR__ . '/../includes/floorplan-ui.php'; ?>
-
-                <div class="form-group" style="margin-top:16px;">
-                  <label class="form-label">Floor Plan Notes / Description <span class="text-danger" id="fp_notes_asterisk">*</span> <span id="fp_notes_optional_hint" style="display:none; font-size:0.8rem; font-weight:normal; color:var(--text-muted);">(Optional when floor plan file is uploaded)</span></label>
-                  <textarea name="floor_plan_notes" id="f3_floor_plan_notes" class="form-control" rows="3" placeholder="Describe the layout — exits, important areas, stage direction, seating arrangement..."></textarea>
-                  <span class="field-error" id="e_floor_plan_notes">Floor plan notes / description are required when using the floor plan creator.</span>
-                </div>
-              </div>
-            </div>
-          </div>
-          <div class="nav-btns">
-            <button type="button" class="btn btn-outline" onclick="prevStep()">← Back</button>
-            <div style="display:flex; gap:10px; align-items:center;">
-              <button type="button" class="btn btn-info send-to-collab-btn" onclick="handleSendToCollaborators()" style="display:none; background:#0284c7; color:#fff; border:none; padding:8px 16px; font-weight:600; border-radius:6px; cursor:pointer;">
-                Send to Collaborators
-              </button>
-              <button type="button" class="btn btn-primary" onclick="nextStep()">Next: People →</button>
-            </div>
-          </div>
-        </div>
-
-        <!-- ── STEP 5: People / Manpower ── -->
-        <div class="wizard-panel" id="panel-5">
-          <div class="card">
-            <div class="card-header">
-              <h2>📄 People / Manpower</h2>
-              <div class="manpower-header-controls" style="display:flex; align-items:center; gap:8px;">
-                <button type="button" class="btn btn-outline btn-sm" onclick="addRow('manpower')">+ Add Role / Committee</button>
-                <button type="button" class="btn btn-outline btn-sm" id="btn-bulk-add-committees" onclick="openBulkAddCommitteesModal()" style="font-weight: 600; color: #0284c7; border-color: #7dd3fc; background: #f0f9ff;">⚡ Bulk Add Committees</button>
-              </div>
-            </div>
-            <div class="card-body">
-              <!-- Guidance Notice on Committee Delegation -->
-              <div style="margin-bottom: 14px; padding: 10px 14px; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 6px; font-size: 0.83rem; color: #166534; display: flex; align-items: center; gap: 8px;">
-                <span style="font-size: 1.1rem;">💡</span>
-                <span><strong>Committee-Based Delegation:</strong> You only need to encode the Committee Lead / Person in Charge. Enter the total number of volunteers or members in <strong>Members Supervised</strong> (e.g., 1 Lead + 50 Marshals = 50 total headcount). For multiple committees, use <strong>⚡ Bulk Add Committees</strong>.</span>
-              </div>
-              <div class="step-error-banner" id="err-banner-5">⚠️ Please fill in all manpower fields before continuing.</div>
-              <div class="dynamic-table manpower-table" id="manpower-table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Role / Position <span class="text-danger">*</span></th>
-                      <th>Person in Charge <span class="text-danger">*</span></th>
-                      <th>Type <span class="text-danger">*</span></th>
-                      <th style="width:170px;">Members Supervised <span class="text-danger">*</span></th>
-                      <th></th>
-                    </tr>
-                  </thead>
-                  <tbody id="manpower-body">
-                    <tr>
-                      <td>
-                        <select name="mp_role[]" class="form-control" onchange="updateManpowerSummary()">
-                          <option value="Medic">Medic</option>
-                          <option value="Customer Service">Customer Service</option>
-                          <option value="Usher">Usher</option>
-                          <option value="Marshall">Marshall</option>
-                          <option value="Emcee">Emcee</option>
-                          <option value="Floor Director">Floor Director</option>
-                          <option value="Sound & AVP Support">Sound & AVP Support</option>
-                          <option value="Tabulators">Tabulators</option>
-                          <option value="Photographers">Photographers</option>
-                          <option value="Videographers">Videographers</option>
-                          <option value="Expected Guest(s)">Expected Guest(s)</option>
-                          <option value="Students' Audience">Students' Audience</option>
-                          <option value="Adviser(s) / Teacher(s) / Staff(s)">Adviser(s) / Teacher(s) / Staff(s)</option>
-                          <option value="VIP">VIP</option>
-                          <option value="Sponsor(s)">Sponsor(s)</option>
-                        </select>
-                      </td>
-                      <td><input type="text" name="mp_person[]" class="form-control mp-person-field" placeholder="Person in Charge full name" oninput="updateManpowerSummary(); refreshEncodedOrganizerDropdowns();"></td>
-                      <td>
-                        <select name="mp_type[]" class="form-control" onchange="updateManpowerSummary()">
-                          <option value="faculty">Faculty</option>
-                          <option value="staff">Staff</option>
-                          <option value="student">Student</option>
-                        </select>
-                      </td>
-                      <td><input type="number" name="mp_member_count[]" class="form-control mp-count-field" value="1" min="0" step="1" placeholder="1" oninput="updateManpowerSummary()"></td>
-                      <td><button type="button" class="btn btn-outline btn-sm" onclick="removeRow(this); updateManpowerSummary();">✕</button></td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-
-              <!-- Manpower Summary Table -->
-              <div class="manpower-summary-wrap" style="margin-top: 24px;">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 8px;">
-                  <h3 style="margin: 0; font-size: 0.95rem; font-weight: 700; color: var(--text-main);">
-                    Manpower Summary
-                  </h3>
-                  <div style="font-size: 0.85rem; font-weight: 600; color: var(--text-main); background: var(--bg-card); border: 1px solid var(--border); padding: 4px 10px; border-radius: 6px;">
-                    Total Manpower: <span id="mp-summary-total-headcount" style="font-weight: 700; color: #0284c7;">0</span> <span style="display:none;" id="mp-summary-unique-total">0</span> <span style="font-size: 0.75rem; font-weight: 400; color: var(--text-muted);">(across <span id="mp-summary-lead-count">0</span> committee leads)</span>
-                  </div>
-                </div>
-                <div class="dynamic-table" style="background: var(--bg-card); border: 1px solid var(--border); border-radius: 8px; overflow-x: auto;">
-                  <!-- Mobile Pagination Bar for Manpower Summary -->
-                  <div id="manpower-summary-pagination" class="mp-pagination-wrap" style="display: none;">
-                    <div class="mp-pag-row">
-                      <button type="button" class="btn btn-outline btn-sm mp-pag-prev" onclick="changeManpowerPage(-1)" disabled>← Prev</button>
-                      <div class="mp-pag-info">
-                        <span id="mp-pag-indicator" class="mp-pag-indicator">Role 1 of 1</span>
                       </div>
-                      <button type="button" class="btn btn-outline btn-sm mp-pag-next" onclick="changeManpowerPage(1)" disabled>Next →</button>
-                    </div>
-                    <div id="mp-pag-pills" class="mp-pag-pills"></div>
-                  </div>
-
-                  <table class="table" id="manpower-summary-table" style="width: 100%; border-collapse: collapse; margin: 0; background: var(--bg-card);">
-                    <thead>
-                      <tr style="border-bottom: 1px solid var(--border); background: var(--bg-card-elevated);">
-                        <th style="padding: 10px 14px; font-size: 0.8rem; font-weight: 600; color: var(--text-muted); text-align: left; background: var(--bg-card-elevated); border-bottom: 1px solid var(--border);">Role / Position</th>
-                        <th style="padding: 10px 14px; font-size: 0.8rem; font-weight: 600; color: var(--text-muted); text-align: center; width: 100px; background: var(--bg-card-elevated); border-bottom: 1px solid var(--border);">Faculty</th>
-                        <th style="padding: 10px 14px; font-size: 0.8rem; font-weight: 600; color: var(--text-muted); text-align: center; width: 100px; background: var(--bg-card-elevated); border-bottom: 1px solid var(--border);">Staff</th>
-                        <th style="padding: 10px 14px; font-size: 0.8rem; font-weight: 600; color: var(--text-muted); text-align: center; width: 100px; background: var(--bg-card-elevated); border-bottom: 1px solid var(--border);">Students</th>
-                        <th style="padding: 10px 14px; font-size: 0.8rem; font-weight: 600; color: var(--text-muted); text-align: center; width: 110px; background: var(--bg-card-elevated); border-bottom: 1px solid var(--border);">Total #</th>
-                      </tr>
-                    </thead>
-                    <tbody id="manpower-summary-body" style="background: var(--bg-card);">
-                      <tr class="mp-summary-empty">
-                        <td colspan="5" style="text-align: center; color: var(--text-muted); font-size: 0.82rem; padding: 14px; background: var(--bg-card);">
-                          No manpower assigned yet.
-                        </td>
-                      </tr>
-                    </tbody>
-                    <tfoot id="manpower-summary-foot" style="background: var(--bg-card); border-top: 1px solid var(--border);">
-                      <tr style="border-top: 1px solid var(--border); background: var(--bg-card); font-weight: 600;">
-                        <td style="padding: 10px 14px; font-size: 0.82rem; color: var(--text-main); text-align: left; background: var(--bg-card);">Total</td>
-                        <td id="mp-sum-faculty" style="padding: 10px 14px; font-size: 0.82rem; color: var(--text-main); text-align: center; background: var(--bg-card);">0</td>
-                        <td id="mp-sum-staff" style="padding: 10px 14px; font-size: 0.82rem; color: var(--text-main); text-align: center; background: var(--bg-card);">0</td>
-                        <td id="mp-sum-students" style="padding: 10px 14px; font-size: 0.82rem; color: var(--text-main); text-align: center; background: var(--bg-card);">0</td>
-                        <td id="mp-sum-total" style="padding: 10px 14px; font-size: 0.82rem; color: var(--text-main); text-align: center; font-weight: 700; background: var(--bg-card);">0</td>
-                      </tr>
-                    </tfoot>
-                  </table>
-                </div>
-              </div>
-            </div>
-          </div>
-          <div class="nav-btns">
-            <button type="button" class="btn btn-outline" onclick="prevStep()">← Back</button>
-            <div style="display:flex; gap:10px; align-items:center;">
-              <button type="button" class="btn btn-info send-to-collab-btn" onclick="handleSendToCollaborators()" style="display:none; background:#0284c7; color:#fff; border:none; padding:8px 16px; font-weight:600; border-radius:6px; cursor:pointer;">
-                Send to Collaborators
-              </button>
-              <button type="button" class="btn btn-primary" onclick="nextStep()">Next: Schedule →</button>
-            </div>
-          </div>
-        </div>
-
-        <!-- ── STEP 6: Schedule & Program / Invitation ── -->
-        <div class="wizard-panel" id="panel-6">
-          <div class="card" style="margin-bottom: 20px;">
-            <div class="card-header">
-              <h2>📅 Activity Timeline &amp; Calendar Schedule</h2>
-            </div>
-            <div class="card-body">
-              <div class="step-error-banner" id="err-banner-6">⚠️ Please fill in all schedule and program/invitation fields before continuing.</div>
-
-              <!-- Interactive Calendar Format View -->
-              <div id="schedule-calendar-view-wrap" style="margin-bottom:18px; border:1px solid var(--border, #e2e8f0); border-radius:12px; overflow:hidden; background:var(--bg-card, #ffffff); box-shadow:0 1px 3px rgba(0,0,0,0.04);">
-                <!-- Top Navigation Bar matching Google Calendar UI -->
-                <div class="sched-cal-topbar">
-                  <div class="sched-cal-topbar-nav" style="display:flex; align-items:center; gap:12px;">
-                    <div style="display:flex; align-items:center; gap:6px;">
-                      <button type="button" onclick="shiftScheduleCalendarMonth(-1)" class="cal-nav-btn" title="Previous month" style="width:34px; height:34px; border-radius:50%; border:1px solid var(--border, #e2e8f0); background:var(--bg-card, #ffffff); color:var(--text-muted, #475569); display:inline-flex; align-items:center; justify-content:center; cursor:pointer; font-size:1.1rem; line-height:1; transition:all 0.15s ease;">‹</button>
-                      <button type="button" onclick="shiftScheduleCalendarMonth(1)" class="cal-nav-btn" title="Next month" style="width:34px; height:34px; border-radius:50%; border:1.5px solid var(--sti-blue, #0284c7); background:var(--bg-card, #ffffff); color:var(--sti-blue, #0284c7); display:inline-flex; align-items:center; justify-content:center; cursor:pointer; font-size:1.1rem; line-height:1; font-weight:700; transition:all 0.15s ease;">›</button>
-                    </div>
-                    <h3 id="schedule-calendar-month-label" class="cal-month-title" style="font-size:1.35rem; font-weight:800; color:var(--text-main, #0f172a); margin:0; letter-spacing:-0.3px;">Month Year</h3>
-                  </div>
-
-                  <div class="sched-cal-topbar-controls" style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-                    <!-- Filter Chips with Category Colored Dots -->
-                    <div class="sched-cal-topbar-filters" style="display:flex; gap:4px; background:var(--bg-base, #f8fafc); padding:3px 4px; border-radius:24px; border:1px solid var(--border, #e2e8f0); flex-wrap:wrap;">
-                      <button type="button" id="btnSchedFilterAll" class="btn btn-xs btn-primary" onclick="setScheduleCalendarFilter('all')" style="border-radius:20px; padding:3px 10px; font-size:0.75rem; font-weight:600;">All</button>
-                      <button type="button" id="btnSchedFilterPrep" class="btn btn-xs btn-outline" onclick="setScheduleCalendarFilter('prep')" style="border-radius:20px; padding:3px 10px; font-size:0.75rem; border:none; color:#92400e; font-weight:600; display:flex; align-items:center; gap:5px;">
-                        <span style="display:inline-block; width:7px; height:7px; border-radius:50%; background:#f59e0b;"></span> Prep
-                      </button>
-                      <button type="button" id="btnSchedFilterMain" class="btn btn-xs btn-outline" onclick="setScheduleCalendarFilter('main')" style="border-radius:20px; padding:3px 10px; font-size:0.75rem; border:none; color:#1e40af; font-weight:600; display:flex; align-items:center; gap:5px;">
-                        <span style="display:inline-block; width:7px; height:7px; border-radius:50%; background:#2563eb;"></span> Main Event
-                      </button>
-                      <button type="button" id="btnSchedFilterSub" class="btn btn-xs btn-outline" onclick="setScheduleCalendarFilter('sub')" style="border-radius:20px; padding:3px 10px; font-size:0.75rem; border:none; color:#5b21b6; font-weight:600; display:flex; align-items:center; gap:5px;">
-                        <span style="display:inline-block; width:7px; height:7px; border-radius:50%; background:#8b5cf6;"></span> Sub-Event
-                      </button>
-                      <button type="button" id="btnSchedFilterTasks" class="btn btn-xs btn-outline" onclick="setScheduleCalendarFilter('tasks')" style="border-radius:20px; padding:3px 10px; font-size:0.75rem; border:none; color:#065f46; font-weight:600; display:flex; align-items:center; gap:5px;">
-                        <span style="display:inline-block; width:7px; height:7px; border-radius:50%; background:#10b981;"></span> Faculty Tasks
-                      </button>
+                      <span class="field-error" id="e_venue_address">Venue address is required.</span>
                     </div>
 
-                    <!-- Today button & Quick Add shortcuts -->
-                    <div class="sched-cal-topbar-actions" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                      <button type="button" onclick="goToTodayCalendar()" class="cal-today-btn" style="border-radius:20px; padding:6px 16px; border:1px solid var(--border, #cbd5e1); background:var(--bg-card, #ffffff); font-size:0.8rem; font-weight:600; color:var(--text-main, #334155); cursor:pointer; box-shadow:0 1px 2px rgba(0,0,0,0.04); transition:all 0.15s ease;">Today</button>
-                      <button type="button" onclick="openAddScheduleEventDialog('', 'task')" class="btn btn-outline btn-sm" style="border-radius:20px; padding:6px 14px; font-size:0.8rem; font-weight:600; display:inline-flex; align-items:center; gap:5px;">📋 + Add Faculty Task</button>
-                      <button type="button" onclick="openAddScheduleEventDialog('', 'milestone')" class="btn btn-primary btn-sm" style="border-radius:20px; padding:6px 14px; font-size:0.8rem; font-weight:600; display:inline-flex; align-items:center; gap:5px; background:var(--sti-blue, #003876); border-color:var(--sti-blue, #003876);">📅 + Add Schedule</button>
+                    <div class="form-group col-span-2">
+                      <label class="form-label">Theme <span class="text-danger">*</span></label>
+                      <div class="theme-input-wrapper" style="position: relative; width: 100%;">
+                        <input type="text" name="theme" id="f1_theme" class="form-control" placeholder="e.g. Igniting Excellence, Empowering Tomorrow" style="padding-right: 42px;" aria-busy="false">
+                        <div id="themeInputSpinner" style="display: none; position: absolute; right: 14px; top: 50%; transform: translateY(-50%); pointer-events: none; color: #0284c7; align-items: center; justify-content: center;" aria-hidden="true">
+                          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" style="animation: spin 0.8s linear infinite;">
+                            <circle cx="12" cy="12" r="9" stroke-opacity="0.25"></circle>
+                            <path d="M12 3a9 9 0 0 1 9 9"></path>
+                          </svg>
+                        </div>
+                      </div>
+                      <span class="field-error" id="e_theme">Theme is required.</span>
+
+                      <!-- Automatic AI Theme Status -->
+                      <div id="themeAiStatus" style="margin-top: 6px;"></div>
+                    </div>
+
+                    <div class="form-group col-span-2">
+                      <?php
+                        $existingPosterUrl = '';
+                        $posterEditable = true;
+                        include __DIR__ . '/../includes/event-poster-ui.php';
+                      ?>
                     </div>
                   </div>
                 </div>
-
-                <!-- Calendar Grid Container -->
-                <div id="schedule-calendar-grid" class="schedule-calendar-grid"></div>
               </div>
 
-              <!-- Chronological Agenda List (Rendered dynamically below calendar) -->
-              <div id="schedule-agenda-wrap"></div>
-
-              <!-- Underlying Form Table (Hidden in Calendar Mode, Shown in Table Only Mode) -->
-              <div class="dynamic-table" id="schedule-table-wrap" style="display:none; margin-top:14px;">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Date <span class="text-danger">*</span></th>
-                      <th>Event Name <span class="text-danger">*</span></th>
-                      <th>Venue <span class="text-danger">*</span></th>
-                      <th>Responsible Organizer <span class="text-danger">*</span></th>
-                      <th></th>
-                    </tr>
-                  </thead>
-                  <tbody id="schedule-body">
-                    <tr>
-                      <td><input type="date" name="sched_date[]" class="form-control sched-field" min="<?= $tomorrowManila ?>"></td>
-                      <td>
-                        <input type="text" name="sched_event[]" class="form-control sched-field" placeholder="Event name">
-                        <input type="hidden" name="sched_type[]" class="sched-type-field" value="main_event">
-                      </td>
-                      <td><input type="text" name="sched_venue[]" class="form-control sched-field" placeholder="Venue"></td>
-                      <td>
-                        <select name="sched_organizer[]" class="form-control sched-field sched-organizer-select" data-initial-value="<?= htmlspecialchars($user['name'] ?? '') ?>">
-                          <option value="<?= htmlspecialchars($user['name'] ?? '') ?>"><?= htmlspecialchars($user['name'] ?? 'Select encoded individual...') ?></option>
-                        </select>
-                      </td>
-                      <td><button type="button" class="btn btn-outline btn-sm" onclick="removeRow(this)">✕</button></td>
-                    </tr>
-                  </tbody>
-                </table>
-                <div style="margin-top:10px;">
-                  <button type="button" class="btn btn-outline btn-sm" onclick="addRow('schedule')">+ Add Row</button>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Faculty Tasks & Role Assignments Card (Preserved in DOM for Calendar & Form Submission) -->
-          <div class="card" id="faculty-tasks-card" style="display:none;">
-            <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-              <h2>📋 Faculty Tasks &amp; Role Assignments</h2>
-              <div style="display:flex; gap:6px; align-items:center;">
-                <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('schedule-calendar-view-wrap')?.scrollIntoView({behavior:'smooth'})" title="View all faculty tasks and deadlines on the unified calendar above">📅 View on Calendar</button>
-                <button type="button" class="btn btn-outline btn-sm" onclick="addRow('faculty-tasks')">+ Add Faculty Task</button>
-              </div>
-            </div>
-            <div class="card-body">
-              <div class="dynamic-table">
-                <table>
-                  <thead>
-                    <tr>
-                      <th style="min-width: 190px;">Assigned Faculty</th>
-                      <th>Assigned Task <span class="text-danger">*</span></th>
-                      <th>Contribution <span class="text-danger">*</span></th>
-                      <th>Role in Event <span class="text-danger">*</span></th>
-                      <th style="min-width: 130px;">Start Date</th>
-                      <th style="min-width: 130px;">Target Deadline <span class="text-danger">*</span></th>
-                      <th></th>
-                    </tr>
-                  </thead>
-                  <tbody id="faculty-tasks-body">
-                    <tr>
-                      <td>
-                        <select name="ft_user_id[]" class="form-control ft-user-select" onchange="syncFtName(this)">
-                          <option value="">-- Unassigned / External --</option>
-                          <?= renderFacultyTaskOptgroups($facultyDepartmentGroups, $facultyUsers) ?>
-                        </select>
-                        <input type="text" name="ft_name[]" class="form-control ft-name-field" style="margin-top: 4px; font-size: 0.8rem;" placeholder="External name (if unassigned)">
-                      </td>
-                      <td><input type="text" name="ft_task[]" class="form-control ft-field" placeholder="Assigned task"></td>
-                      <td><input type="text" name="ft_contribution[]" class="form-control ft-field" placeholder="Contribution description"></td>
-                      <td><input type="text" name="ft_role[]" class="form-control ft-field" placeholder="Role"></td>
-                      <td><input type="date" name="ft_start_date[]" class="form-control ft-date-field" title="Task Start Date"></td>
-                      <td><input type="date" name="ft_due_date[]" class="form-control ft-date-field" title="Target Deadline"></td>
-                      <td><button type="button" class="btn btn-outline btn-sm" onclick="removeRow(this)">✕</button></td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-
-          <div class="card">
-            <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-              <h2>✉️ Program Invitation &amp; Flow</h2>
-              <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-                <input type="hidden" name="invitation_mode" id="invitation_mode_input" value="create">
-                <button type="button" id="btnInvModeCreate" class="btn btn-primary btn-sm" onclick="handleInvitationModeChange('create')">✍️ Create Invitation</button>
-                <button type="button" id="btnInvModeUpload" class="btn btn-outline btn-sm" onclick="handleInvitationModeChange('upload')">📤 Upload Invitation</button>
-                <button type="button" class="btn btn-outline btn-sm" onclick="openDigitalInvitationPreview()">👁️ Preview Invitation</button>
-                <button type="button" id="btnAddProgramSegment" class="btn btn-outline btn-sm" onclick="addRow('program')">+ Add Segment</button>
-              </div>
-            </div>
-            <div class="card-body">
-              <!-- Mode A: Create Digital Invitation / Program Sequence -->
-              <div id="invitation-create-mode-wrap">
-                <p style="font-size:0.82rem; color:var(--text-muted, #64748b); margin:0 0 10px 0;">
-                  Build your event's program invitation schedule below, or switch to <strong>Upload Invitation</strong> if you already have a designed invitation file.
-                </p>
-                <div class="dynamic-table">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Time <span class="text-danger">*</span></th>
-                        <th>Activity / Segment <span class="text-danger">*</span></th>
-                        <th>Description <span class="text-danger">*</span></th>
-                        <th>Person In-Charge <span class="text-danger">*</span></th>
-                        <th></th>
-                      </tr>
-                    </thead>
-                    <tbody id="program-body">
-                      <tr>
-                        <td><input type="time" name="prog_time[]" class="form-control prog-field"></td>
-                        <td><input type="text" name="prog_segment[]" class="form-control prog-field" placeholder="e.g. Invocation"></td>
-                        <td><input type="text" name="prog_desc[]" class="form-control prog-field" placeholder="Description"></td>
-                        <td><input type="text" name="prog_pic[]" class="form-control prog-field" placeholder="Name"></td>
-                        <td><button type="button" class="btn btn-outline btn-sm" onclick="removeRow(this)">✕</button></td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              <!-- Mode B: Upload Invitation File -->
-              <div id="invitation-upload-mode-wrap" style="display:none; padding:16px; background:var(--bg-base, #f8fafc); border:1px dashed var(--border, #cbd5e1); border-radius:10px;">
-                <label class="form-label" style="font-weight:700;">📤 Upload Official Event Invitation <span class="text-danger">*</span></label>
-                <p style="font-size:0.82rem; color:var(--text-muted, #64748b); margin:0 0 12px 0;">
-                  Upload your prepared event invitation card or program brochure (supports PNG, JPG, JPEG, WEBP, PDF).
-                </p>
-                <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-                  <input type="file" name="invitation_file" id="invitation_file" class="form-control" accept=".png,.jpg,.jpeg,.webp,.gif,.pdf" onchange="handleInvitationFileSelect(this)" style="max-width:340px;">
-                  <span id="invitation-selected-filename" style="font-size:0.82rem; font-weight:600; color:var(--text-muted, #64748b);">No file selected</span>
-                </div>
-                <div id="invitation-upload-preview-wrap" style="display:none; margin-top:14px; padding:12px; background:var(--bg-card, #ffffff); border:1px solid var(--border, #e2e8f0); border-radius:8px; text-align:center;">
-                  <div style="font-size:0.8rem; font-weight:700; color:#15803d; margin-bottom:8px;">✓ Uploaded Invitation Preview</div>
-                  <img id="invitation-live-preview-img" src="" alt="Invitation Preview" style="display:none; max-width:100%; max-height:360px; margin:0 auto; border-radius:6px; object-fit:contain;">
-                  <iframe id="invitation-live-preview-pdf" src="" title="Invitation PDF Preview" style="display:none; width:100%; height:360px; border:none; border-radius:6px;"></iframe>
-                </div>
-              </div>
-            </div>
-          </div>
-          <div class="nav-btns">
-            <button type="button" class="btn btn-outline" onclick="prevStep()">← Back</button>
-            <div style="display:flex; gap:10px; align-items:center;">
-              <button type="button" class="btn btn-info send-to-collab-btn" onclick="handleSendToCollaborators()" style="display:none; background:#0284c7; color:#fff; border:none; padding:8px 16px; font-weight:600; border-radius:6px; cursor:pointer;">
-                Send to Collaborators
-              </button>
-              <button type="button" class="btn btn-primary" onclick="nextStep()">Next: Guidelines →</button>
-            </div>
-          </div>
-        </div>
-
-        <!-- ── STEP 7: Guidelines ── -->
-        <div class="wizard-panel" id="panel-7">
-          <div class="card">
-            <div class="card-header">
-              <h2>📄 Event Guidelines, Judging Criteria &amp; Awards</h2>
-            </div>
-            <div class="card-body">
-              <div class="step-error-banner" id="err-banner-7">⚠️ Please fill in all guideline fields before continuing.</div>
-              <div class="form-group">
-                <label class="form-label">Mechanics / Guidelines <span class="text-danger">*</span></label>
-                <textarea name="guidelines_mechanics" id="f7_mechanics" class="form-control" style="min-height:110px" placeholder="Describe event rules and procedures..."></textarea>
-                <span class="field-error" id="e_mechanics">Mechanics / guidelines are required.</span>
-              </div>
-
-              <!-- Combined Judging Criteria & Scoring System in List Format -->
-              <div class="form-group" style="margin-top:16px; padding:16px; background:var(--bg-base, #f8fafc); border:1px solid var(--border, #e2e8f0); border-radius:10px;">
-                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
-                  <div>
-                    <label class="form-label" style="margin-bottom:2px; font-weight:700;">Combined Judging Criteria &amp; Scoring System (List Format) <span class="text-danger">*</span></label>
-                    <div style="font-size:0.78rem; color:var(--text-muted, #64748b);">Add each criterion and its corresponding percentage weight or point score in list format.</div>
-                  </div>
-                  <div style="display:flex; align-items:center; gap:8px;">
-                    <span id="combined-criteria-total-badge" style="font-size:0.76rem; font-weight:700; background:#e0f2fe; color:#0369a1; padding:4px 10px; border-radius:999px;">List Format Active</span>
-                    <button type="button" class="btn btn-outline btn-sm" onclick="addCriteriaListRow('', '')">+ Add Criterion</button>
+              <!-- Target Participants Panel -->
+              <div class="card target-participants-panel" id="target-participants-card" style="margin-top: 20px; overflow: visible;">
+                <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+                  <h2 style="margin: 0; font-size: 1.05rem; display: flex; align-items: center; gap: 6px;">
+                    👥 Target Participants <span class="text-danger">*</span>
+                  </h2>
+                  <div class="target-participants-controls" style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                    <button type="button" class="btn btn-outline btn-sm" id="btn-add-section" onclick="addParticipantSectionRow()" style="font-weight: 600;">+ Add Section</button>
+                    <button type="button" class="btn btn-outline btn-sm" id="btn-bulk-add-sections" onclick="openBulkAddSectionsModal()" style="font-weight: 600; color: #0284c7; border-color: #7dd3fc; background: #f0f9ff;">⚡ Bulk Add Sections</button>
+                    <div class="total-participants-badge" style="display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 0.875rem; color: var(--text-main, #1e293b); background: #f8fafc; border: 1px solid #e2e8f0; padding: 6px 12px; border-radius: 6px;">
+                      <span>Total Target Participants:</span>
+                      <span id="target-participants-total-display" style="color: var(--primary, #0284c7); font-size: 1rem; font-weight: 700;">0</span>
+                    </div>
                   </div>
                 </div>
-                <div class="dynamic-table criteria-table-wrap" style="margin-bottom:10px;">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th style="width:44px; text-align:center;">No.</th>
-                        <th>Judging Criterion (List Item)</th>
-                        <th style="width:170px;">Scoring Weight / Points</th>
-                        <th style="width:44px;"></th>
-                      </tr>
-                    </thead>
-                    <tbody id="combined-criteria-list-body"></tbody>
-                  </table>
-                </div>
-                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:12px;">
-                  <div>
-                    <label class="form-label" style="font-size:0.78rem;">Formatted Criteria List <span class="text-danger">*</span></label>
-                    <textarea name="guidelines_criteria" id="f7_criteria" class="form-control" rows="3" placeholder="1. First criterion (40%)..."></textarea>
-                    <span class="field-error" id="e_criteria">Criteria for judging are required.</span>
+                <div class="card-body" style="padding: 20px; overflow: visible;">
+                  <input type="hidden" name="target_participants" id="f1_target_participants" value="0">
+                  <span class="field-error" id="e_target_participants" style="margin-bottom: 12px;">Target participants is required and must have at least 1 participant.</span>
+
+                  <div class="target-participants-scroll-box" id="target-participants-scroll-box" style="border-radius: 8px 8px 0 0; min-height: auto; max-height: none; border: 1px solid #e2e8f0; background: #ffffff;">
+                    <table class="table" style="margin: 0; width: 100%; border-collapse: separate; border-spacing: 0;">
+                      <thead style="position: sticky; top: 0; z-index: 5; background: #f8fafc;">
+                        <tr style="border-bottom: 1px solid #e2e8f0; background: #f8fafc;">
+                          <th style="width: 48px; text-align: center; padding: 9px 10px; font-size: 0.75rem; font-weight: 700; color: #475569; text-transform: uppercase;">#</th>
+                          <th style="padding: 9px 12px; font-size: 0.75rem; font-weight: 700; color: #475569; text-transform: uppercase;">Involved Subject / Section <span class="text-danger">*</span></th>
+                          <th style="width: 140px; padding: 9px 12px; font-size: 0.75rem; font-weight: 700; color: #475569; text-align: center; text-transform: uppercase;">Participants <span class="text-danger">*</span></th>
+                          <th style="min-width: 270px; padding: 9px 12px; font-size: 0.75rem; font-weight: 700; color: #475569; text-transform: uppercase;">Subject Teacher(s)</th>
+                          <th style="width: 55px; text-align: center; padding: 9px 10px; font-size: 0.75rem; font-weight: 700; color: #475569; text-transform: uppercase;">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody id="participant-sections-body">
+                        <tr class="participant-row" style="border-bottom: 1px solid #f1f5f9;">
+                          <td class="part-row-num" style="text-align: center; padding: 6px 8px; vertical-align: middle;">
+                            <span class="part-num-badge" style="display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 6px; background: #f1f5f9; color: #475569; font-weight: 700; font-size: 0.78rem;">1</span>
+                          </td>
+                          <td style="padding: 6px 10px; vertical-align: middle;">
+                            <input type="hidden" name="part_uid[]" class="part-uid-input" value="init_0">
+                            <input type="text" name="part_section[]" class="form-control part-section-input" placeholder="e.g. BSIT 301 / Data Structures" value="" style="height: 36px; font-size: 0.85rem; border-radius: 6px; padding: 4px 10px;">
+                          </td>
+                          <td style="padding: 6px 10px; vertical-align: middle; width: 140px;">
+                            <input type="number" name="part_count[]" class="form-control part-count-input" placeholder="0" min="0" value="" oninput="updateTotalTargetParticipants()" style="height: 36px; font-size: 0.85rem; font-weight: 600; text-align: center; border-radius: 6px; padding: 4px 8px;">
+                          </td>
+                          <td style="padding: 6px 10px; min-width: 270px; vertical-align: middle; position: relative;">
+                            <div class="teacher-multiselect" data-row-idx="1">
+                              <input type="hidden" name="part_teacher[]" class="part-teacher-input" value="">
+                              <div class="tms-control" onclick="focusTmsInput(this)" style="min-height: 36px; padding: 3px 8px; border-radius: 6px;">
+                                <div class="tms-tags"></div>
+                                <input type="text" class="tms-input" placeholder="Search and select faculty...">
+                              </div>
+                              <div class="tms-dropdown" style="display: none;">
+                                <div class="tms-list"></div>
+                                <div class="tms-empty" style="display: none;">No matching faculty found</div>
+                              </div>
+                            </div>
+                          </td>
+                          <td style="text-align: center; padding: 6px 8px; vertical-align: middle;">
+                            <button type="button" class="btn btn-outline btn-sm btn-delete-section" onclick="removeParticipantSectionRow(this)" title="Cannot delete the only row" disabled style="width: 28px; height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; color: #ef4444; border-color: #fca5a5; line-height: 1; opacity: 0.4; cursor: not-allowed;">✕</button>
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
                   </div>
-                  <div>
-                    <label class="form-label" style="font-size:0.78rem;">Scoring System Breakdown <span class="text-danger">*</span></label>
-                    <textarea name="guidelines_scoring" id="f7_scoring" class="form-control" rows="3" placeholder="Describe scoring computation / breakdown..."></textarea>
-                    <span class="field-error" id="e_scoring">Scoring system is required.</span>
+
+                  <!-- Sleek Table Footer Status Bar -->
+                  <div class="target-participants-footer">
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                      <span><strong id="part-count-badge" style="color: #0f172a; font-weight: 700;">1</strong> Section(s)</span>
+                      <span style="color: #cbd5e1;">•</span>
+                      <span style="font-size: 0.78rem;">Scroll table to view all sections</span>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 10px;">
+                      <button type="button" class="btn btn-outline btn-sm" onclick="clearAllParticipantSections()" style="font-size: 0.75rem; padding: 3px 8px; color: #dc2626; border-color: #fca5a5; line-height: 1; border-radius: 4px;">Clear All Sections</button>
+                    </div>
                   </div>
                 </div>
               </div>
-
-              <!-- Combined Regular Awards & Special Awards -->
-              <div class="form-grid" style="margin-top:16px;">
-                <div class="form-group">
-                  <label class="form-label">Regular Awards <span style="font-size:0.78rem; font-weight:normal; color:var(--text-muted);">(Included alongside Special Awards)</span></label>
-                  <textarea name="guidelines_regular_awards" id="f7_regular_awards" class="form-control" rows="3" placeholder="e.g.&#10;1. Champion / 1st Place&#10;2. 1st Runner-Up&#10;3. 2nd Runner-Up"></textarea>
+              <div class="nav-btns">
+                <div>
+                  <a href="<?= BASE_URL ?>/faculty/dashboard.php" class="btn btn-outline">Cancel</a>
                 </div>
-                <div class="form-group">
-                  <label class="form-label">Special Awards <span class="text-danger">*</span></label>
-                  <textarea name="guidelines_awards" id="f7_awards" class="form-control" rows="3" placeholder="e.g.&#10;1. Best in Innovation&#10;2. People's Choice Award"></textarea>
-                  <span class="field-error" id="e_awards">Special awards field is required.</span>
-                </div>
-              </div>
-
-              <!-- Upload Section / Attachment Feature for Judging Mechanics, Scoring Systems, and Awards -->
-              <div class="form-group" style="margin-top:14px; padding:14px 16px; background:var(--bg-base, #f8fafc); border:1px dashed var(--border, #cbd5e1); border-radius:8px;">
-                <label class="form-label" style="font-weight:700;">📎 Upload Judging Mechanics, Scoring System &amp; Awards Attachment <span style="font-size:0.8rem; font-weight:normal; color:var(--text-muted);">(Optional)</span></label>
-                <p style="font-size:0.8rem; color:var(--text-muted, #64748b); margin:0 0 8px 0;">
-                  Attach official judging mechanics sheets, rubric documents, or award guidelines (PDF, DOCX, PNG, JPG).
-                </p>
-                <input type="file" name="guidelines_attachment" id="f7_guidelines_attachment" class="form-control" accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,.webp">
-              </div>
-            </div>
-          </div>
-          <div class="nav-btns">
-            <button type="button" class="btn btn-outline" onclick="prevStep()">← Back</button>
-            <div style="display:flex; gap:10px; align-items:center;">
-              <button type="button" class="btn btn-info send-to-collab-btn" onclick="handleSendToCollaborators()" style="display:none; background:#0284c7; color:#fff; border:none; padding:8px 16px; font-weight:600; border-radius:6px; cursor:pointer;">
-                Send to Collaborators
-              </button>
-              <button type="button" class="btn btn-primary" onclick="nextStep()">Next: Evaluation &amp; KPI →</button>
-            </div>
-          </div>
-        </div>
-
-        <!-- ── STEP 8: Key Performance Indicators & Evaluation ── -->
-        <div class="wizard-panel" id="panel-8">
-          <!-- SECTION 1: Key Performance Indicators -->
-          <div class="card" id="kpi-table-card">
-            <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
-              <h2 style="margin: 0; font-size: 1.15rem; display: flex; align-items: center; gap: 8px;">
-                📈 Key Performance Indicators
-              </h2>
-              <button type="button" class="btn btn-outline btn-sm" id="btn-add-kpi" onclick="addKpiRow()">+ Add KPI</button>
-            </div>
-            <div class="card-body" style="padding: 20px;">
-              <!-- Mobile Pagination Bar for KPI -->
-              <div id="kpi-pagination" class="kpi-pagination-wrap" style="display: none;">
-                <div class="kpi-pag-row">
-                  <button type="button" class="btn btn-outline btn-sm kpi-pag-prev" onclick="changeKpiPage(-1)" disabled>← Prev</button>
-                  <div class="kpi-pag-info">
-                    <span id="kpi-pag-indicator" class="kpi-pag-indicator">KPI 1 of 1</span>
-                  </div>
-                  <button type="button" class="btn btn-outline btn-sm kpi-pag-next" onclick="changeKpiPage(1)" disabled>Next →</button>
-                </div>
-                <div id="kpi-pag-pills" class="kpi-pag-pills"></div>
-              </div>
-
-              <div class="dynamic-table" style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px; overflow-x: auto;">
-                <table class="table" style="margin: 0; width: 100%; border-collapse: collapse; background: #ffffff;">
-                  <thead>
-                    <tr style="border-bottom: 1px solid #e2e8f0; background: #f8fafc;">
-                      <th class="kpi-th-num" style="display:none; width: 0; padding: 0;"></th>
-                      <th style="padding: 10px 12px; font-size: 0.8rem; font-weight: 600; color: #475569;">Criteria / Indicator</th>
-                      <th style="padding: 10px 12px; font-size: 0.8rem; font-weight: 600; color: #475569;">Target Metric</th>
-                      <th style="padding: 10px 12px; font-size: 0.8rem; font-weight: 600; color: #475569;">Evaluation Method</th>
-                      <th style="width: 70px; text-align: center; padding: 10px 12px; font-size: 0.8rem; font-weight: 600; color: #475569;"></th>
-                    </tr>
-                  </thead>
-                  <tbody id="kpi-body">
-                    <tr>
-                      <td class="kpi-cell-num"><span class="kpi-mobile-num">KPI #1</span></td>
-                      <td class="kpi-cell-indicator" style="padding: 10px 12px;">
-                        <label class="kpi-mobile-lbl">Criteria / Indicator</label>
-                        <input type="text" name="kpi_indicator[]" class="form-control kpi-field" placeholder="e.g. Number of Attendees">
-                      </td>
-                      <td class="kpi-cell-target" style="padding: 10px 12px;">
-                        <label class="kpi-mobile-lbl">Target Metric</label>
-                        <input type="text" name="kpi_target[]" class="form-control kpi-field" placeholder="e.g. 500 Participants">
-                      </td>
-                      <td class="kpi-cell-method" style="padding: 10px 12px;">
-                        <label class="kpi-mobile-lbl">Evaluation Method</label>
-                        <input type="text" name="kpi_method[]" class="form-control kpi-field" placeholder="e.g. Attendance Sheet">
-                      </td>
-                      <td class="kpi-cell-action" style="text-align: center; padding: 10px 12px; vertical-align: middle;">
-                        <button type="button" class="btn btn-outline btn-sm btn-delete-kpi" onclick="removeKpiRow(this)" title="Delete KPI" disabled style="padding: 4px 8px; color: #ef4444; border-color: #fca5a5; line-height: 1; opacity: 0.4; cursor: not-allowed;">✕</button>
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-
-          <!-- SECTION 2: AI-Generated Evaluation Tool -->
-          <div class="card" id="ai-evaluation-tool-card" style="margin-top: 20px;">
-            <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
-              <h2 style="margin: 0; font-size: 1.15rem; display: flex; align-items: center; gap: 8px;">
-                🤖 AI-Generated Evaluation Tool
-              </h2>
-              <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-                <span id="evalStatusBadge">
-                  <span id="evalStatusIndicator"></span> <span id="evalStatusText">Empty</span>
-                </span>
-                <button type="button" class="btn btn-outline btn-sm" id="btn-regenerate-eval" onclick="regenerateEvaluationWithAi(true)" style="font-size: 0.8rem; padding: 6px 12px; display: inline-flex; align-items: center; gap: 4px; height:auto; line-height:1.2;">
-                  ↻ Regenerate with AI
-                </button>
-                <button type="button" class="btn btn-outline btn-sm" onclick="openPreviewModal()" style="font-size: 0.8rem; padding: 6px 12px; display: inline-flex; align-items: center; gap: 4px; height:auto; line-height:1.2;">
-                  👁 Preview Tool
-                </button>
-              </div>
-            </div>
-            <div class="card-body" style="padding: 24px; display: flex; flex-direction: column; gap: 16px;">
-
-              <!-- Needs Update Notice -->
-              <div id="evalChangeNotice" class="alert alert-warning" style="display:none; flex-direction:column; gap:8px; font-size:0.8rem; padding:10px 14px; margin-bottom:4px; border-radius:6px; border-left: 4px solid #d97706; background: #fffbeb;">
-                <div>⚠️ <strong>Your activity details have changed.</strong> The evaluation questions may need to be updated.</div>
-                <div style="display:flex; gap:8px; margin-top:4px;">
-                  <button type="button" class="btn btn-outline btn-sm" onclick="dismissEvalChangeNotice()" style="padding: 3px 10px; font-size: 0.75rem; height:auto; line-height:1.2; background:#fff; border:1px solid #d97706; color:#d97706;">Keep Current</button>
-                  <button type="button" class="btn btn-primary btn-sm" onclick="regenerateEvaluationWithAi(true)" style="padding: 3px 10px; font-size: 0.75rem; height:auto; line-height:1.2; background: #d97706; border: none; color: white;">Regenerate with AI</button>
-                </div>
-              </div>
-
-              <div class="step-error-banner" id="err-banner-8" style="display:none; margin-bottom:4px; padding:10px 12px; border-radius:6px; background:#f8d7da; color:#842029; border:1px solid #f5c2c7; font-size:.8rem;">⚠️ Please review evaluation questions and enter a valid evaluation form link.</div>
-              <div class="step-error-banner" id="err-banner-eval-side" style="display:none; margin-bottom:4px; padding:10px 12px; border-radius:6px; background:#f8d7da; color:#842029; border:1px solid #f5c2c7; font-size:.8rem;">⚠️ Please review and fix evaluation questions.</div>
-
-              <!-- AI Generation Loading & Status -->
-              <div id="evalGenStatus" style="display:none; margin-bottom:4px; padding:10px 14px; border-radius:6px; font-size:.85rem;"></div>
-
-              <div class="info-alert" style="margin-bottom: 4px;">
-                Review and customize the evaluation questions below, or click <strong>Create Google Form</strong> to generate your survey link.
-              </div>
-
-              <!-- Hidden JSON field -->
-              <input type="hidden" name="evaluation_questions" id="f10_evaluation_questions">
-
-              <!-- Questions list container -->
-              <div id="eval-questions-list" style="display: flex; flex-direction: column; gap: 8px;">
-                <!-- Dynamically populated -->
-              </div>
-
-              <button type="button" class="btn btn-outline btn-sm btn-add-manual-q" onclick="addManualQuestion()" style="align-self: flex-start;">
-                + Add Question
-              </button>
-
-              <!-- Google Forms Evaluation Link section -->
-              <div style="margin-top: 10px; padding-top: 16px; border-top: 1px solid var(--border, #e2e8f0);">
-                <label class="form-label" style="font-weight: 600;">Google Forms Evaluation Link <span class="text-danger">*</span></label>
-                <div style="display:flex; gap:10px; align-items:flex-start; flex-wrap:wrap;">
-                  <div style="flex:1; min-width:240px;">
-                    <input type="url" name="eval_form_link" id="f9_eval_form_link" class="form-control" placeholder="https://forms.gle/..." required>
-                  </div>
-                  <button type="button" class="btn btn-outline" id="btnCreateGoogleForm" onclick="handleCreateGoogleForm()" style="white-space:nowrap; display:inline-flex; align-items:center; gap:6px; height:42px; font-weight:500;">
-                    <span id="btnCreateGoogleFormSpinner" class="spinner-border" style="display:none; width:0.9rem; height:0.9rem;"></span>
-                    <span id="btnCreateGoogleFormText">Create Google Form</span>
+                <div style="display:flex; gap:10px; align-items:center;">
+                  <button type="button" class="btn btn-info send-to-collab-btn" onclick="handleSendToCollaborators()" style="display:none; background:#0284c7; color:#fff; border:none; padding:8px 16px; font-weight:600; border-radius:6px; cursor:pointer;">
+                    Send to Collaborators
                   </button>
+                  <button type="submit" name="action" value="draft" class="btn btn-outline" formnovalidate onclick="document.getElementById('proposalFormAction').value='draft'; try{serializeEvaluationQuestions();}catch(e){};">💾 Save as Draft</button>
+                  <button type="button" class="btn btn-primary" onclick="nextStep()">Next: Objectives →</button>
                 </div>
-                <div id="googleFormStatusMessage" style="display:none; margin-top:8px; font-size:0.85rem; padding:8px 12px; border-radius:6px;"></div>
-                <span class="field-error" id="e_eval_form_link">A valid evaluation form link is required.</span>
-                <small style="color:var(--text-muted);display:block;margin-top:4px;">Required for attendees to provide feedback post-event. You can create one from AI questions or paste your own.</small>
+              </div>
+            </div>
+
+            <!-- STEP 2: Objectives & Academic Alignment -->
+            <div class="wizard-panel" id="panel-2">
+              <div class="card">
+                <div class="card-header">
+                  <h2>🎯 Objectives & Academic Alignment</h2>
+                </div>
+                <div class="card-body">
+                  <div class="step-error-banner" id="err-banner-2" data-default-msg="⚠️ Please fill in all required fields before continuing.">⚠️ Please fill in all required fields before continuing.</div>
+
+                  <!-- AI Generation Status -->
+                  <div id="objGenStatus" style="display:none;margin-bottom:16px;padding:12px 16px;border-radius:8px;font-size:.875rem;border:1px solid transparent;"></div>
+
+                  <div class="form-grid">
+                    <div class="form-group col-span-2">
+                      <label class="form-label">
+                        General Objectives <span class="text-danger">*</span>
+                        <span id="objInputSpinner" style="display:none;margin-left:8px;vertical-align:middle;" title="Generating objectives with AI...">
+                          <span class="spinner-border" style="width:0.875rem;height:0.875rem;border-width:0.18em;color:#0284c7;"></span>
+                        </span>
+                      </label>
+                      <textarea name="general_objectives" id="f2_general_objectives" class="form-control" rows="4" placeholder="State the broad goals of this activity..."></textarea>
+                      <span class="field-error" id="e_general_objectives">General objectives are required.</span>
+                    </div>
+
+                    <div class="form-group col-span-2">
+                      <label class="form-label">Specific Objectives <span class="text-danger">*</span></label>
+                      <textarea name="specific_objectives" id="f2_specific_objectives" class="form-control" rows="6" placeholder="List measurable specific goals..."></textarea>
+                      <span class="field-error" id="e_specific_objectives">Specific objectives are required.</span>
+                    </div>
+
+                    <input type="hidden" name="involved_subjects" id="f2_involved_subjects" value="">
+
+                    <div class="form-group col-span-2">
+                      <label class="form-label">Rationale <span class="text-danger">*</span></label>
+                      <textarea name="rationale" id="f2_rationale" class="form-control" rows="3" placeholder="Why is this activity necessary? State the educational or institutional justification..."></textarea>
+                      <span class="field-error" id="e_rationale">Rationale is required.</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="nav-btns">
+                <button type="button" class="btn btn-outline" onclick="prevStep()">← Back</button>
+                <div style="display:flex; gap:10px; align-items:center;">
+                  <button type="button" class="btn btn-info send-to-collab-btn" onclick="handleSendToCollaborators()" style="display:none; background:#0284c7; color:#fff; border:none; padding:8px 16px; font-weight:600; border-radius:6px; cursor:pointer;">
+                    Send to Collaborators
+                  </button>
+                  <button type="submit" name="action" value="draft" class="btn btn-outline" formnovalidate onclick="document.getElementById('proposalFormAction').value='draft'; try{serializeEvaluationQuestions();}catch(e){};">💾 Save as Draft</button>
+                  <button type="button" class="btn btn-primary" onclick="nextStep()">Next: Materials →</button>
+                </div>
+              </div>
+            </div>
+
+
+
+            <!-- STEP 3: Materials -->
+            <div class="wizard-panel" id="panel-3">
+              <div class="card">
+                <div class="card-header">
+                  <h2>📄 Materials Needed</h2>
+                  <button type="button" class="btn btn-outline btn-sm" onclick="addRow('materials')">+ Add Item</button>
+                </div>
+                <div class="card-body">
+                  <div class="step-error-banner" id="err-banner-3">⚠️ Please fill in all material fields before continuing.</div>
+                  <div class="dynamic-table materials-table">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th style="min-width:140px;">Item Name <span class="text-danger">*</span></th>
+                          <th style="min-width:140px;">Description / Type</th>
+                          <th style="width:90px;">Quantity <span class="text-danger">*</span></th>
+                          <th style="min-width:140px;">Provider / Supplier <span class="text-danger">*</span></th>
+                          <th style="min-width:120px;">Billing Unit</th>
+                          <th style="width:110px;">Rate (₱)</th>
+                          <th style="width:120px;">Est. Cost (₱)</th>
+                          <th style="width:40px;"></th>
+                        </tr>
+                      </thead>
+                      <tbody id="materials-body">
+                        <tr>
+                          <td><input type="hidden" name="mat_uid[]" value=""><input type="text" name="mat_item[]" class="form-control mat-field" placeholder="e.g. Chairs"></td>
+                          <td><input type="text" name="mat_desc[]" class="form-control mat-field" placeholder="Plastic monobloc"></td>
+                          <td><input type="number" name="mat_qty[]" class="form-control mat-qty" value="1" min="1" placeholder="1" oninput="calculateMaterialRow(this)"></td>
+                          <td>
+                            <select name="mat_provider[]" class="form-control mat-field mat-provider-select" onchange="handleMaterialProviderChange(this)">
+                              <option value="in_house">In-House (School)</option>
+                              <option value="rental">Rental (Supplier)</option>
+                            </select>
+                          </td>
+                          <td>
+                            <select name="mat_unit[]" class="form-control mat-field mat-unit-select" onchange="calculateMaterialRow(this)" disabled style="opacity:0.6;">
+                              <option value="per_hour">Per Hour</option>
+                              <option value="per_day">Per Day</option>
+                              <option value="fixed">Fixed / Per Item</option>
+                            </select>
+                          </td>
+                          <td>
+                            <input type="number" name="mat_rate[]" class="form-control mat-rate" placeholder="0.00" step="0.01" min="0" value="0.00" disabled style="opacity:0.6;" oninput="calculateMaterialRow(this)">
+                          </td>
+                          <td>
+                            <input type="number" name="mat_cost[]" class="form-control mat-cost" placeholder="0.00" step="0.01" min="0" value="0.00" readonly style="background:var(--bg-muted, #f8fafc); font-weight:600;">
+                          </td>
+                          <td><button type="button" class="btn btn-outline btn-sm" onclick="removeRow(this)">✕</button></td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                  <!-- Total cost display -->
+                  <div class="materials-total-row">
+                    <label>Total Estimated Cost:</label>
+                    <span id="materials-total">₱ 0.00</span>
+                  </div>
+                </div>
+              </div>
+              <div class="nav-btns">
+                <button type="button" class="btn btn-outline" onclick="prevStep()">← Back</button>
+                <div style="display:flex; gap:10px; align-items:center;">
+                  <button type="button" class="btn btn-info send-to-collab-btn" onclick="handleSendToCollaborators()" style="display:none; background:#0284c7; color:#fff; border:none; padding:8px 16px; font-weight:600; border-radius:6px; cursor:pointer;">
+                    Send to Collaborators
+                  </button>
+                  <button type="submit" name="action" value="draft" class="btn btn-outline" formnovalidate onclick="document.getElementById('proposalFormAction').value='draft'; try{serializeEvaluationQuestions();}catch(e){};">💾 Save as Draft</button>
+                  <button type="button" class="btn btn-primary" onclick="nextStep()">Next: Floor Plan →</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- STEP 4: Floor Plan -->
+            <div class="wizard-panel" id="panel-4">
+              <div class="card">
+                <div class="card-header" style="display:flex; justify-content:space-between; align-items:center;">
+                  <h2>🗺️ Floor Plan Layout</h2>
+                  <button type="button" class="btn btn-outline btn-xs" onclick="openFloorPlanRequirementModal()" style="font-size:0.8rem; padding:4px 10px;">Change Requirement</button>
+                </div>
+                <div class="card-body">
+                  <div class="step-error-banner" id="err-banner-4">⚠️ Please upload a floor plan file or draw your layout on the canvas before continuing.</div>
+
+                  <!-- Hidden input carries floor plan requirement choice -->
+                  <input type="hidden" name="floor_plan_required" id="floor_plan_required" value="yes">
+
+                  <!-- Collapsible Floor Plan Interface -->
+                  <div id="floor-plan-interface-wrap">
+                    <?php include __DIR__ . '/../includes/floorplan-ui.php'; ?>
+
+                    <div class="form-group" style="margin-top:16px;">
+                      <label class="form-label">Floor Plan Notes / Description <span class="text-danger" id="fp_notes_asterisk">*</span> <span id="fp_notes_optional_hint" style="display:none; font-size:0.8rem; font-weight:normal; color:var(--text-muted);">(Optional when floor plan file is uploaded)</span></label>
+                      <textarea name="floor_plan_notes" id="f3_floor_plan_notes" class="form-control" rows="3" placeholder="Describe the layout — exits, important areas, stage direction, seating arrangement..."></textarea>
+                      <span class="field-error" id="e_floor_plan_notes">Floor plan notes / description are required when using the floor plan creator.</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="nav-btns">
+                <button type="button" class="btn btn-outline" onclick="prevStep()">← Back</button>
+                <div style="display:flex; gap:10px; align-items:center;">
+                  <button type="button" class="btn btn-info send-to-collab-btn" onclick="handleSendToCollaborators()" style="display:none; background:#0284c7; color:#fff; border:none; padding:8px 16px; font-weight:600; border-radius:6px; cursor:pointer;">
+                    Send to Collaborators
+                  </button>
+                  <button type="submit" name="action" value="draft" class="btn btn-outline" formnovalidate onclick="document.getElementById('proposalFormAction').value='draft'; try{serializeEvaluationQuestions();}catch(e){};">💾 Save as Draft</button>
+                  <button type="button" class="btn btn-primary" onclick="nextStep()">Next: People →</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- STEP 5: People / Manpower -->
+            <div class="wizard-panel" id="panel-5">
+              <div class="card">
+                <div class="card-header">
+                  <h2>📄 People / Manpower</h2>
+                  <div class="manpower-header-controls" style="display:flex; align-items:center; gap:8px;">
+                    <button type="button" class="btn btn-outline btn-sm" onclick="addRow('manpower')">+ Add Role / Committee</button>
+                    <button type="button" class="btn btn-outline btn-sm" id="btn-bulk-add-committees" onclick="openBulkAddCommitteesModal()" style="font-weight: 600; color: #0284c7; border-color: #7dd3fc; background: #f0f9ff;">⚡ Bulk Add Committees</button>
+                  </div>
+                </div>
+                <div class="card-body">
+                  <!-- Guidance Notice on Committee Delegation -->
+                  <div style="margin-bottom: 14px; padding: 10px 14px; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 6px; font-size: 0.83rem; color: #166534; display: flex; align-items: center; gap: 8px;">
+                    <span style="font-size: 1.1rem;">💡</span>
+                    <span><strong>Committee-Based Delegation:</strong> You only need to encode the Committee Lead / Person in Charge. Enter the total number of volunteers or members in <strong>Members Supervised</strong> (e.g., 1 Lead + 50 Marshals = 50 total headcount). For multiple committees, use <strong>⚡ Bulk Add Committees</strong>.</span>
+                  </div>
+                  <div class="step-error-banner" id="err-banner-5">⚠️ Please fill in all manpower fields before continuing.</div>
+                  <div class="dynamic-table manpower-table" id="manpower-table-wrap">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Role / Position <span class="text-danger">*</span></th>
+                          <th>Person in Charge <span class="text-danger">*</span></th>
+                          <th>Type <span class="text-danger">*</span></th>
+                          <th style="width:170px;">Members Supervised <span class="text-danger">*</span></th>
+                          <th></th>
+                        </tr>
+                      </thead>
+                      <tbody id="manpower-body">
+                        <tr>
+                          <td>
+                            <input type="hidden" name="mp_uid[]" value="">
+                            <select name="mp_role[]" class="form-control" onchange="updateManpowerSummary()">
+                              <?php foreach ($dynManpowerRoles as $mpOpt): ?>
+                                <option value="<?= htmlspecialchars($mpOpt) ?>"><?= htmlspecialchars($mpOpt) ?></option>
+                              <?php endforeach; ?>
+                            </select>
+                          </td>
+                          <td><input type="text" name="mp_person[]" class="form-control mp-person-field" placeholder="Person in Charge full name" oninput="updateManpowerSummary(); refreshEncodedOrganizerDropdowns();"></td>
+                          <td>
+                            <select name="mp_type[]" class="form-control" onchange="updateManpowerSummary()">
+                              <option value="faculty">Faculty</option>
+                              <option value="staff">Staff</option>
+                              <option value="student">Student</option>
+                            </select>
+                          </td>
+                          <td><input type="number" name="mp_member_count[]" class="form-control mp-count-field" value="1" min="0" step="1" placeholder="1" oninput="updateManpowerSummary()"></td>
+                          <td><button type="button" class="btn btn-outline btn-sm" onclick="removeRow(this); updateManpowerSummary();">✕</button></td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <!-- Manpower Summary Table -->
+                  <div class="manpower-summary-wrap" style="margin-top: 24px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 8px;">
+                      <h3 style="margin: 0; font-size: 0.95rem; font-weight: 700; color: var(--text-main);">
+                        Manpower Summary
+                      </h3>
+                      <div style="font-size: 0.85rem; font-weight: 600; color: var(--text-main); background: var(--bg-card); border: 1px solid var(--border); padding: 4px 10px; border-radius: 6px;">
+                        Total Manpower: <span id="mp-summary-total-headcount" style="font-weight: 700; color: #0284c7;">0</span> <span style="display:none;" id="mp-summary-unique-total">0</span> <span style="font-size: 0.75rem; font-weight: 400; color: var(--text-muted);">(across <span id="mp-summary-lead-count">0</span> committee leads)</span>
+                      </div>
+                    </div>
+                    <div class="dynamic-table" style="background: var(--bg-card); border: 1px solid var(--border); border-radius: 8px; overflow-x: auto;">
+                      <!-- Mobile Pagination Bar for Manpower Summary -->
+                      <div id="manpower-summary-pagination" class="mp-pagination-wrap" style="display: none;">
+                        <div class="mp-pag-row">
+                          <button type="button" class="btn btn-outline btn-sm mp-pag-prev" onclick="changeManpowerPage(-1)" disabled>← Prev</button>
+                          <div class="mp-pag-info">
+                            <span id="mp-pag-indicator" class="mp-pag-indicator">Role 1 of 1</span>
+                          </div>
+                          <button type="button" class="btn btn-outline btn-sm mp-pag-next" onclick="changeManpowerPage(1)" disabled>Next →</button>
+                        </div>
+                        <div id="mp-pag-pills" class="mp-pag-pills"></div>
+                      </div>
+
+                      <table class="table" id="manpower-summary-table" style="width: 100%; border-collapse: collapse; margin: 0; background: var(--bg-card);">
+                        <thead>
+                          <tr style="border-bottom: 1px solid var(--border); background: var(--bg-card-elevated);">
+                            <th style="padding: 10px 14px; font-size: 0.8rem; font-weight: 600; color: var(--text-muted); text-align: left; background: var(--bg-card-elevated); border-bottom: 1px solid var(--border);">Role / Position</th>
+                            <th style="padding: 10px 14px; font-size: 0.8rem; font-weight: 600; color: var(--text-muted); text-align: center; width: 100px; background: var(--bg-card-elevated); border-bottom: 1px solid var(--border);">Faculty</th>
+                            <th style="padding: 10px 14px; font-size: 0.8rem; font-weight: 600; color: var(--text-muted); text-align: center; width: 100px; background: var(--bg-card-elevated); border-bottom: 1px solid var(--border);">Staff</th>
+                            <th style="padding: 10px 14px; font-size: 0.8rem; font-weight: 600; color: var(--text-muted); text-align: center; width: 100px; background: var(--bg-card-elevated); border-bottom: 1px solid var(--border);">Students</th>
+                            <th style="padding: 10px 14px; font-size: 0.8rem; font-weight: 600; color: var(--text-muted); text-align: center; width: 110px; background: var(--bg-card-elevated); border-bottom: 1px solid var(--border);">Total #</th>
+                          </tr>
+                        </thead>
+                        <tbody id="manpower-summary-body" style="background: var(--bg-card);">
+                          <tr class="mp-summary-empty">
+                            <td colspan="5" style="text-align: center; color: var(--text-muted); font-size: 0.82rem; padding: 14px; background: var(--bg-card);">
+                              No manpower assigned yet.
+                            </td>
+                          </tr>
+                        </tbody>
+                        <tfoot id="manpower-summary-foot" style="background: var(--bg-card); border-top: 1px solid var(--border);">
+                          <tr style="border-top: 1px solid var(--border); background: var(--bg-card); font-weight: 600;">
+                            <td style="padding: 10px 14px; font-size: 0.82rem; color: var(--text-main); text-align: left; background: var(--bg-card);">Total</td>
+                            <td id="mp-sum-faculty" style="padding: 10px 14px; font-size: 0.82rem; color: var(--text-main); text-align: center; background: var(--bg-card);">0</td>
+                            <td id="mp-sum-staff" style="padding: 10px 14px; font-size: 0.82rem; color: var(--text-main); text-align: center; background: var(--bg-card);">0</td>
+                            <td id="mp-sum-students" style="padding: 10px 14px; font-size: 0.82rem; color: var(--text-main); text-align: center; background: var(--bg-card);">0</td>
+                            <td id="mp-sum-total" style="padding: 10px 14px; font-size: 0.82rem; color: var(--text-main); text-align: center; font-weight: 700; background: var(--bg-card);">0</td>
+                          </tr>
+                        </tfoot>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="nav-btns">
+                <button type="button" class="btn btn-outline" onclick="prevStep()">← Back</button>
+                <div style="display:flex; gap:10px; align-items:center;">
+                  <button type="button" class="btn btn-info send-to-collab-btn" onclick="handleSendToCollaborators()" style="display:none; background:#0284c7; color:#fff; border:none; padding:8px 16px; font-weight:600; border-radius:6px; cursor:pointer;">
+                    Send to Collaborators
+                  </button>
+                  <button type="submit" name="action" value="draft" class="btn btn-outline" formnovalidate onclick="document.getElementById('proposalFormAction').value='draft'; try{serializeEvaluationQuestions();}catch(e){};">💾 Save as Draft</button>
+                  <button type="button" class="btn btn-primary" onclick="nextStep()">Next: Schedule →</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- STEP 6: Schedule & Program / Invitation -->
+            <div class="wizard-panel" id="panel-6">
+              <div class="card" style="margin-bottom: 20px;">
+                <div class="card-header">
+                  <h2>📅 Activity Timeline &amp; Calendar Schedule</h2>
+                </div>
+                <div class="card-body">
+                  <div class="step-error-banner" id="err-banner-6">⚠️ Please fill in all schedule and program/invitation fields before continuing.</div>
+
+                  <!-- Interactive Calendar Format View -->
+                  <div id="schedule-calendar-view-wrap" style="margin-bottom:18px; border:1px solid var(--border, #e2e8f0); border-radius:12px; overflow:hidden; background:var(--bg-card, #ffffff); box-shadow:0 1px 3px rgba(0,0,0,0.04);">
+                    <!-- Top Navigation Bar matching Google Calendar UI -->
+                    <div class="sched-cal-topbar">
+                      <div class="sched-cal-topbar-nav" style="display:flex; align-items:center; gap:12px;">
+                        <div style="display:flex; align-items:center; gap:6px;">
+                          <button type="button" onclick="shiftScheduleCalendarMonth(-1)" class="cal-nav-btn" title="Previous month" style="width:34px; height:34px; border-radius:50%; border:1px solid var(--border, #e2e8f0); background:var(--bg-card, #ffffff); color:var(--text-muted, #475569); display:inline-flex; align-items:center; justify-content:center; cursor:pointer; font-size:1.1rem; line-height:1; transition:all 0.15s ease;">‹</button>
+                          <button type="button" onclick="shiftScheduleCalendarMonth(1)" class="cal-nav-btn" title="Next month" style="width:34px; height:34px; border-radius:50%; border:1.5px solid var(--sti-blue, #0284c7); background:var(--bg-card, #ffffff); color:var(--sti-blue, #0284c7); display:inline-flex; align-items:center; justify-content:center; cursor:pointer; font-size:1.1rem; line-height:1; font-weight:700; transition:all 0.15s ease;">›</button>
+                        </div>
+                        <h3 id="schedule-calendar-month-label" class="cal-month-title" style="font-size:1.35rem; font-weight:800; color:var(--text-main, #0f172a); margin:0; letter-spacing:-0.3px;">Month Year</h3>
+                      </div>
+
+                      <div class="sched-cal-topbar-controls" style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                        <!-- Filter Chips with Category Colored Dots -->
+                        <div class="sched-cal-topbar-filters" style="display:flex; gap:4px; background:var(--bg-base, #f8fafc); padding:3px 4px; border-radius:24px; border:1px solid var(--border, #e2e8f0); flex-wrap:wrap;">
+                          <button type="button" id="btnSchedFilterAll" class="btn btn-xs btn-primary" onclick="setScheduleCalendarFilter('all')" style="border-radius:20px; padding:3px 10px; font-size:0.75rem; font-weight:600;">All</button>
+                          <button type="button" id="btnSchedFilterPrep" class="btn btn-xs btn-outline" onclick="setScheduleCalendarFilter('prep')" style="border-radius:20px; padding:3px 10px; font-size:0.75rem; border:none; color:#92400e; font-weight:600; display:flex; align-items:center; gap:5px;">
+                            <span style="display:inline-block; width:7px; height:7px; border-radius:50%; background:#f59e0b;"></span> Prep
+                          </button>
+                          <button type="button" id="btnSchedFilterMain" class="btn btn-xs btn-outline" onclick="setScheduleCalendarFilter('main')" style="border-radius:20px; padding:3px 10px; font-size:0.75rem; border:none; color:#1e40af; font-weight:600; display:flex; align-items:center; gap:5px;">
+                            <span style="display:inline-block; width:7px; height:7px; border-radius:50%; background:#2563eb;"></span> Main Event
+                          </button>
+                          <button type="button" id="btnSchedFilterSub" class="btn btn-xs btn-outline" onclick="setScheduleCalendarFilter('sub')" style="border-radius:20px; padding:3px 10px; font-size:0.75rem; border:none; color:#5b21b6; font-weight:600; display:flex; align-items:center; gap:5px;">
+                            <span style="display:inline-block; width:7px; height:7px; border-radius:50%; background:#8b5cf6;"></span> Sub-Event
+                          </button>
+                          <button type="button" id="btnSchedFilterTasks" class="btn btn-xs btn-outline" onclick="setScheduleCalendarFilter('tasks')" style="border-radius:20px; padding:3px 10px; font-size:0.75rem; border:none; color:#065f46; font-weight:600; display:flex; align-items:center; gap:5px;">
+                            <span style="display:inline-block; width:7px; height:7px; border-radius:50%; background:#10b981;"></span> Faculty Tasks
+                          </button>
+                        </div>
+
+                        <!-- View Toggle (Calendar / Gantt), Today button & Quick Add shortcuts -->
+                        <div class="sched-cal-topbar-actions" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                          <div style="display:inline-flex; background:var(--bg-base, #f8fafc); padding:3px; border-radius:20px; border:1px solid var(--border, #cbd5e1);">
+                            <button type="button" id="btnSchedSubViewCalendar" onclick="setScheduleSubView('calendar')" class="btn btn-xs btn-primary" style="border-radius:16px; padding:4px 10px; font-size:0.75rem; font-weight:600;">📅 Calendar</button>
+                            <button type="button" id="btnSchedSubViewGantt" onclick="setScheduleSubView('gantt')" class="btn btn-xs btn-outline" style="border-radius:16px; padding:4px 10px; font-size:0.75rem; font-weight:600; border:none;">📊 Gantt</button>
+                          </div>
+                          <button type="button" onclick="goToTodayCalendar()" class="cal-today-btn" style="border-radius:20px; padding:6px 16px; border:1px solid var(--border, #cbd5e1); background:var(--bg-card, #ffffff); font-size:0.8rem; font-weight:600; color:var(--text-main, #334155); cursor:pointer; box-shadow:0 1px 2px rgba(0,0,0,0.04); transition:all 0.15s ease;">Today</button>
+                          <button type="button" onclick="openAddScheduleEventDialog('', 'task')" class="btn btn-outline btn-sm" style="border-radius:20px; padding:6px 14px; font-size:0.8rem; font-weight:600; display:inline-flex; align-items:center; gap:5px;">📋 + Add Faculty Task</button>
+                          <button type="button" onclick="openAddScheduleEventDialog('', 'milestone')" class="btn btn-primary btn-sm" style="border-radius:20px; padding:6px 14px; font-size:0.8rem; font-weight:600; display:inline-flex; align-items:center; gap:5px; background:var(--sti-blue, #003876); border-color:var(--sti-blue, #003876);">📅 + Add Schedule</button>
+                        </div>
+                      </div>
+                    </div>
+
+                    <!-- Calendar Grid Container -->
+                    <div id="schedule-calendar-grid" class="schedule-calendar-grid"></div>
+                    <!-- Gantt Timeline Container -->
+                    <div id="schedule-gantt-wrap" style="display:none; padding:16px; overflow-x:auto;"></div>
+                  </div>
+
+                  <!-- Chronological Agenda List (Rendered dynamically below calendar) -->
+                  <div id="schedule-agenda-wrap"></div>
+
+                  <!-- Underlying Form Table (Hidden in Calendar Mode, Shown in Table Only Mode) -->
+                  <div class="dynamic-table" id="schedule-table-wrap" style="display:none; margin-top:14px;">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Date <span class="text-danger">*</span></th>
+                          <th>Event Name <span class="text-danger">*</span></th>
+                          <th>Venue <span class="text-danger">*</span></th>
+                          <th>Responsible Organizer <span class="text-danger">*</span></th>
+                          <th></th>
+                        </tr>
+                      </thead>
+                      <tbody id="schedule-body">
+                        <tr>
+                          <td><input type="hidden" name="sched_uid[]" value=""><input type="date" name="sched_date[]" class="form-control sched-field" min="<?= $tomorrowManila ?>"></td>
+                          <td>
+                            <input type="text" name="sched_event[]" class="form-control sched-field" placeholder="Event name">
+                            <input type="hidden" name="sched_type[]" class="sched-type-field" value="main_event">
+                          </td>
+                          <td><input type="text" name="sched_venue[]" class="form-control sched-field" placeholder="Venue"></td>
+                          <td>
+                            <select name="sched_organizer[]" class="form-control sched-field sched-organizer-select" data-initial-value="<?= htmlspecialchars($user['name'] ?? '') ?>">
+                              <option value="<?= htmlspecialchars($user['name'] ?? '') ?>"><?= htmlspecialchars($user['name'] ?? 'Select encoded individual...') ?></option>
+                            </select>
+                          </td>
+                          <td><button type="button" class="btn btn-outline btn-sm" onclick="removeRow(this)">✕</button></td>
+                        </tr>
+                      </tbody>
+                    </table>
+                    <div style="margin-top:10px;">
+                      <button type="button" class="btn btn-outline btn-sm" onclick="addRow('schedule')">+ Add Row</button>
+                    </div>
+                  </div>
+                </div>
               </div>
 
-              <!-- ── SCHEDULE CONFLICT BANNER (Step 9 review) ── -->
-              <div id="scheduleConflictBannerStep9" style="display:none; margin-top:16px; padding:16px 20px; border-radius:10px; background:linear-gradient(135deg,#fff5f5 0%,#fed7d7 100%); border:1px solid #feb2b2; border-left:6px solid #e53e3e; color:#742a2a;">
-                <div class="scu-heading" style="display:flex;align-items:center;gap:8px;margin-bottom:8px;"></div>
-                <p class="scu-msg" style="font-size:.875rem;margin-bottom:10px;line-height:1.4;font-weight:500;"></p>
-                <div class="scu-alt-wrap" style="display:none;margin-bottom:10px;">
-                  <div style="font-size:.85rem;font-weight:700;margin-bottom:8px;color:#9b2c2c;">🤖 AI-Suggested Alternative Slots:</div>
-                  <div class="scu-alt-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+              <!-- Faculty Tasks & Role Assignments Card (Preserved in DOM for Calendar & Form Submission) -->
+              <div class="card" id="faculty-tasks-card" style="display:none;">
+                <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                  <h2>📋 Faculty Tasks &amp; Role Assignments</h2>
+                  <div style="display:flex; gap:6px; align-items:center;">
+                    <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('schedule-calendar-view-wrap')?.scrollIntoView({behavior:'smooth'})" title="View all faculty tasks and deadlines on the unified calendar above">📅 View on Calendar</button>
+                    <button type="button" class="btn btn-outline btn-sm" onclick="addRow('faculty-tasks')">+ Add Faculty Task</button>
+                  </div>
                 </div>
-                <div class="scu-advisory-wrap" style="display:none;margin-bottom:10px;"></div>
-                <div class="scu-debug-wrap" style="display:none;"></div>
-                <div class="scu-footer" style="font-size:.75rem;font-style:italic;color:inherit;border-top:1px dashed rgba(0,0,0,.15);padding-top:8px;">* Submission is blocked only when a real venue conflict is detected.</div>
+                <div class="card-body">
+                  <div class="dynamic-table">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th style="min-width: 190px;">Assigned Faculty</th>
+                          <th>Assigned Task <span class="text-danger">*</span></th>
+                          <th>Contribution <span class="text-danger">*</span></th>
+                          <th>Role in Event <span class="text-danger">*</span></th>
+                          <th style="min-width: 130px;">Start Date</th>
+                          <th style="min-width: 130px;">Target Deadline <span class="text-danger">*</span></th>
+                          <th></th>
+                        </tr>
+                      </thead>
+                      <tbody id="faculty-tasks-body">
+                        <tr>
+                          <td>
+                            <select name="ft_user_id[]" class="form-control ft-user-select" onchange="syncFtName(this)">
+                              <option value="">-- Unassigned / External --</option>
+                              <?= renderFacultyTaskOptgroups($facultyDepartmentGroups, $facultyUsers) ?>
+                            </select>
+                            <input type="text" name="ft_name[]" class="form-control ft-name-field" style="margin-top: 4px; font-size: 0.8rem;" placeholder="External name (if unassigned)">
+                          </td>
+                          <td><input type="text" name="ft_task[]" class="form-control ft-field" placeholder="Assigned task"></td>
+                          <td><input type="text" name="ft_contribution[]" class="form-control ft-field" placeholder="Contribution description"></td>
+                          <td><input type="text" name="ft_role[]" class="form-control ft-field" placeholder="Role"></td>
+                          <td><input type="date" name="ft_start_date[]" class="form-control ft-date-field" title="Task Start Date"></td>
+                          <td><input type="date" name="ft_due_date[]" class="form-control ft-date-field" title="Target Deadline"></td>
+                          <td><button type="button" class="btn btn-outline btn-sm" onclick="removeRow(this)">✕</button></td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
               </div>
 
+              <div class="card">
+                <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                  <h2>✉️ Program Invitation &amp; Flow</h2>
+                  <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                    <input type="hidden" name="invitation_mode" id="invitation_mode_input" value="create">
+                    <button type="button" id="btnInvModeCreate" class="btn btn-primary btn-sm" onclick="handleInvitationModeChange('create')">✍️ Create Invitation</button>
+                    <button type="button" id="btnInvModeUpload" class="btn btn-outline btn-sm" onclick="handleInvitationModeChange('upload')">📤 Upload Invitation</button>
+                    <button type="button" id="btnPreviewDigitalInvitation" class="btn btn-outline btn-sm" onclick="openDigitalInvitationPreview()">👁️ Preview Invitation</button>
+                    <button type="button" id="btnAddProgramSegment" class="btn btn-outline btn-sm" onclick="addRow('program')">+ Add Segment</button>
+                  </div>
+                </div>
+                <div class="card-body">
+                  <!-- Mode A: Create Digital Invitation / Program Sequence -->
+                  <div id="invitation-create-mode-wrap">
+                    <p style="font-size:0.82rem; color:var(--text-muted, #64748b); margin:0 0 10px 0;">
+                      Build your event's program invitation schedule below, or switch to <strong>Upload Invitation</strong> if you already have a designed invitation file.
+                    </p>
+                    <div class="dynamic-table">
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>Time <span class="text-danger">*</span></th>
+                            <th>Activity / Segment <span class="text-danger">*</span></th>
+                            <th>Description <span class="text-danger">*</span></th>
+                            <th>Person In-Charge <span class="text-danger">*</span></th>
+                            <th></th>
+                          </tr>
+                        </thead>
+                        <tbody id="program-body">
+                          <tr>
+                            <td><input type="hidden" name="prog_uid[]" value=""><input type="time" name="prog_time[]" class="form-control prog-field"></td>
+                            <td><input type="text" name="prog_segment[]" class="form-control prog-field" placeholder="e.g. Invocation"></td>
+                            <td><input type="text" name="prog_desc[]" class="form-control prog-field" placeholder="Description"></td>
+                            <td><input type="text" name="prog_pic[]" class="form-control prog-field" placeholder="Name"></td>
+                            <td><button type="button" class="btn btn-outline btn-sm" onclick="removeRow(this)">✕</button></td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  <!-- Mode B: Upload Invitation File -->
+                  <div id="invitation-upload-mode-wrap" style="display:none; padding:16px; background:var(--bg-base, #f8fafc); border:1px dashed var(--border, #cbd5e1); border-radius:10px;">
+                    <input type="hidden" name="remove_invitation" id="inv_remove_file" value="0">
+                    <label class="form-label" style="font-weight:700;">📤 Upload Official Event Invitation <span class="text-danger">*</span></label>
+                    <p style="font-size:0.82rem; color:var(--text-muted, #64748b); margin:0 0 12px 0;">
+                      Upload your prepared event invitation card or program brochure (supports PNG, JPG, JPEG, WEBP, PDF).
+                    </p>
+                    <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                      <input type="file" name="invitation_file" id="invitation_file" accept=".png,.jpg,.jpeg,.webp,.gif,.pdf" onchange="handleInvitationFileSelect(this)" style="display:none;">
+                      <label for="invitation_file" class="btn btn-outline btn-sm" style="cursor:pointer; display:inline-flex; align-items:center; gap:6px; margin:0; padding:6px 14px; font-weight:600;">
+                        📎 Choose Invitation File
+                      </label>
+                      <div id="inv-selected-file-info" style="display:none; align-items:center; gap:8px; font-size:0.84rem; color:var(--text-main, #334155); background:var(--bg-card, #ffffff); border:1px solid var(--border, #cbd5e1); padding:4px 10px; border-radius:6px;">
+                        <span id="invitation-selected-filename" style="font-weight:600; max-width:260px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">No file selected</span>
+                        <button type="button" id="btnRemoveInvitationFile" onclick="clearSelectedInvitationFile()" style="background:none; border:none; color:#ef4444; font-weight:700; cursor:pointer; padding:0 4px; font-size:0.95rem;" title="Remove invitation file" aria-label="Remove invitation file">✕</button>
+                      </div>
+                    </div>
+                    <div id="invitation-upload-preview-wrap" style="display:none; margin-top:14px; padding:12px; background:var(--bg-card, #ffffff); border:1px solid var(--border, #e2e8f0); border-radius:8px; text-align:center;">
+                      <div style="font-size:0.8rem; font-weight:700; color:#15803d; margin-bottom:8px;">✓ Uploaded Invitation Preview</div>
+                      <img id="invitation-live-preview-img" src="" alt="Invitation Preview" style="display:none; max-width:100%; max-height:360px; margin:0 auto; border-radius:6px; object-fit:contain;">
+                      <iframe id="invitation-live-preview-pdf" src="" title="Invitation PDF Preview" style="display:none; width:100%; height:360px; border:none; border-radius:6px;"></iframe>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="nav-btns">
+                <button type="button" class="btn btn-outline" onclick="prevStep()">← Back</button>
+                <div style="display:flex; gap:10px; align-items:center;">
+                  <button type="button" class="btn btn-info send-to-collab-btn" onclick="handleSendToCollaborators()" style="display:none; background:#0284c7; color:#fff; border:none; padding:8px 16px; font-weight:600; border-radius:6px; cursor:pointer;">
+                    Send to Collaborators
+                  </button>
+                  <button type="submit" name="action" value="draft" class="btn btn-outline" formnovalidate onclick="document.getElementById('proposalFormAction').value='draft'; try{serializeEvaluationQuestions();}catch(e){};">💾 Save as Draft</button>
+                  <button type="button" class="btn btn-primary" onclick="nextStep()">Next: Guidelines →</button>
+                </div>
+              </div>
             </div>
-          </div>
-          <div class="nav-btns">
-            <button type="button" class="btn btn-outline" onclick="prevStep()">← Back</button>
-            <div class="flex gap-2">
-              <button type="submit" name="action" value="draft" class="btn btn-outline" formnovalidate onclick="document.getElementById('proposalFormAction').value='draft'; try{serializeEvaluationQuestions();}catch(e){};">💾 Save as Draft</button>
-              <button type="submit" name="action" value="submit" class="btn btn-primary" id="submitBtn" onclick="document.getElementById('proposalFormAction').value='submit'; try{serializeEvaluationQuestions();}catch(e){};">🚀 Submit for Approval</button>
+
+            <!-- STEP 7: Guidelines -->
+            <div class="wizard-panel" id="panel-7">
+              <div class="card">
+                <div class="card-header">
+                  <h2>📄 Event Guidelines, Judging Criteria &amp; Awards</h2>
+                </div>
+                <div class="card-body">
+                  <div class="step-error-banner" id="err-banner-7">⚠️ Please fill in all guideline fields before continuing.</div>
+                  <div class="form-group">
+                    <label class="form-label">Mechanics / Guidelines <span class="text-danger">*</span></label>
+                    <textarea name="guidelines_mechanics" id="f7_mechanics" class="form-control" style="min-height:110px" placeholder="Describe event rules and procedures..."></textarea>
+                    <span class="field-error" id="e_mechanics">Mechanics / guidelines are required.</span>
+                  </div>
+
+                  <!-- Combined Judging Criteria & Scoring System in List Format -->
+                  <div class="form-group" style="margin-top:16px; padding:16px; background:var(--bg-base, #f8fafc); border:1px solid var(--border, #e2e8f0); border-radius:10px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                      <div>
+                        <label class="form-label" style="margin-bottom:2px; font-weight:700;">Combined Judging Criteria &amp; Scoring System (List Format) <span class="text-danger">*</span></label>
+                        <div style="font-size:0.78rem; color:var(--text-muted, #64748b);">Add each criterion and its corresponding percentage weight or point score in list format.</div>
+                      </div>
+                      <div style="display:flex; align-items:center; gap:8px;">
+                        <span id="combined-criteria-total-badge" style="font-size:0.76rem; font-weight:700; background:#e0f2fe; color:#0369a1; padding:4px 10px; border-radius:999px;">List Format Active</span>
+                        <button type="button" class="btn btn-outline btn-sm" onclick="addCriteriaListRow('', '')">+ Add Criterion</button>
+                      </div>
+                    </div>
+                    <div class="dynamic-table criteria-table-wrap" style="margin-bottom:10px;">
+                      <table>
+                        <thead>
+                          <tr>
+                            <th style="width:44px; text-align:center;">No.</th>
+                            <th>Judging Criterion (List Item)</th>
+                            <th style="width:170px;">Scoring Weight / Points</th>
+                            <th style="width:44px;"></th>
+                          </tr>
+                        </thead>
+                        <tbody id="combined-criteria-list-body"></tbody>
+                      </table>
+                    </div>
+                    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:12px;">
+                      <div>
+                        <label class="form-label" style="font-size:0.78rem;">Formatted Criteria List <span class="text-danger">*</span></label>
+                        <textarea name="guidelines_criteria" id="f7_criteria" class="form-control" rows="3" placeholder="1. First criterion (40%)..."></textarea>
+                        <span class="field-error" id="e_criteria">Criteria for judging are required.</span>
+                      </div>
+                      <div>
+                        <label class="form-label" style="font-size:0.78rem;">Scoring System Breakdown <span class="text-danger">*</span></label>
+                        <textarea name="guidelines_scoring" id="f7_scoring" class="form-control" rows="3" placeholder="Describe scoring computation / breakdown..."></textarea>
+                        <span class="field-error" id="e_scoring">Scoring system is required.</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Combined Regular Awards & Special Awards -->
+                  <div class="form-grid" style="margin-top:16px;">
+                    <div class="form-group">
+                      <label class="form-label">Regular Awards <span style="font-size:0.78rem; font-weight:normal; color:var(--text-muted);">(Included alongside Special Awards)</span></label>
+                      <textarea name="guidelines_regular_awards" id="f7_regular_awards" class="form-control" rows="3" placeholder="e.g.&#10;1. Champion / 1st Place&#10;2. 1st Runner-Up&#10;3. 2nd Runner-Up"></textarea>
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label">Special Awards <span class="text-danger">*</span></label>
+                      <textarea name="guidelines_awards" id="f7_awards" class="form-control" rows="3" placeholder="e.g.&#10;1. Best in Innovation&#10;2. People's Choice Award"></textarea>
+                      <span class="field-error" id="e_awards">Special awards field is required.</span>
+                    </div>
+                  </div>
+
+                  <!-- Upload Section / Attachment Feature for Judging Mechanics, Scoring Systems, and Awards -->
+                  <div class="form-group" style="margin-top:14px; padding:14px 16px; background:var(--bg-base, #f8fafc); border:1px dashed var(--border, #cbd5e1); border-radius:8px;">
+                    <label class="form-label" style="font-weight:700;">📎 Upload Judging Mechanics, Scoring System &amp; Awards Attachment <span style="font-size:0.8rem; font-weight:normal; color:var(--text-muted);">(Optional)</span></label>
+                    <p style="font-size:0.8rem; color:var(--text-muted, #64748b); margin:0 0 8px 0;">
+                      Attach official judging mechanics sheets, rubric documents, or award guidelines (PDF, DOCX, PNG, JPG).
+                    </p>
+                    <input type="file" name="guidelines_attachment" id="f7_guidelines_attachment" class="form-control" accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,.webp">
+                  </div>
+                </div>
+              </div>
+              <div class="nav-btns">
+                <button type="button" class="btn btn-outline" onclick="prevStep()">← Back</button>
+                <div style="display:flex; gap:10px; align-items:center;">
+                  <button type="button" class="btn btn-info send-to-collab-btn" onclick="handleSendToCollaborators()" style="display:none; background:#0284c7; color:#fff; border:none; padding:8px 16px; font-weight:600; border-radius:6px; cursor:pointer;">
+                    Send to Collaborators
+                  </button>
+                  <button type="submit" name="action" value="draft" class="btn btn-outline" formnovalidate onclick="document.getElementById('proposalFormAction').value='draft'; try{serializeEvaluationQuestions();}catch(e){};">💾 Save as Draft</button>
+                  <button type="button" class="btn btn-primary" onclick="nextStep()">Next: Evaluation &amp; KPI →</button>
+                </div>
+              </div>
             </div>
-          </div>
-        </div>
+
+            <!-- STEP 8: Key Performance Indicators & Evaluation -->
+            <div class="wizard-panel" id="panel-8">
+              <!-- SECTION 1: Key Performance Indicators -->
+              <div class="card" id="kpi-table-card">
+                <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+                  <h2 style="margin: 0; font-size: 1.15rem; display: flex; align-items: center; gap: 8px;">
+                    📈 Key Performance Indicators
+                  </h2>
+                  <button type="button" class="btn btn-outline btn-sm" id="btn-add-kpi" onclick="addKpiRow()">+ Add KPI</button>
+                </div>
+                <div class="card-body" style="padding: 20px;">
+                  <!-- Mobile Pagination Bar for KPI -->
+                  <div id="kpi-pagination" class="kpi-pagination-wrap" style="display: none;">
+                    <div class="kpi-pag-row">
+                      <button type="button" class="btn btn-outline btn-sm kpi-pag-prev" onclick="changeKpiPage(-1)" disabled>← Prev</button>
+                      <div class="kpi-pag-info">
+                        <span id="kpi-pag-indicator" class="kpi-pag-indicator">KPI 1 of 1</span>
+                      </div>
+                      <button type="button" class="btn btn-outline btn-sm kpi-pag-next" onclick="changeKpiPage(1)" disabled>Next →</button>
+                    </div>
+                    <div id="kpi-pag-pills" class="kpi-pag-pills"></div>
+                  </div>
+
+                  <div class="dynamic-table" style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px; overflow-x: auto;">
+                    <table class="table" style="margin: 0; width: 100%; border-collapse: collapse; background: #ffffff;">
+                      <thead>
+                        <tr style="border-bottom: 1px solid #e2e8f0; background: #f8fafc;">
+                          <th class="kpi-th-num" style="display:none; width: 0; padding: 0;"></th>
+                          <th style="padding: 10px 12px; font-size: 0.8rem; font-weight: 600; color: #475569;">Criteria / Indicator</th>
+                          <th style="padding: 10px 12px; font-size: 0.8rem; font-weight: 600; color: #475569;">Target Metric</th>
+                          <th style="padding: 10px 12px; font-size: 0.8rem; font-weight: 600; color: #475569;">Evaluation Method</th>
+                          <th style="width: 70px; text-align: center; padding: 10px 12px; font-size: 0.8rem; font-weight: 600; color: #475569;"></th>
+                        </tr>
+                      </thead>
+                      <tbody id="kpi-body">
+                        <tr>
+                          <td class="kpi-cell-num"><span class="kpi-mobile-num">KPI #1</span></td>
+                          <td class="kpi-cell-indicator" style="padding: 10px 12px;">
+                            <label class="kpi-mobile-lbl">Criteria / Indicator</label>
+                            <input type="hidden" name="kpi_uid[]" value="">
+                            <input type="text" name="kpi_indicator[]" class="form-control kpi-field" placeholder="e.g. Number of Attendees">
+                          </td>
+                          <td class="kpi-cell-target" style="padding: 10px 12px;">
+                            <label class="kpi-mobile-lbl">Target Metric</label>
+                            <input type="text" name="kpi_target[]" class="form-control kpi-field" placeholder="e.g. 500 Participants">
+                          </td>
+                          <td class="kpi-cell-method" style="padding: 10px 12px;">
+                            <label class="kpi-mobile-lbl">Evaluation Method</label>
+                            <input type="text" name="kpi_method[]" class="form-control kpi-field" placeholder="e.g. Attendance Sheet">
+                          </td>
+                          <td class="kpi-cell-action" style="text-align: center; padding: 10px 12px; vertical-align: middle;">
+                            <button type="button" class="btn btn-outline btn-sm btn-delete-kpi" onclick="removeKpiRow(this)" title="Delete KPI" disabled style="padding: 4px 8px; color: #ef4444; border-color: #fca5a5; line-height: 1; opacity: 0.4; cursor: not-allowed;">✕</button>
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+
+              <!-- SECTION 2: AI-Generated Evaluation Tool -->
+              <div class="card" id="ai-evaluation-tool-card" style="margin-top: 20px;">
+                <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+                  <h2 style="margin: 0; font-size: 1.15rem; display: flex; align-items: center; gap: 8px;">
+                    🤖 AI-Generated Evaluation Tool
+                  </h2>
+                  <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                    <span id="evalStatusBadge">
+                      <span id="evalStatusIndicator"></span> <span id="evalStatusText">Empty</span>
+                    </span>
+                    <button type="button" class="btn btn-outline btn-sm" id="btn-regenerate-eval" onclick="regenerateEvaluationWithAi(true)" style="font-size: 0.8rem; padding: 6px 12px; display: inline-flex; align-items: center; gap: 4px; height:auto; line-height:1.2;">
+                      ↻ Regenerate with AI
+                    </button>
+                    <button type="button" class="btn btn-outline btn-sm" onclick="openPreviewModal()" style="font-size: 0.8rem; padding: 6px 12px; display: inline-flex; align-items: center; gap: 4px; height:auto; line-height:1.2;">
+                      👁 Preview Tool
+                    </button>
+                  </div>
+                </div>
+                <div class="card-body" style="padding: 24px; display: flex; flex-direction: column; gap: 16px;">
+
+                  <!-- Needs Update Notice -->
+                  <div id="evalChangeNotice" class="alert alert-warning" style="display:none; flex-direction:column; gap:8px; font-size:0.8rem; padding:10px 14px; margin-bottom:4px; border-radius:6px; border-left: 4px solid #d97706; background: #fffbeb;">
+                    <div>⚠️ <strong>Your activity details have changed.</strong> The evaluation questions may need to be updated.</div>
+                    <div style="display:flex; gap:8px; margin-top:4px;">
+                      <button type="button" class="btn btn-outline btn-sm" onclick="dismissEvalChangeNotice()" style="padding: 3px 10px; font-size: 0.75rem; height:auto; line-height:1.2; background:#fff; border:1px solid #d97706; color:#d97706;">Keep Current</button>
+                      <button type="button" class="btn btn-primary btn-sm" onclick="regenerateEvaluationWithAi(true)" style="padding: 3px 10px; font-size: 0.75rem; height:auto; line-height:1.2; background: #d97706; border: none; color: white;">Regenerate with AI</button>
+                    </div>
+                  </div>
+
+                  <div class="step-error-banner" id="err-banner-8" style="display:none; margin-bottom:4px; padding:10px 12px; border-radius:6px; background:#f8d7da; color:#842029; border:1px solid #f5c2c7; font-size:.8rem;">⚠️ Please review evaluation questions and enter a valid evaluation form link.</div>
+                  <div class="step-error-banner" id="err-banner-eval-side" style="display:none; margin-bottom:4px; padding:10px 12px; border-radius:6px; background:#f8d7da; color:#842029; border:1px solid #f5c2c7; font-size:.8rem;">⚠️ Please review and fix evaluation questions.</div>
+
+                  <!-- AI Generation Loading & Status -->
+                  <div id="evalGenStatus" style="display:none; margin-bottom:4px; padding:10px 14px; border-radius:6px; font-size:.85rem;"></div>
+
+                  <div class="info-alert" style="margin-bottom: 4px;">
+                    Review and customize the evaluation questions below, or click <strong>Create Google Form</strong> to generate your survey link.
+                  </div>
+
+                  <!-- Hidden JSON field -->
+                  <input type="hidden" name="evaluation_questions" id="f10_evaluation_questions">
+
+                  <!-- Questions list container -->
+                  <div id="eval-questions-list" style="display: flex; flex-direction: column; gap: 8px;">
+                    <!-- Dynamically populated -->
+                  </div>
+
+                  <button type="button" class="btn btn-outline btn-sm btn-add-manual-q" onclick="addManualQuestion()" style="align-self: flex-start;">
+                    + Add Question
+                  </button>
+
+                  <!-- Google Forms Evaluation Link section -->
+                  <div style="margin-top: 10px; padding-top: 16px; border-top: 1px solid var(--border, #e2e8f0);">
+                    <label class="form-label" style="font-weight: 600;">Google Forms Evaluation Link <span class="text-danger">*</span></label>
+                    <div style="display:flex; gap:10px; align-items:flex-start; flex-wrap:wrap;">
+                      <div style="flex:1; min-width:240px;">
+                        <input type="url" name="eval_form_link" id="f9_eval_form_link" class="form-control" placeholder="https://forms.gle/..." required>
+                      </div>
+                      <button type="button" class="btn btn-outline" id="btnCreateGoogleForm" onclick="handleCreateGoogleForm()" style="white-space:nowrap; display:inline-flex; align-items:center; gap:6px; height:42px; font-weight:500;">
+                        <span id="btnCreateGoogleFormSpinner" class="spinner-border" style="display:none; width:0.9rem; height:0.9rem;"></span>
+                        <span id="btnCreateGoogleFormText">Create Google Form</span>
+                      </button>
+                    </div>
+                    <div id="googleFormStatusMessage" style="display:none; margin-top:8px; font-size:0.85rem; padding:8px 12px; border-radius:6px;"></div>
+                    <span class="field-error" id="e_eval_form_link">A valid evaluation form link is required.</span>
+                    <small style="color:var(--text-muted);display:block;margin-top:4px;">Required for attendees to provide feedback post-event. You can create one from AI questions or paste your own.</small>
+                  </div>
+
+                  <!-- SCHEDULE CONFLICT BANNER (Step 9 review) -->
+                  <div id="scheduleConflictBannerStep9" style="display:none; margin-top:16px; padding:16px 20px; border-radius:10px; background:linear-gradient(135deg,#fff5f5 0%,#fed7d7 100%); border:1px solid #feb2b2; border-left:6px solid #e53e3e; color:#742a2a;">
+                    <div class="scu-heading" style="display:flex;align-items:center;gap:8px;margin-bottom:8px;"></div>
+                    <p class="scu-msg" style="font-size:.875rem;margin-bottom:10px;line-height:1.4;font-weight:500;"></p>
+                    <div class="scu-alt-wrap" style="display:none;margin-bottom:10px;">
+                      <div style="font-size:.85rem;font-weight:700;margin-bottom:8px;color:#9b2c2c;">🤖 AI-Suggested Alternative Slots:</div>
+                      <div class="scu-alt-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+                    </div>
+                    <div class="scu-advisory-wrap" style="display:none;margin-bottom:10px;"></div>
+                    <div class="scu-debug-wrap" style="display:none;"></div>
+                    <div class="scu-footer" style="font-size:.75rem;font-style:italic;color:inherit;border-top:1px dashed rgba(0,0,0,.15);padding-top:8px;">* Submission is blocked only when a real venue conflict is detected.</div>
+                  </div>
+
+                </div>
+              </div>
+              <div class="nav-btns">
+                <button type="button" class="btn btn-outline" onclick="prevStep()">← Back</button>
+                <div class="flex gap-2">
+                  <button type="submit" name="action" value="draft" class="btn btn-outline" formnovalidate onclick="document.getElementById('proposalFormAction').value='draft'; try{serializeEvaluationQuestions();}catch(e){};">💾 Save as Draft</button>
+                  <button type="submit" name="action" value="submit" class="btn btn-primary" id="submitBtn" onclick="document.getElementById('proposalFormAction').value='submit'; try{serializeEvaluationQuestions();}catch(e){};">🚀 Submit for Approval</button>
+                </div>
+              </div>
+            </div>
 
           </div> <!-- Close proposal-wizard-container -->
         </div> <!-- Close proposal-layout-grid -->
@@ -4144,11 +4515,15 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
   <script>
     const todayManila = <?= json_encode($todayManila) ?>;
     const tomorrowManila = <?= json_encode($tomorrowManila) ?>;
+    const sem1Label = <?= json_encode($dynSem['sem1_label'] ?? '1st Semester') ?>;
+    const sem1Months = <?= json_encode($dynSem['sem1_months'] ?? 'Aug–Dec') ?>;
+    const sem2Label = <?= json_encode($dynSem['sem2_label'] ?? '2nd Semester') ?>;
+    const sem2Months = <?= json_encode($dynSem['sem2_months'] ?? 'Jan–June') ?>;
     let currentStep = 1;
     const totalSteps = 8;
     let maxUnlocked = 1; // highest step the user has validly completed up to
 
-    // ── Floor Plan Requirement Modal & Navigation ─────────────────
+    // Floor Plan Requirement Modal & Navigation
     function openFloorPlanRequirementModal() {
       const modal = document.getElementById('floorPlanRequirementModal');
       if (!modal) return;
@@ -4158,11 +4533,23 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       const btnYes = document.getElementById('btnFpModalYes');
       const btnNo = document.getElementById('btnFpModalNo');
       if (curChoice === 'no') {
-        if (btnNo) { btnNo.classList.add('btn-primary'); btnNo.classList.remove('btn-outline'); }
-        if (btnYes) { btnYes.classList.add('btn-outline'); btnYes.classList.remove('btn-primary'); }
+        if (btnNo) {
+          btnNo.classList.add('btn-primary');
+          btnNo.classList.remove('btn-outline');
+        }
+        if (btnYes) {
+          btnYes.classList.add('btn-outline');
+          btnYes.classList.remove('btn-primary');
+        }
       } else {
-        if (btnYes) { btnYes.classList.add('btn-primary'); btnYes.classList.remove('btn-outline'); }
-        if (btnNo) { btnNo.classList.add('btn-outline'); btnNo.classList.remove('btn-primary'); }
+        if (btnYes) {
+          btnYes.classList.add('btn-primary');
+          btnYes.classList.remove('btn-outline');
+        }
+        if (btnNo) {
+          btnNo.classList.add('btn-outline');
+          btnNo.classList.remove('btn-primary');
+        }
       }
       modal.style.display = 'block';
       modal.classList.add('show');
@@ -4230,7 +4617,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
     }
     window.toggleFloorPlanRequirement = toggleFloorPlanRequirement;
 
-    // ── Step Navigation ──────────────────────────────────────────────
+    // Step Navigation
     function showStep(n) {
       document.querySelectorAll('.wizard-panel').forEach(p => p.classList.remove('active'));
       document.querySelectorAll('.wizard-step').forEach((s, i) => {
@@ -4242,11 +4629,18 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       if (activeStepEl && typeof activeStepEl.scrollIntoView === 'function') {
         const wizardContainer = document.getElementById('wizardSteps');
         if (wizardContainer && wizardContainer.scrollWidth > wizardContainer.clientWidth) {
-          activeStepEl.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+          activeStepEl.scrollIntoView({
+            behavior: 'smooth',
+            block: 'nearest',
+            inline: 'center'
+          });
         }
       }
       document.getElementById('panel-' + n).classList.add('active');
       currentStep = n;
+      if (n === 4 && typeof window.fpApplyFitToScreen === 'function') {
+        requestAnimationFrame(() => window.fpApplyFitToScreen());
+      }
       if (n === 6) {
         if (typeof window.renderScheduleTimelineCalendar === 'function') {
           window.renderScheduleTimelineCalendar();
@@ -4329,8 +4723,12 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         errReq.classList.remove('visible');
       }
       hideVenueAddressDropdown();
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-      input.dispatchEvent(new Event('change', { bubbles: true }));
+      input.dispatchEvent(new Event('input', {
+        bubbles: true
+      }));
+      input.dispatchEvent(new Event('change', {
+        bubbles: true
+      }));
       input.focus();
     }
 
@@ -4389,7 +4787,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       });
     }
 
-    // ── AI Objectives Generation & Automatic Cascade ───────────────────
+    // AI Objectives Generation & Automatic Cascade
     let isObjectivesProtected = false;
     let lastAiGeneralObjective = '';
     let lastAiSpecificObjectives = '';
@@ -4417,7 +4815,9 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         objDebounceTimer = null;
       }
       if (currentObjAbortController) {
-        try { currentObjAbortController.abort(); } catch (e) {}
+        try {
+          currentObjAbortController.abort();
+        } catch (e) {}
         currentObjAbortController = null;
       }
       isObjGenerating = false;
@@ -4443,7 +4843,8 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       switch (state) {
         case 'GENERATING':
           setObjectiveSpinner(true);
-          statusEl.style.cssText = 'display:block;margin-bottom:14px;padding:10px 14px;border-radius:6px;font-size:0.85rem;background:#f0f9ff;color:#0369a1;border:1px solid #bae6fd;';
+          statusEl.removeAttribute('style');
+          statusEl.className = 'ai-obj-banner ai-obj-generating';
           statusEl.innerHTML = `
             <div style="display:flex;align-items:center;gap:8px;">
               <span class="spinner-border" style="width:14px;height:14px;border-width:2px;color:#0284c7;"></span>
@@ -4454,7 +4855,8 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         case 'UPDATED':
         case 'SUCCESS':
           setObjectiveSpinner(false);
-          statusEl.style.cssText = 'display:block;margin-bottom:14px;padding:10px 14px;border-radius:6px;font-size:0.85rem;background:#f0fdf4;color:#166534;border:1px solid #bbf7d0;';
+          statusEl.removeAttribute('style');
+          statusEl.className = 'ai-obj-banner ai-obj-success';
           statusEl.innerHTML = `
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
               <span>✅ SMART Objectives &amp; Rationale generated by AI.</span>
@@ -4466,7 +4868,8 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
 
         case 'OUTDATED':
           setObjectiveSpinner(false);
-          statusEl.style.cssText = 'display:block;margin-bottom:14px;padding:10px 14px;border-radius:6px;font-size:0.85rem;background:#fffbeb;color:#92400e;border:1px solid #fde68a;';
+          statusEl.removeAttribute('style');
+          statusEl.className = 'ai-obj-banner ai-obj-outdated';
           statusEl.innerHTML = `
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
               <span>⚠️ Title/theme changed. Your edited objectives &amp; rationale were preserved.</span>
@@ -4478,7 +4881,8 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
 
         case 'MANUAL':
           setObjectiveSpinner(false);
-          statusEl.style.cssText = 'display:block;margin-bottom:14px;padding:10px 14px;border-radius:6px;font-size:0.85rem;background:#f8fafc;color:#475569;border:1px solid #e2e8f0;';
+          statusEl.removeAttribute('style');
+          statusEl.className = 'ai-obj-banner ai-obj-manual';
           statusEl.innerHTML = `
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
               <span>✏️ Custom objectives / rationale entered.</span>
@@ -4490,7 +4894,8 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
 
         case 'ERROR':
           setObjectiveSpinner(false);
-          statusEl.style.cssText = 'display:block;margin-bottom:14px;padding:10px 14px;border-radius:6px;font-size:0.85rem;background:#fff1f2;color:#9f1239;border:1px solid #fecdd3;';
+          statusEl.removeAttribute('style');
+          statusEl.className = 'ai-obj-banner ai-obj-error';
           statusEl.innerHTML = `
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
               <span>⚠️ Could not auto-generate objectives &amp; rationale (${escapeHtml(errorMsg || 'service unavailable')}). You can enter them manually.</span>
@@ -4543,7 +4948,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
 
       const isGenMatch = (lastAiGeneralObjective !== '' && curGen === lastAiGeneralObjective.trim());
       const isSpecMatch = (lastAiSpecificObjectives !== '' && curSpec === lastAiSpecificObjectives.trim());
-      const isRatMatch = (!lastAiRationale || curRat === lastAiRationale.trim() || curRat === '');
+      const isRatMatch = (curRat === '') || (lastAiRationale !== '' && curRat === lastAiRationale.trim());
 
       if (isGenMatch && isSpecMatch && isRatMatch) {
         isObjectivesProtected = false;
@@ -4593,7 +4998,9 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         cancelPendingEvaluationGeneration();
       }
       if (currentObjAbortController) {
-        try { currentObjAbortController.abort(); } catch (e) {}
+        try {
+          currentObjAbortController.abort();
+        } catch (e) {}
       }
       currentObjAbortController = new AbortController();
 
@@ -4604,19 +5011,19 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       renderObjectivesStatus('GENERATING');
 
       const payload = {
-        title:               currentTitle,
-        theme:               currentTheme,
-        source:              (document.getElementById('f1_source')?.value || '').trim(),
+        title: currentTitle,
+        theme: currentTheme,
+        source: (document.getElementById('f1_source')?.value || '').trim(),
         target_participants: (document.getElementById('f1_target_participants')?.value || '').trim(),
-        involved_subjects:   (document.getElementById('f2_involved_subjects')?.value || '').trim(),
-        rationale:           (document.getElementById('f2_rationale')?.value || '').trim()
+        involved_subjects: (document.getElementById('f2_involved_subjects')?.value || '').trim(),
+        rationale: (document.getElementById('f2_rationale')?.value || '').trim()
       };
 
       const execPromise = (async () => {
         try {
           const res = await fetch('<?= BASE_URL ?>/api/generate-objectives.php', {
             method: 'POST',
-            headers: { 
+            headers: {
               'Content-Type': 'application/json',
               'Accept': 'application/json',
               'X-Requested-With': 'XMLHttpRequest'
@@ -4653,9 +5060,9 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
               return null;
             }
 
-            const specVal = Array.isArray(data.specific_objectives)
-              ? data.specific_objectives.join('\n')
-              : (data.specific_objectives || '');
+            const specVal = Array.isArray(data.specific_objectives) ?
+              data.specific_objectives.join('\n') :
+              (data.specific_objectives || '');
 
             lastAiGeneralObjective = data.general_objective;
             lastAiSpecificObjectives = specVal;
@@ -4675,7 +5082,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
 
             const ratEl = document.getElementById('f2_rationale');
             const ratVal = (data.rationale || data.academic_rationale || data.justification || '').trim();
-            if (ratEl && ratVal && (!ratEl.value.trim() || forced || !isObjectivesProtected)) {
+            if (ratEl && ratVal && (!ratEl.value.trim() || forced)) {
               ratEl.value = ratVal;
               lastAiRationale = ratVal;
               try {
@@ -4684,15 +5091,27 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
               ratEl.classList.remove('is-invalid');
               const eRat = document.getElementById('e_rationale');
               if (eRat) eRat.style.display = 'none';
-              ratEl.dispatchEvent(new Event('input', { bubbles: true }));
-              ratEl.dispatchEvent(new Event('change', { bubbles: true }));
+              ratEl.dispatchEvent(new Event('input', {
+                bubbles: true
+              }));
+              ratEl.dispatchEvent(new Event('change', {
+                bubbles: true
+              }));
             }
 
             // Dispatch input and change events so all listeners and validation recognize the new values
-            genEl.dispatchEvent(new Event('input', { bubbles: true }));
-            genEl.dispatchEvent(new Event('change', { bubbles: true }));
-            specEl.dispatchEvent(new Event('input', { bubbles: true }));
-            specEl.dispatchEvent(new Event('change', { bubbles: true }));
+            genEl.dispatchEvent(new Event('input', {
+              bubbles: true
+            }));
+            genEl.dispatchEvent(new Event('change', {
+              bubbles: true
+            }));
+            specEl.dispatchEvent(new Event('input', {
+              bubbles: true
+            }));
+            specEl.dispatchEvent(new Event('change', {
+              bubbles: true
+            }));
 
             // Subtle green pulse on objective & rationale textareas
             [genEl, specEl, ratEl].filter(Boolean).forEach(el => {
@@ -4763,7 +5182,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
     window.autoGenerateObjectives = autoGenerateObjectives;
     window.forceRegenerateObjectives = forceRegenerateObjectives;
 
-    // ── Automatic AI Theme Generation & Cascade Coordinator ───────────
+    // Automatic AI Theme Generation & Cascade Coordinator
     let isThemeManuallyEdited = false;
     let lastAiGeneratedTheme = '';
     let lastGeneratedTitle = '';
@@ -4782,7 +5201,9 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         themeDebounceTimer = null;
       }
       if (currentThemeAbortController) {
-        try { currentThemeAbortController.abort(); } catch (e) {}
+        try {
+          currentThemeAbortController.abort();
+        } catch (e) {}
         currentThemeAbortController = null;
       }
       isThemeGenerating = false;
@@ -4854,7 +5275,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         // If title changed to a new activity context, reset evaluation tool to generating and clear manual edit flag
         if (newTitle !== lastGeneratedTitle) {
           isEvaluationEdited = false; // Reset manual edit flag for new activity context
-          lastEvaluationHash = '';    // Reset hash so new topic generates cleanly
+          lastEvaluationHash = ''; // Reset hash so new topic generates cleanly
           if (newTitle.length >= 4 && typeof setEvaluationState === 'function') {
             setEvaluationState('GENERATING');
           }
@@ -4874,7 +5295,10 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         // Clean event hook for Revision #4 & other listeners
         document.dispatchEvent(new CustomEvent('activityTitleChanged', {
           bubbles: true,
-          detail: { title: newTitle, previousTitle: lastGeneratedTitle }
+          detail: {
+            title: newTitle,
+            previousTitle: lastGeneratedTitle
+          }
         }));
 
         if (newTitle.length < 4) {
@@ -4897,7 +5321,10 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
             }
           } else {
             objDebounceTimer = setTimeout(() => {
-              autoGenerateObjectives(false, { title: newTitle, theme: themeEl.value.trim() });
+              autoGenerateObjectives(false, {
+                title: newTitle,
+                theme: themeEl.value.trim()
+              });
             }, 800);
           }
           return;
@@ -4940,7 +5367,9 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         cancelPendingEvaluationGeneration();
       }
       if (currentThemeAbortController) {
-        try { currentThemeAbortController.abort(); } catch (e) {}
+        try {
+          currentThemeAbortController.abort();
+        } catch (e) {}
       }
       currentThemeAbortController = new AbortController();
 
@@ -4951,12 +5380,12 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
 
       // Zero stale context: Theme generation strictly depends on Title and non-objective context.
       const payload = {
-        title:               titleVal,
-        source:              (document.getElementById('f1_source')?.value || '').trim(),
+        title: titleVal,
+        source: (document.getElementById('f1_source')?.value || '').trim(),
         target_participants: (document.getElementById('f1_target_participants')?.value || '').trim(),
-        venue:               (document.getElementById('f1_venue')?.value || '').trim(),
-        involved_subjects:   (document.getElementById('f2_involved_subjects')?.value || '').trim(),
-        rationale:           (document.getElementById('f2_rationale')?.value || '').trim()
+        venue: (document.getElementById('f1_venue')?.value || '').trim(),
+        involved_subjects: (document.getElementById('f2_involved_subjects')?.value || '').trim(),
+        rationale: (document.getElementById('f2_rationale')?.value || '').trim()
       };
 
       const actIdEl = document.querySelector('[name="activity_id"]');
@@ -4970,7 +5399,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         try {
           const res = await fetch('<?= BASE_URL ?>/api/generate-theme.php', {
             method: 'POST',
-            headers: { 
+            headers: {
               'Content-Type': 'application/json',
               'Accept': 'application/json',
               'X-Requested-With': 'XMLHttpRequest'
@@ -5004,11 +5433,15 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
             lastAiGeneratedTheme = data.theme;
             lastGeneratedTitle = titleVal;
             isThemeManuallyEdited = false;
-            try { sessionStorage.setItem('sti_ai_theme_' + data.theme.trim(), '1'); } catch (e) {}
+            try {
+              sessionStorage.setItem('sti_ai_theme_' + data.theme.trim(), '1');
+            } catch (e) {}
 
             // Automatically populate / replace Theme input
             themeEl.value = data.theme;
-            themeEl.dispatchEvent(new Event('change', { bubbles: true }));
+            themeEl.dispatchEvent(new Event('change', {
+              bubbles: true
+            }));
 
             // Hide validation error if showing
             const errEl = document.getElementById('e_theme');
@@ -5187,7 +5620,10 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         if (isObjectivesProtected) {
           renderObjectivesStatus('OUTDATED');
         } else {
-          autoGenerateObjectives(false, { title: curTitle, theme: curTheme });
+          autoGenerateObjectives(false, {
+            title: curTitle,
+            theme: curTheme
+          });
         }
       } else if (detail.triggerSource === 'manual_theme_regen') {
         // Manual Theme regenerate -> exactly ONE objective generation call.
@@ -5198,7 +5634,10 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         if (!isEvaluationEdited && typeof setEvaluationState === 'function') {
           setEvaluationState('GENERATING');
         }
-        autoGenerateObjectives(true, { title: curTitle, theme: curTheme });
+        autoGenerateObjectives(true, {
+          title: curTitle,
+          theme: curTheme
+        });
       } else if (detail.triggerSource === 'manual_theme') {
         // Manual theme edit -> debounced objective generation
         cancelPendingObjectivesGeneration();
@@ -5215,7 +5654,10 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
           }
         } else {
           objDebounceTimer = setTimeout(() => {
-            autoGenerateObjectives(false, { title: curTitle, theme: curTheme });
+            autoGenerateObjectives(false, {
+              title: curTitle,
+              theme: curTheme
+            });
           }, 800);
         }
       }
@@ -5256,6 +5698,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
     window.forceRegenerateTheme = forceRegenerateTheme;
 
     let isAutoCascadeInitialized = false;
+
     function initAutoThemeAndObjectives() {
       if (isAutoCascadeInitialized) return;
       isAutoCascadeInitialized = true;
@@ -5264,9 +5707,14 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       setupEvaluationAutoUpdateListeners();
       const curTitle = (document.getElementById('f1_title')?.value || '').trim();
       const curTheme = (document.getElementById('f1_theme')?.value || '').trim();
-      const curGen   = (document.getElementById('f2_general_objectives')?.value || '').trim();
-      const curSpec  = (document.getElementById('f2_specific_objectives')?.value || '').trim();
-      lastEvaluationHash = JSON.stringify({ curTitle, curTheme, curGen, curSpec });
+      const curGen = (document.getElementById('f2_general_objectives')?.value || '').trim();
+      const curSpec = (document.getElementById('f2_specific_objectives')?.value || '').trim();
+      lastEvaluationHash = JSON.stringify({
+        curTitle,
+        curTheme,
+        curGen,
+        curSpec
+      });
       if (!curTitle || curTitle.length < 4 || !curTheme || (!curGen && !curSpec)) {
         if (!questionsList || questionsList.length === 0) {
           setEvaluationState('EMPTY', 'Please complete the activity title, theme, and objectives to generate evaluation questions.');
@@ -5280,7 +5728,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       document.addEventListener('DOMContentLoaded', initAutoThemeAndObjectives);
     }
 
-    // ── CSS for spinner ────────────────────────────────────────────────
+    // CSS for spinner
     (function() {
       const s = document.createElement('style');
       s.textContent = '@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }';
@@ -5298,7 +5746,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       });
     });
 
-    // ── Step Validators ───────────────────────────────────────────────
+    // Step Validators
     function validateStep(step) {
       let valid = true;
       hideBanner(step);
@@ -5310,6 +5758,10 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         const fields = [{
             id: 'f1_title',
             err: 'e_title'
+          },
+          {
+            id: 'f1_semester',
+            err: 'e_semester'
           },
           {
             id: 'f1_source',
@@ -5419,9 +5871,24 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
           }
         }
       } else if (step === 3) {
-        // Every text/number input in materials rows must be filled
+        // Ignore completely blank optional material rows; validate only rows with any entered data
         const rows = document.querySelectorAll('#materials-body tr');
         rows.forEach(row => {
+          const itemInp = row.querySelector('input[name="mat_item[]"]');
+          const descInp = row.querySelector('input[name="mat_desc[]"]');
+          const rateInp = row.querySelector('input[name="mat_rate[]"]');
+          const itemVal = itemInp ? itemInp.value.trim() : '';
+          const descVal = descInp ? descInp.value.trim() : '';
+          const rateVal = rateInp ? parseFloat(rateInp.value || '0') : 0;
+          const isRowCompletelyBlank = (itemVal === '' && descVal === '' && (!rateVal || rateVal === 0));
+
+          if (isRowCompletelyBlank) {
+            row.querySelectorAll('input.mat-field, input.mat-qty, input.mat-cost').forEach(inp => {
+              inp.classList.remove('is-invalid');
+            });
+            return;
+          }
+
           row.querySelectorAll('input.mat-field, input.mat-qty, input.mat-cost').forEach(inp => {
             const v = inp.value.trim();
             if (!v) {
@@ -5451,9 +5918,9 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
 
         const fileInput = document.getElementById('floor_plan_file');
         const hasSelectedFile = fileInput && fileInput.files && fileInput.files.length > 0;
-        const hasExistingFile = document.getElementById('has_existing_floor_plan_file')
-          ? document.getElementById('has_existing_floor_plan_file').value === '1'
-          : false;
+        const hasExistingFile = document.getElementById('has_existing_floor_plan_file') ?
+          document.getElementById('has_existing_floor_plan_file').value === '1' :
+          false;
         const hasFpFile = hasSelectedFile || hasExistingFile;
 
         if (window.fpSaveToHidden) {
@@ -5464,7 +5931,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         try {
           const parsed = JSON.parse(canvasData);
           hasShapes = (parsed && parsed.shapes && parsed.shapes.length > 0) ||
-                      (parsed && parsed.floors && Object.values(parsed.floors).some(f => f.shapes && f.shapes.length > 0));
+            (parsed && parsed.floors && Object.values(parsed.floors).some(f => f.shapes && f.shapes.length > 0));
         } catch (e) {
           hasShapes = false;
         }
@@ -5656,26 +6123,153 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       return valid;
     }
 
-    // ── Helpers ───────────────────────────────────────────────────────
+    // Helpers
+    function getSemesterMonthRangeText(semVal) {
+      if (semVal === sem1Label) return `${sem1Label} (${sem1Months})`;
+      if (semVal === sem2Label) return `${sem2Label} (${sem2Months})`;
+      return semVal;
+    }
+
+    function isDateMatchingSemester(dateStr, semVal) {
+      if (!dateStr || !semVal) return true;
+      const parts = dateStr.split('-');
+      const month = parts.length >= 2 ? parseInt(parts[1], 10) : 0;
+      if (!month) return true;
+      if (semVal === sem1Label) return month >= 8 && month <= 12;
+      if (semVal === sem2Label) return month >= 1 && month <= 6;
+      return true;
+    }
+
+    function getSemesterDateBounds(semVal, existingDateStr) {
+      if (!semVal || (semVal !== sem1Label && semVal !== sem2Label)) {
+        return { min: tomorrowManila, max: '' };
+      }
+      const tomYear = parseInt(tomorrowManila.slice(0, 4), 10);
+      const tomMonth = parseInt(tomorrowManila.slice(5, 7), 10);
+      let targetYear = tomYear;
+
+      if (semVal === sem1Label) {
+        if (existingDateStr) {
+          const exParts = existingDateStr.split('-');
+          const exYear = parseInt(exParts[0], 10);
+          const exMonth = parseInt(exParts[1], 10);
+          if (exYear > tomYear && exMonth >= 8 && exMonth <= 12) {
+            targetYear = exYear;
+          }
+        }
+        const semStart = `${targetYear}-08-01`;
+        return {
+          min: (tomorrowManila > semStart) ? tomorrowManila : semStart,
+          max: `${targetYear}-12-31`
+        };
+      }
+
+      if (tomMonth >= 7) {
+        targetYear = tomYear + 1;
+      }
+      if (existingDateStr) {
+        const exParts = existingDateStr.split('-');
+        const exYear = parseInt(exParts[0], 10);
+        const exMonth = parseInt(exParts[1], 10);
+        if (exYear > targetYear && exMonth >= 1 && exMonth <= 6) {
+          targetYear = exYear;
+        }
+      }
+      const semStart = `${targetYear}-01-01`;
+      return {
+        min: (tomorrowManila > semStart) ? tomorrowManila : semStart,
+        max: `${targetYear}-06-30`
+      };
+    }
+
+    function syncSemesterDateBounds(clearIfMismatch) {
+      const semEl = document.getElementById('f1_semester');
+      const startEl = document.getElementById('f1_event_date');
+      const endEl = document.getElementById('f1_end_date');
+      if (!startEl && !endEl) return;
+
+      const semVal = semEl ? semEl.value.trim() : '';
+      const existingVal = (startEl && startEl.value && isDateMatchingSemester(startEl.value, semVal))
+        ? startEl.value.trim()
+        : ((endEl && endEl.value && isDateMatchingSemester(endEl.value, semVal)) ? endEl.value.trim() : '');
+      const bounds = getSemesterDateBounds(semVal, existingVal);
+
+      let cleared = false;
+      if (startEl) {
+        startEl.min = bounds.min;
+        if (bounds.max) {
+          startEl.max = bounds.max;
+        } else {
+          startEl.removeAttribute('max');
+        }
+        if (clearIfMismatch && semVal && startEl.value && !isDateMatchingSemester(startEl.value, semVal)) {
+          startEl.value = '';
+          startEl.classList.remove('is-invalid');
+          hideError('e_event_date');
+          hideError('e_event_date_past');
+          hideError('e_event_date_semester');
+          cleared = true;
+        }
+      }
+
+      if (endEl) {
+        const startVal = (startEl && startEl.value && (!semVal || isDateMatchingSemester(startEl.value, semVal)))
+          ? startEl.value.trim()
+          : '';
+        endEl.min = (startVal && startVal > bounds.min) ? startVal : bounds.min;
+        if (bounds.max) {
+          endEl.max = bounds.max;
+        } else {
+          endEl.removeAttribute('max');
+        }
+        if (clearIfMismatch && semVal && endEl.value && !isDateMatchingSemester(endEl.value, semVal)) {
+          endEl.value = '';
+          endEl.classList.remove('is-invalid');
+          hideError('e_end_date');
+          hideError('e_end_date_order');
+          hideError('e_end_date_semester');
+          cleared = true;
+        }
+      }
+
+      if (cleared && startEl) {
+        startEl.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    }
+
     function checkEventDateField() {
       const el = document.getElementById('f1_event_date');
       if (!el) return true;
       const val = el.value.trim();
+      const semEl = document.getElementById('f1_semester');
+      const semVal = semEl ? semEl.value.trim() : '';
       if (!val) {
         el.classList.add('is-invalid');
         showError('e_event_date');
         hideError('e_event_date_past');
+        hideError('e_event_date_semester');
         return false;
       }
       if (val <= todayManila) {
         el.classList.add('is-invalid');
         hideError('e_event_date');
         showError('e_event_date_past');
+        hideError('e_event_date_semester');
+        return false;
+      }
+      if (semVal && !isDateMatchingSemester(val, semVal)) {
+        el.classList.add('is-invalid');
+        hideError('e_event_date');
+        hideError('e_event_date_past');
+        const semErr = document.getElementById('e_event_date_semester');
+        if (semErr) semErr.textContent = `Event date must fall within ${getSemesterMonthRangeText(semVal)}.`;
+        showError('e_event_date_semester');
         return false;
       }
       el.classList.remove('is-invalid');
       hideError('e_event_date');
       hideError('e_event_date_past');
+      hideError('e_event_date_semester');
       return true;
     }
 
@@ -5685,6 +6279,8 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       if (!endEl) return true;
       const startVal = startEl ? startEl.value.trim() : '';
       let endVal = endEl.value.trim();
+      const semEl = document.getElementById('f1_semester');
+      const semVal = semEl ? semEl.value.trim() : '';
 
       if (!endVal && startVal) {
         endEl.value = startVal;
@@ -5695,6 +6291,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         endEl.classList.add('is-invalid');
         showError('e_end_date');
         hideError('e_end_date_order');
+        hideError('e_end_date_semester');
         return false;
       }
 
@@ -5702,30 +6299,59 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         endEl.classList.add('is-invalid');
         hideError('e_end_date');
         showError('e_end_date_order');
+        hideError('e_end_date_semester');
+        return false;
+      }
+
+      if (semVal && !isDateMatchingSemester(endVal, semVal)) {
+        endEl.classList.add('is-invalid');
+        hideError('e_end_date');
+        hideError('e_end_date_order');
+        const semErr = document.getElementById('e_end_date_semester');
+        if (semErr) semErr.textContent = `End date must fall within ${getSemesterMonthRangeText(semVal)}.`;
+        showError('e_end_date_semester');
         return false;
       }
 
       endEl.classList.remove('is-invalid');
       hideError('e_end_date');
       hideError('e_end_date_order');
+      hideError('e_end_date_semester');
       return true;
     }
 
     const eventDateInput = document.getElementById('f1_event_date');
     const endDateInput = document.getElementById('f1_end_date');
+    const semesterSelectInput = document.getElementById('f1_semester');
     if (eventDateInput) {
       eventDateInput.min = tomorrowManila;
       ['input', 'change'].forEach(evt => {
         eventDateInput.addEventListener(evt, () => {
           if (eventDateInput.value) {
             if (endDateInput) {
-              endDateInput.min = eventDateInput.value;
+              const semVal = semesterSelectInput ? semesterSelectInput.value.trim() : '';
+              const bounds = getSemesterDateBounds(semVal, eventDateInput.value);
+              endDateInput.min = (eventDateInput.value > bounds.min) ? eventDateInput.value : bounds.min;
               if (!endDateInput.value || endDateInput.value < eventDateInput.value) {
                 endDateInput.value = eventDateInput.value;
               }
             }
+            if (semesterSelectInput && !semesterSelectInput.value) {
+              const parts = eventDateInput.value.split('-');
+              const month = parts.length >= 2 ? parseInt(parts[1], 10) : 0;
+              if (month >= 8 && month <= 12) {
+                semesterSelectInput.value = sem1Label;
+              } else if (month >= 1 && month <= 6) {
+                semesterSelectInput.value = sem2Label;
+              }
+              semesterSelectInput.dispatchEvent(new Event('change', {
+                bubbles: true
+              }));
+            }
             checkEventDateField();
             checkEndDateField();
+          } else {
+            syncSemesterDateBounds(false);
           }
         });
       });
@@ -5741,6 +6367,15 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         });
       });
     }
+
+    if (semesterSelectInput) {
+      semesterSelectInput.addEventListener('change', () => {
+        syncSemesterDateBounds(true);
+        if (eventDateInput && eventDateInput.value) checkEventDateField();
+        if (endDateInput && endDateInput.value) checkEndDateField();
+      });
+    }
+    syncSemesterDateBounds(false);
 
     function isGibberishToken(token) {
       token = token.replace(/^[ \t\n\r\v,.:;!?"'()[\]{}/*\-+=@#$%^&<>~`|]+|[ \t\n\r\v,.:;!?"'()[\]{}/*\-+=@#$%^&<>~`|]+$/g, '');
@@ -5900,9 +6535,9 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
           if (!errEl.hasAttribute('data-default-msg')) {
             errEl.setAttribute('data-default-msg', errEl.textContent);
           }
-          errEl.textContent = isDescriptive && (val.length < 10 || words.length < 2)
-            ? 'Please provide a substantive description (at least 10 characters and 2 words).'
-            : 'Please enter valid, meaningful text (avoid random characters or keyboard mash).';
+          errEl.textContent = isDescriptive && (val.length < 10 || words.length < 2) ?
+            'Please provide a substantive description (at least 10 characters and 2 words).' :
+            'Please enter valid, meaningful text (avoid random characters or keyboard mash).';
         }
         showError(errId);
         return false;
@@ -6037,6 +6672,9 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
     }
 
     function validateTimeFields(isRequired = true) {
+      const MIN_EVENT_MINUTES = 360;  // 6:00 AM
+      const MAX_EVENT_MINUTES = 1200; // 8:00 PM
+
       const startEl = document.getElementById('f1_start_time');
       const endEl = document.getElementById('f1_end_time');
       if (!startEl || !endEl) return true;
@@ -6045,12 +6683,16 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       const endVal = endEl.value.trim();
 
       const errStart = document.getElementById('e_start_time');
+      const errStartHours = document.getElementById('e_start_time_hours');
       const errEnd = document.getElementById('e_end_time');
+      const errEndHours = document.getElementById('e_end_time_hours');
       const errOrder = document.getElementById('e_end_time_order');
 
       // Clear error indicators before re-evaluating
       if (errStart) errStart.classList.remove('visible');
+      if (errStartHours) errStartHours.classList.remove('visible');
       if (errEnd) errEnd.classList.remove('visible');
+      if (errEndHours) errEndHours.classList.remove('visible');
       if (errOrder) errOrder.classList.remove('visible');
       startEl.classList.remove('is-invalid');
       endEl.classList.remove('is-invalid');
@@ -6075,20 +6717,32 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         const em = parseTimeToMinutes(endVal);
         if (em === null) {
           endEl.classList.add('is-invalid');
+          if (errEnd) errEnd.classList.add('visible');
+          return false;
+        }
+        if (em < MIN_EVENT_MINUTES || em > MAX_EVENT_MINUTES) {
+          endEl.classList.add('is-invalid');
+          if (errEndHours) errEndHours.classList.add('visible');
           return false;
         }
         return true;
       }
 
       if (!endVal) {
-        if (isRequired) {
-          endEl.classList.add('is-invalid');
-          if (errEnd) errEnd.classList.add('visible');
-          return false;
-        }
         const sm = parseTimeToMinutes(startVal);
         if (sm === null) {
           startEl.classList.add('is-invalid');
+          if (errStart) errStart.classList.add('visible');
+          return false;
+        }
+        if (sm < MIN_EVENT_MINUTES || sm > MAX_EVENT_MINUTES) {
+          startEl.classList.add('is-invalid');
+          if (errStartHours) errStartHours.classList.add('visible');
+          return false;
+        }
+        if (isRequired) {
+          endEl.classList.add('is-invalid');
+          if (errEnd) errEnd.classList.add('visible');
           return false;
         }
         return true;
@@ -6097,16 +6751,29 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       // Both are populated
       const startMinutes = parseTimeToMinutes(startVal);
       const endMinutes = parseTimeToMinutes(endVal);
+      let ok = true;
 
       if (startMinutes === null) {
         startEl.classList.add('is-invalid');
         if (errStart) errStart.classList.add('visible');
-        return false;
+        ok = false;
+      } else if (startMinutes < MIN_EVENT_MINUTES || startMinutes > MAX_EVENT_MINUTES) {
+        startEl.classList.add('is-invalid');
+        if (errStartHours) errStartHours.classList.add('visible');
+        ok = false;
       }
 
       if (endMinutes === null) {
         endEl.classList.add('is-invalid');
         if (errEnd) errEnd.classList.add('visible');
+        ok = false;
+      } else if (endMinutes < MIN_EVENT_MINUTES || endMinutes > MAX_EVENT_MINUTES) {
+        endEl.classList.add('is-invalid');
+        if (errEndHours) errEndHours.classList.add('visible');
+        ok = false;
+      }
+
+      if (!ok) {
         return false;
       }
 
@@ -6209,7 +6876,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       let valid = true;
       const questionInputs = document.querySelectorAll('#eval-questions-list .eval-question-input');
       const banner = document.getElementById('err-banner-eval-side');
-      
+
       questionInputs.forEach(inp => {
         if (!inp.value.trim()) {
           inp.classList.add('is-invalid');
@@ -6218,7 +6885,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
           inp.classList.remove('is-invalid');
         }
       });
-      
+
       if (!valid) {
         if (banner) banner.style.display = 'block';
       } else {
@@ -6228,21 +6895,30 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
     }
 
     let isSubmittingProposal = false;
+    let isSubmitConfirmed = false;
 
-    // ── Form submit validation ────────────────────────────────────────
+    // Form submit validation
     document.getElementById('proposalForm').addEventListener('submit', function(e) {
-      try { serializeEvaluationQuestions(); } catch(err) { console.warn('serializeEvaluationQuestions notice:', err); }
+      try {
+        serializeEvaluationQuestions();
+      } catch (err) {
+        console.warn('serializeEvaluationQuestions notice:', err);
+      }
       if (window.fpSaveToHidden) {
-        try { window.fpSaveToHidden(); } catch(err) { console.warn('fpSaveToHidden notice:', err); }
+        try {
+          window.fpSaveToHidden();
+        } catch (err) {
+          console.warn('fpSaveToHidden notice:', err);
+        }
       }
 
       const actionInputEl = document.getElementById('proposalFormAction');
       if (e.submitter && e.submitter.value) {
         if (actionInputEl) actionInputEl.value = e.submitter.value;
       }
-      const isDraft = e.submitter
-        ? (e.submitter.value === 'draft')
-        : (actionInputEl ? actionInputEl.value === 'draft' : false);
+      const isDraft = e.submitter ?
+        (e.submitter.value === 'draft') :
+        (actionInputEl ? actionInputEl.value === 'draft' : false);
 
       if (isDraft) {
         const timeValid = validateTimeFields(false);
@@ -6252,10 +6928,16 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
           const endEl = document.getElementById('f1_end_time');
           const startEl = document.getElementById('f1_start_time');
           if (endEl && endEl.classList.contains('is-invalid')) {
-            endEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            endEl.scrollIntoView({
+              behavior: 'smooth',
+              block: 'center'
+            });
             endEl.focus();
           } else if (startEl && startEl.classList.contains('is-invalid')) {
-            startEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            startEl.scrollIntoView({
+              behavior: 'smooth',
+              block: 'center'
+            });
             startEl.focus();
           }
           return;
@@ -6336,9 +7018,14 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
 
             if (finalThemeVal === '' && isEligibleEmptyTheme) {
               const msg = "⚠️ AI Theme generation could not be completed at this time.\n\nDo you want to save this proposal as a draft with an empty theme for now?";
-              const proceed = window.STIModal
-                ? await window.STIModal.confirm(msg, { title: 'Save Draft Without AI Theme?', confirmText: 'Save Draft', cancelText: 'Cancel', variant: 'warning' })
-                : confirm(msg);
+              const proceed = window.STIModal ?
+                await window.STIModal.confirm(msg, {
+                  title: 'Save Draft Without AI Theme?',
+                  confirmText: 'Save Draft',
+                  cancelText: 'Cancel',
+                  variant: 'warning'
+                }) :
+                confirm(msg);
               if (!proceed) {
                 isDraftSavingPending = false;
                 draftBtns.forEach(btn => {
@@ -6358,6 +7045,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
             const actionInput = document.getElementById('proposalFormAction');
             if (actionInput) actionInput.value = 'draft';
 
+            enableMaterialFieldsForSubmit();
             isBypassingThemeWaitOnDraft = true;
             const formEl = document.getElementById('proposalForm');
             HTMLFormElement.prototype.submit.call(formEl);
@@ -6385,7 +7073,10 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         showStep(firstInvalidStep);
         const firstInvalidEl = document.querySelector(`#panel-${firstInvalidStep} .is-invalid, #panel-${firstInvalidStep} .fp-canvas-invalid`);
         if (firstInvalidEl) {
-          firstInvalidEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          firstInvalidEl.scrollIntoView({
+            behavior: 'smooth',
+            block: 'center'
+          });
           if (typeof firstInvalidEl.focus === 'function') {
             firstInvalidEl.focus();
           }
@@ -6406,11 +7097,68 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         return;
       }
 
-      // Synchronously snapshot entered data and progress to offline storage before submit dispatch (Issue 4)
       const formEl = document.getElementById('proposalForm');
+      if (!isSubmitConfirmed) {
+        e.preventDefault();
+        const titleInput = document.getElementById('f1_title');
+        const activityTitle = (titleInput && titleInput.value.trim()) ? titleInput.value.trim() : 'Untitled Proposal';
+        const routingFlow = <?= json_encode($dynSigs['events_head_title'] . ' → ' . $dynSigs['dean_short'], JSON_UNESCAPED_UNICODE) ?>;
+        const confirmMsg =
+          `• Activity Title: ${activityTitle}\n` +
+          `• Routing Flow: ${routingFlow}\n\n` +
+          `Are you sure you want to submit this proposal?`;
+
+        (async () => {
+          const confirmed = window.STIModal ?
+            await window.STIModal.confirm(confirmMsg, {
+              title: 'Confirm Proposal Submission',
+              icon: '🚀',
+              confirmText: 'Confirm & Submit',
+              cancelText: 'Cancel',
+              variant: 'info'
+            }) :
+            window.confirm(confirmMsg);
+
+          if (!confirmed) {
+            return;
+          }
+
+          isSubmitConfirmed = true;
+          if (actionInputEl) actionInputEl.value = 'submit';
+          if (window.OfflineDraftManager && typeof window.OfflineDraftManager.saveDraftSynchronously === 'function') {
+            try {
+              window.OfflineDraftManager.saveDraftSynchronously(formEl, {
+                sync_status: 'pending_sync'
+              });
+            } catch (odmErr) {
+              console.warn('[OfflineDrafts] Pre-submission snapshot notice:', odmErr);
+            }
+          }
+
+          isSubmittingProposal = true;
+          const submitBtn = document.getElementById('submitBtn');
+          if (submitBtn) {
+            submitBtn.style.pointerEvents = 'none';
+            submitBtn.classList.add('loading');
+            submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span> Submitting Proposal...';
+            setTimeout(() => {
+              if (submitBtn) submitBtn.disabled = true;
+            }, 100);
+          }
+
+          enableMaterialFieldsForSubmit();
+          HTMLFormElement.prototype.submit.call(formEl);
+        })();
+        return;
+      }
+
+      enableMaterialFieldsForSubmit();
+      // Synchronously snapshot entered data and progress to offline storage before submit dispatch
       if (window.OfflineDraftManager && typeof window.OfflineDraftManager.saveDraftSynchronously === 'function') {
         try {
-          window.OfflineDraftManager.saveDraftSynchronously(formEl, { sync_status: 'pending_sync' });
+          window.OfflineDraftManager.saveDraftSynchronously(formEl, {
+            sync_status: 'pending_sync'
+          });
         } catch (odmErr) {
           console.warn('[OfflineDrafts] Pre-submission snapshot notice:', odmErr);
         }
@@ -6428,7 +7176,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       }
     });
 
-    // ── Dynamic row management ────────────────────────────────────────
+    // Dynamic row management
     const facultyOptionsHtml = `<?= addslashes(renderFacultyTaskOptgroups($facultyDepartmentGroups, $facultyUsers)) ?>`;
     const standardTimeOptionsHtml = `<?= addslashes(renderStandardTimeOptions('', 30, '-- Select Time --')) ?>`;
 
@@ -6452,7 +7200,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
     const rowTemplates = {
       materials: `
         <tr>
-          <td><input type="text" name="mat_item[]" class="form-control mat-field" placeholder="e.g. Chairs"></td>
+          <td><input type="hidden" name="mat_uid[]" value=""><input type="text" name="mat_item[]" class="form-control mat-field" placeholder="e.g. Chairs"></td>
           <td><input type="text" name="mat_desc[]" class="form-control mat-field" placeholder="Description"></td>
           <td><input type="number" name="mat_qty[]" class="form-control mat-qty" value="1" min="1" placeholder="1" oninput="calculateMaterialRow(this)"></td>
           <td>
@@ -6478,7 +7226,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         </tr>`,
       program: `
         <tr>
-          <td><input type="time" name="prog_time[]" class="form-control prog-field"></td>
+          <td><input type="hidden" name="prog_uid[]" value=""><input type="time" name="prog_time[]" class="form-control prog-field"></td>
           <td><input type="text" name="prog_segment[]" class="form-control prog-field" placeholder="e.g. Invocation"></td>
           <td><input type="text" name="prog_desc[]" class="form-control prog-field" placeholder="Description"></td>
           <td><input type="text" name="prog_pic[]" class="form-control prog-field" placeholder="Name"></td>
@@ -6487,22 +7235,11 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       manpower: `
         <tr>
           <td>
+            <input type="hidden" name="mp_uid[]" value="">
             <select name="mp_role[]" class="form-control" onchange="updateManpowerSummary()">
-              <option value="Medic">Medic</option>
-              <option value="Customer Service">Customer Service</option>
-              <option value="Usher">Usher</option>
-              <option value="Marshall">Marshall</option>
-              <option value="Emcee">Emcee</option>
-              <option value="Floor Director">Floor Director</option>
-              <option value="Sound & AVP Support">Sound & AVP Support</option>
-              <option value="Tabulators">Tabulators</option>
-              <option value="Photographers">Photographers</option>
-              <option value="Videographers">Videographers</option>
-              <option value="Expected Guest(s)">Expected Guest(s)</option>
-              <option value="Students' Audience">Students' Audience</option>
-              <option value="Adviser(s) / Teacher(s) / Staff(s)">Adviser(s) / Teacher(s) / Staff(s)</option>
-              <option value="VIP">VIP</option>
-              <option value="Sponsor(s)">Sponsor(s)</option>
+              <?php foreach ($dynManpowerRoles as $mpOpt): ?>
+                <option value="<?= htmlspecialchars($mpOpt) ?>"><?= htmlspecialchars($mpOpt) ?></option>
+              <?php endforeach; ?>
             </select>
           </td>
           <td><input type="text" name="mp_person[]" class="form-control mp-person-field" placeholder="Person in Charge full name" oninput="updateManpowerSummary(); refreshEncodedOrganizerDropdowns();"></td>
@@ -6518,7 +7255,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         </tr>`,
       schedule: `
         <tr>
-          <td><input type="date" name="sched_date[]" class="form-control sched-field" min="${tomorrowManila}"></td>
+          <td><input type="hidden" name="sched_uid[]" value=""><input type="date" name="sched_date[]" class="form-control sched-field" min="${tomorrowManila}"></td>
           <td>
             <input type="text" name="sched_event[]" class="form-control sched-field" placeholder="Event name">
             <input type="hidden" name="sched_type[]" class="sched-type-field" value="main_event">
@@ -6549,7 +7286,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         </tr>`,
       kpi: `
         <tr>
-          <td><input type="text" name="kpi_indicator[]" class="form-control kpi-field" placeholder="e.g. Number of Attendees"></td>
+          <td><input type="hidden" name="kpi_uid[]" value=""><input type="text" name="kpi_indicator[]" class="form-control kpi-field" placeholder="e.g. Number of Attendees"></td>
           <td><input type="text" name="kpi_target[]" class="form-control kpi-field" placeholder="e.g. 500 Participants"></td>
           <td><input type="text" name="kpi_method[]" class="form-control kpi-field" placeholder="e.g. Attendance Sheet"></td>
           <td><button type="button" class="btn btn-outline btn-sm" onclick="removeRow(this)">✕</button></td>
@@ -6583,7 +7320,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       }
     }
 
-    // ── Manpower Summary ───────────────────────────────────────────────
+    // Manpower Summary
     function updateManpowerSummary() {
       const summaryBody = document.getElementById('manpower-summary-body');
       if (!summaryBody) return;
@@ -6723,7 +7460,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       renderManpowerPagination(presentRoles.length);
     }
 
-    // ── Manpower Summary Mobile Pagination Logic ──
+    // Manpower Summary Mobile Pagination Logic
     let currentManpowerPage = 0;
 
     function renderManpowerPagination(totalRoles) {
@@ -6774,14 +7511,18 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
           if (e.changedTouches && e.changedTouches[0]) {
             touchStartX = e.changedTouches[0].screenX;
           }
-        }, { passive: true });
+        }, {
+          passive: true
+        });
         mpBody.addEventListener('touchend', function(e) {
           if (e.changedTouches && e.changedTouches[0]) {
             touchEndX = e.changedTouches[0].screenX;
             if (touchStartX - touchEndX > 45) changeManpowerPage(1);
             else if (touchEndX - touchStartX > 45) changeManpowerPage(-1);
           }
-        }, { passive: true });
+        }, {
+          passive: true
+        });
       }
     });
 
@@ -6807,6 +7548,12 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       const diffTime = Math.abs(eDate - sDate);
       const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1;
       return Math.max(1, diffDays);
+    }
+
+    function enableMaterialFieldsForSubmit() {
+      document.querySelectorAll('#materials-body select[name="mat_unit[]"], #materials-body input[name="mat_rate[]"]').forEach(el => {
+        el.disabled = false;
+      });
     }
 
     function handleMaterialProviderChange(selectEl) {
@@ -6875,7 +7622,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       }
     });
 
-    // ── Materials Total Cost ──────────────────────────────────────────
+    // Materials Total Cost
     function updateTotal() {
       let total = 0;
       document.querySelectorAll('#materials-body tr').forEach(row => {
@@ -6901,7 +7648,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       });
     }
 
-    // ── Target Participants Section Table Functions ───────────────────
+    // Target Participants Section Table Functions
     function renumberParticipantRows() {
       const tbody = document.getElementById('participant-sections-body');
       if (!tbody) return;
@@ -6941,12 +7688,12 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
           total += val;
         }
       });
-      
+
       const displayEl = document.getElementById('target-participants-total-display');
       if (displayEl) {
         displayEl.textContent = total.toLocaleString();
       }
-      
+
       const hiddenInput = document.getElementById('f1_target_participants');
       if (hiddenInput) {
         hiddenInput.value = total > 0 ? total : '';
@@ -6968,7 +7715,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       }
     }
 
-    // ── Synchronization for Activity Evaluation & KPI Measurement Tables ─
+    // Synchronization for Activity Evaluation & KPI Measurement Tables ─
     function syncKpiSectionTables() {
       const partRows = document.querySelectorAll('#participant-sections-body tr.participant-row');
       const attTbody = document.getElementById('kpi-attendance-table-body');
@@ -6984,9 +7731,15 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       const cachedPres = [];
       const cachedPosts = [];
 
-      currentActualInputs.forEach((inp, i) => { cachedActuals[i] = inp.value; });
-      currentPreInputs.forEach((inp, i) => { cachedPres[i] = inp.value; });
-      currentPostInputs.forEach((inp, i) => { cachedPosts[i] = inp.value; });
+      currentActualInputs.forEach((inp, i) => {
+        cachedActuals[i] = inp.value;
+      });
+      currentPreInputs.forEach((inp, i) => {
+        cachedPres[i] = inp.value;
+      });
+      currentPostInputs.forEach((inp, i) => {
+        cachedPosts[i] = inp.value;
+      });
 
       attTbody.innerHTML = '';
       learnTbody.innerHTML = '';
@@ -7001,15 +7754,15 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         totalTarget += targetCount;
 
         // Retrieve existing or typed values
-        let actualVal = (cachedActuals[idx] !== undefined && cachedActuals[idx] !== '') 
-          ? cachedActuals[idx] 
-          : (row.getAttribute('data-actual-attendees') || '');
-        let preVal = (cachedPres[idx] !== undefined && cachedPres[idx] !== '') 
-          ? cachedPres[idx] 
-          : (row.getAttribute('data-pre-test') || '');
-        let postVal = (cachedPosts[idx] !== undefined && cachedPosts[idx] !== '') 
-          ? cachedPosts[idx] 
-          : (row.getAttribute('data-post-test') || '');
+        let actualVal = (cachedActuals[idx] !== undefined && cachedActuals[idx] !== '') ?
+          cachedActuals[idx] :
+          (row.getAttribute('data-actual-attendees') || '');
+        let preVal = (cachedPres[idx] !== undefined && cachedPres[idx] !== '') ?
+          cachedPres[idx] :
+          (row.getAttribute('data-pre-test') || '');
+        let postVal = (cachedPosts[idx] !== undefined && cachedPosts[idx] !== '') ?
+          cachedPosts[idx] :
+          (row.getAttribute('data-post-test') || '');
 
         // Attendance Row
         const attTr = document.createElement('tr');
@@ -7096,7 +7849,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       if (!tbody) return;
       const currentCount = tbody.querySelectorAll('tr.participant-row').length;
       const newIndex = currentCount + 1;
-      
+
       const tr = document.createElement('tr');
       tr.className = 'participant-row';
       tr.style.borderBottom = '1px solid #f1f5f9';
@@ -7105,6 +7858,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
           <span class="part-num-badge" style="display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 6px; background: #f1f5f9; color: #475569; font-weight: 700; font-size: 0.78rem;">${newIndex}</span>
         </td>
         <td style="padding: 6px 10px; vertical-align: middle;">
+          <input type="hidden" name="part_uid[]" class="part-uid-input" value="">
           <input type="text" name="part_section[]" class="form-control part-section-input" placeholder="e.g. BSIT 301 / Data Structures" value="${escapeHtml(section)}" style="height: 36px; font-size: 0.85rem; border-radius: 6px; padding: 4px 10px;">
         </td>
         <td style="padding: 6px 10px; vertical-align: middle; width: 140px;">
@@ -7226,7 +7980,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       }
     }
 
-    // ── KPI ──────────────────────────────────────────────────────────
+    // KPI
     function checkKpiDeleteButtons() {
       const tbody = document.getElementById('kpi-body');
       if (!tbody) return;
@@ -7247,7 +8001,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       });
     }
 
-    // ── KPI Mobile Pagination & Dynamic Management ───────────────────
+    // KPI Mobile Pagination & Dynamic Management
     let currentKpiPage = 0;
 
     function renumberKpiRows() {
@@ -7352,6 +8106,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         <td class="kpi-cell-num"><span class="kpi-mobile-num">KPI #</span></td>
         <td class="kpi-cell-indicator" style="padding: 10px 12px;">
           <label class="kpi-mobile-lbl">Criteria / Indicator</label>
+          <input type="hidden" name="kpi_uid[]" value="">
           <input type="text" name="kpi_indicator[]" class="form-control kpi-field" placeholder="e.g. Number of Attendees" value="${escapeHtml(ind)}">
         </td>
         <td class="kpi-cell-target" style="padding: 10px 12px;">
@@ -7408,20 +8163,24 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
           if (e.changedTouches && e.changedTouches[0]) {
             touchStartX = e.changedTouches[0].screenX;
           }
-        }, { passive: true });
+        }, {
+          passive: true
+        });
         kpiBody.addEventListener('touchend', function(e) {
           if (e.changedTouches && e.changedTouches[0]) {
             touchEndX = e.changedTouches[0].screenX;
             if (touchStartX - touchEndX > 45) changeKpiPage(1);
             else if (touchEndX - touchStartX > 45) changeKpiPage(-1);
           }
-        }, { passive: true });
+        }, {
+          passive: true
+        });
       }
       renumberKpiRows();
       renderKpiPagination();
     });
 
-    // ── Evaluation Tool ──────────────────────────────────────────────
+    // Evaluation Tool
     let questionsList = []; // Array of { question: "...", type: "rating"|"open_ended", category: "..." }
     window.questionsList = questionsList;
     window.renderQuestions = renderQuestions;
@@ -7438,7 +8197,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       const rationale = (document.querySelector('[name="rationale"]')?.value || '').trim();
       const genObj = (document.querySelector('[name="general_objectives"]')?.value || '').trim();
       const specObj = (document.querySelector('[name="specific_objectives"]')?.value || '').trim();
-      
+
       const kpis = [];
       const criteriaInputs = document.querySelectorAll('input[name="kpi_criteria[]"], input[name="kpi_indicator[]"]');
       criteriaInputs.forEach(input => {
@@ -7446,10 +8205,16 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
           kpis.push(input.value.trim());
         }
       });
-      return JSON.stringify({ title, rationale, genObj, specObj, kpis });
+      return JSON.stringify({
+        title,
+        rationale,
+        genObj,
+        specObj,
+        kpis
+      });
     }
 
-    // ── AI Evaluation Tool Generation Engine ──────────────────────────
+    // AI Evaluation Tool Generation Engine
     let currentEvalRequestId = 0;
     let currentEvalAbortController = null;
     let evalDebounceTimer = null;
@@ -7462,7 +8227,9 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         evalDebounceTimer = null;
       }
       if (currentEvalAbortController) {
-        try { currentEvalAbortController.abort(); } catch (e) {}
+        try {
+          currentEvalAbortController.abort();
+        } catch (e) {}
         currentEvalAbortController = null;
       }
       isGeneratingEval = false;
@@ -7496,6 +8263,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
     function queueEvaluationAutoUpdate() {
       triggerAutomaticEvaluation(false);
     }
+
     function checkAndTriggerEvaluationAutoUpdate() {
       triggerAutomaticEvaluation(false);
     }
@@ -7619,13 +8387,13 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
 
       const titleEl = document.getElementById('f1_title') || document.querySelector('[name="title"]');
       const themeEl = document.getElementById('f1_theme') || document.querySelector('[name="theme"]');
-      const genEl   = document.getElementById('f2_general_objectives') || document.querySelector('[name="general_objectives"]');
-      const specEl  = document.getElementById('f2_specific_objectives') || document.querySelector('[name="specific_objectives"]');
+      const genEl = document.getElementById('f2_general_objectives') || document.querySelector('[name="general_objectives"]');
+      const specEl = document.getElementById('f2_specific_objectives') || document.querySelector('[name="specific_objectives"]');
 
       const curTitle = (titleEl?.value || '').trim();
       const curTheme = (themeEl?.value || '').trim();
-      const curGen   = (genEl?.value || '').trim();
-      const curSpec  = (specEl?.value || '').trim();
+      const curGen = (genEl?.value || '').trim();
+      const curSpec = (specEl?.value || '').trim();
 
       // Requirements: non-empty title (>=4 chars), theme, and at least one objective
       const missing = [];
@@ -7661,7 +8429,12 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       }
 
       // Payload hash check: depends only on title, theme, and objectives
-      const currentHash = JSON.stringify({ curTitle, curTheme, curGen, curSpec });
+      const currentHash = JSON.stringify({
+        curTitle,
+        curTheme,
+        curGen,
+        curSpec
+      });
       if (!forced && currentHash === lastEvaluationHash && questionsList && questionsList.length > 0) {
         setEvaluationState('READY');
         return;
@@ -7669,7 +8442,9 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
 
       // Abort in-flight evaluation request
       if (currentEvalAbortController) {
-        try { currentEvalAbortController.abort(); } catch (e) {}
+        try {
+          currentEvalAbortController.abort();
+        } catch (e) {}
       }
       currentEvalAbortController = new AbortController();
       const requestId = ++currentEvalRequestId;
@@ -7682,13 +8457,14 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         title: curTitle,
         theme: curTheme,
         general_objectives: curGen,
-        specific_objectives: curSpec
+        specific_objectives: curSpec,
+        stakeholder_type: document.getElementById('eval_stakeholder_type_select')?.value || 'students'
       };
 
       try {
         const res = await fetch('<?= BASE_URL ?>/api/generate-evaluation.php', {
           method: 'POST',
-          headers: { 
+          headers: {
             'Content-Type': 'application/json',
             'Accept': 'application/json'
           },
@@ -7803,21 +8579,21 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       const container = document.getElementById('eval-questions-list');
       if (!container) return;
       container.innerHTML = '';
-      
+
       if (questionsList.length === 0) {
         container.innerHTML = '<div class="text-muted" style="text-align:center;font-size:0.8rem;padding:20px 0;">No evaluation questions generated yet.</div>';
         return;
       }
-      
+
       questionsList.forEach((q, index) => {
         const card = document.createElement('div');
         card.className = 'eval-question-card';
         card.dataset.index = index;
-        
+
         const isTextType = q.type === 'open_ended' || q.type === 'text';
         const typeLabel = isTextType ? 'Open-ended' : 'Rating Scale';
         const badgeClass = isTextType ? 'badge-type-text' : 'badge-type-rating';
-        
+
         if (editingIndex === index) {
           card.classList.add('editing');
           card.innerHTML = `
@@ -7862,13 +8638,13 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       const noticeEl = document.getElementById('evalChangeNotice');
       const questionsListEl = document.getElementById('eval-questions-list');
       const regenBtn = document.getElementById('btn-regenerate-eval');
-      
+
       if (!badge || !indicator || !text) return;
-      
+
       if (statusEl) statusEl.style.display = 'none';
       if (noticeEl && state !== 'NEEDS_UPDATE') noticeEl.style.display = 'none';
-      
-      switch(state) {
+
+      switch (state) {
         case 'EMPTY':
           text.innerText = 'Empty';
           badge.style.background = '#f1f5f9';
@@ -7945,9 +8721,9 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
           if (statusEl) {
             statusEl.style.display = 'block';
             statusEl.style.cssText = 'padding:10px 14px; font-size:0.75rem; border-radius:6px; background:#fee2e2; color:#b91c1c; border:1px solid #fca5a5; margin-bottom:10px;';
-            const actionHtml = isQuota || isAuth
-              ? `<div style="margin-top:6px; color:#475569; font-size:0.75rem; font-weight:500;">💡 Manual evaluation question entry is active. Use the <strong>+ Add Question</strong> button below to customize your questions.</div>`
-              : `<div style="margin-top:6px;"><button type="button" class="btn btn-outline btn-xs" style="background:#fff; border:1px solid #fca5a5; padding:2px 8px; font-size:0.7rem; height:auto; line-height:1.2; color:#b91c1c;" onclick="regenerateEvaluationWithAi(true)">Retry</button></div>`;
+            const actionHtml = isQuota || isAuth ?
+              `<div style="margin-top:6px; color:#475569; font-size:0.75rem; font-weight:500;">💡 Manual evaluation question entry is active. Use the <strong>+ Add Question</strong> button below to customize your questions.</div>` :
+              `<div style="margin-top:6px;"><button type="button" class="btn btn-outline btn-xs" style="background:#fff; border:1px solid #fca5a5; padding:2px 8px; font-size:0.7rem; height:auto; line-height:1.2; color:#b91c1c;" onclick="regenerateEvaluationWithAi(true)">Retry</button></div>`;
             statusEl.innerHTML = `⚠️ <span style="font-weight:600;">Evaluation Question Generation Error</span> <br> <span style="font-size:0.75rem; opacity:0.95;">${escapeHtml(errorMsg || 'Unable to generate evaluation questions right now.')}</span>` + actionHtml;
           }
           break;
@@ -7970,15 +8746,15 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
     function saveEdit(index) {
       const card = document.querySelector(`.eval-question-card[data-index="${index}"]`);
       if (!card) return;
-      
+
       const textVal = card.querySelector('.eval-question-input')?.value.trim();
       const typeVal = card.querySelector('.eval-type-select')?.value || 'rating';
-      
+
       if (!textVal) {
         card.querySelector('.eval-question-input')?.classList.add('is-invalid');
         return;
       }
-      
+
       cancelPendingEvaluationGeneration();
       manualEditVersion++;
       questionsList[index] = {
@@ -7988,7 +8764,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         required: questionsList[index]?.required ?? true,
         category: 'Overall Activity'
       };
-      
+
       editingIndex = -1;
       isEvaluationEdited = true;
       renderQuestions();
@@ -7998,9 +8774,14 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
 
     async function confirmDeleteQuestion(index) {
       const msg = "Are you sure you want to delete this question?";
-      const confirmed = window.STIModal
-        ? await window.STIModal.confirm(msg, { title: 'Delete Evaluation Question?', confirmText: 'Delete Question', cancelText: 'Cancel', variant: 'danger' })
-        : confirm(msg);
+      const confirmed = window.STIModal ?
+        await window.STIModal.confirm(msg, {
+          title: 'Delete Evaluation Question?',
+          confirmText: 'Delete Question',
+          cancelText: 'Cancel',
+          variant: 'danger'
+        }) :
+        confirm(msg);
       if (confirmed) {
         cancelPendingEvaluationGeneration();
         manualEditVersion++;
@@ -8017,7 +8798,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         alert("Please save or cancel your current edit before adding a new question.");
         return;
       }
-      
+
       cancelPendingEvaluationGeneration();
       manualEditVersion++;
       isEvaluationEdited = true;
@@ -8029,10 +8810,10 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         required: true,
         category: 'Overall Activity'
       });
-      
+
       editingIndex = questionsList.length - 1;
       renderQuestions();
-      
+
       const cardBody = document.querySelector('#panel-8 .card-body') || document.querySelector('.proposal-eval-side-panel .card-body');
       if (cardBody) {
         setTimeout(() => {
@@ -8066,7 +8847,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         '[name="general_objectives"]',
         '[name="specific_objectives"]'
       ];
-      
+
       fields.forEach(sel => {
         const el = document.querySelector(sel);
         if (el) {
@@ -8087,7 +8868,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       modal.setAttribute('aria-modal', 'true');
       modal.style.display = 'block';
       modal.classList.add('show');
-      
+
       const title = (document.querySelector('[name="title"]')?.value || 'Activity Proposal').trim();
       const previewTitle = document.getElementById('previewModalActivityTitle');
       if (previewTitle) previewTitle.innerText = title;
@@ -8095,7 +8876,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       const list = document.getElementById('preview-questions-list');
       if (!list) return;
       list.innerHTML = '';
-      
+
       if (questionsList.length === 0) {
         list.innerHTML = '<div style="text-align:center; padding:20px; color:#64748b; font-size:0.9rem;">No evaluation questions generated to preview.</div>';
         return;
@@ -8141,7 +8922,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       }
     }
 
-    // ── Create Google Form Handler ──────────────────────────────────
+    // Create Google Form Handler
     let isCreatingGoogleForm = false;
 
     async function handleCreateGoogleForm() {
@@ -8196,13 +8977,10 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
               <a href="https://forms.new" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-primary" style="display:inline-flex; align-items:center; gap:5px; font-size:0.75rem; padding:5px 12px; text-decoration:none; font-weight:600; cursor:pointer;">
                 🔗 Open Google Forms (forms.new) ↗
               </a>
-              <a href="<?= BASE_URL ?>/api/google-oauth-callback.php?origin=<?= urlencode(BASE_URL) ?>&return_to=faculty/proposal-create.php" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-secondary" style="display:inline-flex; align-items:center; gap:5px; font-size:0.75rem; padding:5px 12px; background:#fff; text-decoration:none; font-weight:600; cursor:pointer;">
-                ⚡ Reauthorize Google Connection ↗
-              </a>
               <span id="copyQuestionsFeedback" style="display:none; font-size:0.75rem; color:#16a34a; font-weight:600;">✓ Questions copied to clipboard!</span>
             </div>
             <div style="font-size:0.75rem; color:#64748b; line-height:1.3;">
-              Tip: Click <strong>"Copy All Evaluation Questions"</strong>, open Google Forms in a new tab, paste your questions, then copy the form link (e.g., <code>https://forms.gle/...</code>) into the box above.
+              Tip: Click <strong>"Copy All Evaluation Questions"</strong>, open Google Forms in a new tab, paste your questions, then copy the form link (e.g., <code>https://forms.gle/...</code>) into the box above. To restore 1-click automated creation, ask your System Administrator to reconnect Google Forms.
             </div>
           </div>
         `;
@@ -8226,7 +9004,9 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       } else {
         const hiddenInput = document.getElementById('f10_evaluation_questions');
         if (hiddenInput && hiddenInput.value) {
-          try { currentQuestions = JSON.parse(hiddenInput.value); } catch (e) {}
+          try {
+            currentQuestions = JSON.parse(hiddenInput.value);
+          } catch (e) {}
         }
       }
 
@@ -8303,7 +9083,9 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       if (questions.length === 0) {
         const hiddenInput = document.getElementById('f10_evaluation_questions');
         if (hiddenInput && hiddenInput.value) {
-          try { questions = JSON.parse(hiddenInput.value); } catch (e) {}
+          try {
+            questions = JSON.parse(hiddenInput.value);
+          } catch (e) {}
         }
       }
       if (questions.length === 0) {
@@ -8350,7 +9132,9 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         if (fb) {
           fb.style.display = 'inline';
           fb.textContent = '✓ Questions copied for Microsoft Forms!';
-          setTimeout(() => { fb.style.display = 'none'; }, 4000);
+          setTimeout(() => {
+            fb.style.display = 'none';
+          }, 4000);
         } else {
           alert('Evaluation questions copied for Microsoft Forms!');
         }
@@ -8385,7 +9169,9 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       if (questions.length === 0) {
         const hiddenInput = document.getElementById('f10_evaluation_questions');
         if (hiddenInput && hiddenInput.value) {
-          try { questions = JSON.parse(hiddenInput.value); } catch (e) {}
+          try {
+            questions = JSON.parse(hiddenInput.value);
+          } catch (e) {}
         }
       }
       if (questions.length === 0) {
@@ -8426,7 +9212,9 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         const fb = document.getElementById('copyQuestionsFeedback');
         if (fb) {
           fb.style.display = 'inline';
-          setTimeout(() => { fb.style.display = 'none'; }, 4000);
+          setTimeout(() => {
+            fb.style.display = 'none';
+          }, 4000);
         } else {
           alert('Evaluation questions copied to clipboard!');
         }
@@ -8460,7 +9248,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
   <script src="https://unpkg.com/konva@9/konva.min.js"></script>
   <script src="<?= BASE_URL ?>/assets/js/floorplan.js?v=<?= filemtime(__DIR__ . '/../assets/js/floorplan.js') ?>"></script>
 
-  <!-- ── Schedule Conflict Modal ── -->
+  <!-- Schedule Conflict Modal -->
   <div class="modal fade" id="scheduleConflictModal" tabindex="-1" aria-labelledby="scheduleConflictModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered" style="margin: 1.75rem auto; max-width: 750px;">
       <div class="modal-content" style="border-radius:10px; overflow:hidden; border:none; box-shadow:0 8px 24px rgba(0,0,0,0.15);">
@@ -8516,7 +9304,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
     </div>
   </div>
 
-  
+
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <script>
@@ -8529,13 +9317,14 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
   <script>
     if (typeof ScheduleConflictUI !== 'undefined') {
       ScheduleConflictUI.init({
-        baseUrl:          '<?= BASE_URL ?>',
-        activityId:       0,
-        venueId:          'f1_venue',
-        dateId:           'f1_event_date',
-        startId:          'f1_start_time',
-        endId:            'f1_end_time',
-        formId:           'proposalForm',
+        baseUrl: '<?= BASE_URL ?>',
+        activityId: 0,
+        venueId: 'f1_venue',
+        dateId: 'f1_event_date',
+        endDateId: 'f1_end_date',
+        startId: 'f1_start_time',
+        endId: 'f1_end_time',
+        formId: 'proposalForm',
         successMessageId: 'scheduleSuccessMessage'
       });
     }
@@ -8543,7 +9332,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
     if (typeof AIProposalGuidance !== 'undefined') {
       window.ACTIVITY_TITLE = (document.getElementById('f1_title')?.value || '');
       AIProposalGuidance.init({
-        baseUrl:      '<?= BASE_URL ?>',
+        baseUrl: '<?= BASE_URL ?>',
         formSelector: '#proposalForm'
       });
     }
@@ -8581,7 +9370,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       </div>
     </div>
   </div>
-  <!-- ── Floor Plan Requirement Modal ── -->
+  <!-- Floor Plan Requirement Modal -->
   <div class="modal fade" id="floorPlanRequirementModal" tabindex="-1" aria-labelledby="fpReqModalLabel" aria-hidden="true" style="display:none;">
     <div class="modal-dialog modal-dialog-centered" style="margin: 1.75rem auto; max-width: 520px;">
       <div class="modal-content" style="border-radius:12px; overflow:hidden; border:1px solid var(--border, #cbd5e1); box-shadow:0 16px 40px rgba(0,0,0,0.3); background:var(--bg-card, #fff);">
@@ -8610,36 +9399,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       </div>
     </div>
   </div>
-  <!-- ── Initial Collaborator Invitation Modal (Prompt before Proposal Form) ── -->
-  <div class="modal fade" id="initCollabPromptModal" tabindex="-1" aria-labelledby="initCollabPromptLabel" aria-hidden="true" style="display:none; z-index:9999;">
-    <div class="modal-dialog modal-dialog-centered" style="margin: 1.75rem auto; max-width: 480px;">
-      <div class="modal-content" style="border-radius:14px; overflow:hidden; border:1px solid var(--border, #cbd5e1); box-shadow:0 20px 48px rgba(0,0,0,0.35); background:var(--bg-card, #fff);">
-        <div class="modal-header" style="padding: 18px 24px; border-bottom:1px solid var(--border, #e2e8f0); display:flex; align-items:center; justify-content:space-between; background:var(--bg-base, #f8fafc);">
-          <h5 class="modal-title fw-bold" id="initCollabPromptLabel" style="font-size:1.15rem; margin:0; display:flex; align-items:center; gap:8px; color:var(--text-main, #1e293b);">
-            👥 Add Collaborators?
-          </h5>
-        </div>
-        <div class="modal-body" style="padding: 24px; color:var(--text-main, #334155); font-size:0.95rem; line-height:1.5;">
-          <p style="margin:0 0 12px 0;">
-            Do you want to add a collaborator to this proposal?
-          </p>
-          <div style="font-size:0.82rem; color:var(--text-muted, #64748b); background:rgba(2, 132, 199, 0.08); border-left:3px solid var(--sti-blue, #0284c7); padding:10px 12px; border-radius:6px;">
-            You can invite faculty colleagues to collaborate on this proposal with <strong>Can View</strong> or <strong>Can Edit</strong> permissions.
-          </div>
-        </div>
-        <div class="modal-footer" style="padding: 14px 24px; border-top:1px solid var(--border, #e2e8f0); display:flex; justify-content:flex-end; gap:12px; background:var(--bg-base, #f8fafc);">
-          <button type="button" class="btn btn-outline" id="btnInitCollabNo" onclick="handleInitCollabChoice(false)" style="font-size:0.875rem; padding:8px 18px; border-radius:6px; min-width:80px;">
-            No
-          </button>
-          <button type="button" class="btn btn-primary" id="btnInitCollabYes" onclick="handleInitCollabChoice(true)" style="font-size:0.875rem; padding:8px 20px; border-radius:6px; background:var(--sti-blue, #0284c7); border-color:var(--sti-blue, #0284c7); font-weight:600;">
-            Yes, Add Collaborator
-          </button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- ── Manage Proposal Collaborators Modal ── -->
+  <!-- Manage Proposal Collaborators Modal -->
   <div class="modal fade collaborators-modal" id="collaboratorsModal" tabindex="-1" aria-labelledby="collaboratorsModalLabel" aria-hidden="true" style="display:none; z-index:9999;">
     <div class="modal-dialog modal-dialog-centered modal-lg" style="margin: 1.75rem auto; max-width: 680px;">
       <div class="modal-content" style="border-radius:12px; overflow:hidden; border:1px solid var(--border, #cbd5e1); box-shadow:0 16px 40px rgba(0,0,0,0.3); background:var(--bg-card, #fff);">
@@ -8684,7 +9444,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
           <!-- Current Collaborators Table -->
           <div>
             <h6 class="collab-section-header" style="font-weight:700; margin:0 0 10px 0; font-size:0.95rem; color:var(--text-main, #1e293b); display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:4px;">
-              <span>Assigned Collaborators (<span id="collabModalCount">1</span>)</span>
+              <span>Assigned Collaborators (<span id="collabModalCount">0</span>)</span>
               <span style="font-size:0.75rem; font-weight:normal; color:var(--text-muted, #64748b);">At least 3 faculty members can contribute</span>
             </h6>
             <div class="collab-table-wrap" style="overflow-x:auto;">
@@ -8718,53 +9478,78 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
     </div>
   </div>
 
+  <!-- Proposal Contribution History Modal -->
+  <div class="modal fade contribution-history-modal" id="contributionHistoryModal" tabindex="-1" aria-labelledby="contributionHistoryModalLabel" aria-hidden="true" style="display:none; background:rgba(10,22,40,0.6); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); z-index:9999;">
+    <div class="modal-dialog modal-dialog-centered modal-lg" style="margin: 1.75rem auto; max-width: 750px;">
+      <div class="modal-content" style="border-radius:12px; overflow:hidden; border:1px solid var(--border, #cbd5e1); box-shadow:0 16px 40px rgba(0,0,0,0.3); background:var(--bg-card, #fff);">
+        <div class="modal-header" style="padding: 16px 20px; border-bottom:1px solid var(--border, #e2e8f0); display:flex; align-items:center; justify-content:space-between;">
+          <h5 class="modal-title fw-bold" id="contributionHistoryModalLabel" style="font-size:1.1rem; margin:0; display:flex; align-items:center; gap:8px; color:var(--text-main, #1e293b);">
+            📜 Proposal Contribution History
+          </h5>
+          <button type="button" class="btn-close" onclick="closeContributionHistoryModal()" aria-label="Close" style="background:none; border:none; font-size:1.3rem; color:var(--text-muted, #64748b); cursor:pointer; line-height:1;">&times;</button>
+        </div>
+        <div class="modal-body" style="padding: 20px; color:var(--text-main, #334155); max-height: calc(100vh - 220px); overflow-y: auto;">
+          <p style="font-size:0.85rem; color:var(--text-muted, #64748b); margin-bottom:14px;">
+            Recorded log of all faculty contributions, section edits, draft saves, and collaborator changes for this proposal.
+          </p>
+          <div class="contribution-history-table-wrap" style="overflow-x:auto; width:100%;">
+            <table class="contribution-history-table" style="width:100%; border-collapse:collapse; font-size:0.82rem;">
+              <thead>
+                <tr style="border-bottom:2px solid var(--border, #e2e8f0); text-align:left; background:var(--bg-base, #f8fafc);">
+                  <th style="padding:8px 10px; font-weight:600; color:var(--text-muted, #64748b); white-space:nowrap;">Date &amp; Time</th>
+                  <th style="padding:8px 10px; font-weight:600; color:var(--text-muted, #64748b);">Contributor</th>
+                  <th style="padding:8px 10px; font-weight:600; color:var(--text-muted, #64748b);">Action</th>
+                  <th style="padding:8px 10px; font-weight:600; color:var(--text-muted, #64748b);">Section</th>
+                  <th style="padding:8px 10px; font-weight:600; color:var(--text-muted, #64748b);">Details</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td colspan="5" style="text-align:center; padding:18px; color:var(--text-muted, #64748b);">
+                    No contribution history recorded yet. Contribution logs will appear automatically once the proposal draft is saved or collaborators begin editing.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="modal-footer" style="padding: 12px 20px; border-top:1px solid var(--border, #e2e8f0); display:flex; justify-content:flex-end; background:var(--bg-base, #f8fafc);">
+          <button type="button" class="btn btn-outline btn-sm" onclick="closeContributionHistoryModal()">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script>
-    // ── Optional Collaborator Invitation Workflow (Task: Optional Collaborator Workflow) ──
+    // Persistent Inline Collaborator Workflow
     const sessionToken = <?= json_encode($sessionToken) ?>;
+    const ownerDisplayName = <?= json_encode($user['name'] ?? 'Proposal Owner') ?>;
     let hasChosenCollaborators = false;
     let stagedCollaboratorCount = 0;
 
     document.addEventListener('DOMContentLoaded', function() {
-      // Check if user came from a redirect with skip_collab or error
-      const urlParams = new URLSearchParams(window.location.search);
-      if (!urlParams.has('skip_collab') && !urlParams.has('error')) {
-        const promptModal = document.getElementById('initCollabPromptModal');
-        if (promptModal) {
-          promptModal.removeAttribute('aria-hidden');
-          promptModal.setAttribute('aria-modal', 'true');
-          promptModal.style.display = 'block';
-          promptModal.classList.add('show');
-        }
-      }
+      loadCollaborators();
     });
 
-    function handleInitCollabChoice(wantsCollaborators) {
-      const promptModal = document.getElementById('initCollabPromptModal');
-      if (promptModal) {
-        if (document.activeElement && promptModal.contains(document.activeElement)) {
+    function openContributionHistoryModal() {
+      const modal = document.getElementById('contributionHistoryModal');
+      if (!modal) return;
+      modal.removeAttribute('aria-hidden');
+      modal.setAttribute('aria-modal', 'true');
+      modal.style.display = 'block';
+      modal.classList.add('show');
+    }
+
+    function closeContributionHistoryModal() {
+      const modal = document.getElementById('contributionHistoryModal');
+      if (modal) {
+        if (document.activeElement && modal.contains(document.activeElement)) {
           document.activeElement.blur();
         }
-        promptModal.style.display = 'none';
-        promptModal.classList.remove('show');
-        promptModal.setAttribute('aria-hidden', 'true');
-        promptModal.removeAttribute('aria-modal');
-      }
-
-      if (wantsCollaborators) {
-        hasChosenCollaborators = true;
-        document.querySelectorAll('.send-to-collab-btn').forEach(btn => {
-          btn.style.display = 'inline-flex';
-        });
-        const headerBar = document.getElementById('collabActiveHeaderBar');
-        if (headerBar) headerBar.style.display = 'flex';
-        openCollaboratorsModal();
-      } else {
-        hasChosenCollaborators = false;
-        document.querySelectorAll('.send-to-collab-btn').forEach(btn => {
-          btn.style.display = 'none';
-        });
-        const headerBar = document.getElementById('collabActiveHeaderBar');
-        if (headerBar) headerBar.style.display = 'none';
+        modal.style.display = 'none';
+        modal.classList.remove('show');
+        modal.setAttribute('aria-hidden', 'true');
+        modal.removeAttribute('aria-modal');
       }
     }
 
@@ -8807,18 +9592,39 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         }
 
         stagedCollaboratorCount = data.staged_count || 0;
+        hasChosenCollaborators = stagedCollaboratorCount > 0;
         if (countEl) countEl.textContent = data.collaborator_count;
-        if (headerSummary) {
-          headerSummary.textContent = `1 Owner, ${stagedCollaboratorCount} Collaborator${stagedCollaboratorCount === 1 ? '' : 's'}`;
+        document.querySelectorAll('.send-to-collab-btn').forEach(btn => {
+          btn.style.display = stagedCollaboratorCount > 0 ? 'inline-flex' : 'none';
+        });
+        const nonOwnerCollabs = Array.isArray(data.collaborators)
+          ? data.collaborators.filter(c => !c.is_owner && c.role !== 'owner')
+          : [];
+        if (countEl) countEl.textContent = String(nonOwnerCollabs.length);
+
+        const pillsContainer = document.getElementById('collaboratorsPillsContainer');
+        if (pillsContainer) {
+          const ownObj = data.owner || { name: ownerDisplayName, role_label: 'Proposal Owner' };
+          let pillsHtml = `<span class="badge" style="background:rgba(2, 132, 199, 0.12); color:#0284C7; border:1px solid #38BDF8; font-size:0.82rem; padding:5px 10px; border-radius:14px; display:inline-flex; align-items:center; gap:5px;">👑 <strong>${escapeHtml(ownObj.name || ownerDisplayName)}</strong> <span style="opacity:0.85;">(${escapeHtml(ownObj.role_label || 'Proposal Owner')})</span></span>`;
+          nonOwnerCollabs.forEach(c => {
+            const isEd = (c.role === 'co_author' || c.role === 'can_edit');
+            const bg = isEd ? 'rgba(16, 185, 129, 0.12)' : 'rgba(107, 114, 128, 0.12)';
+            const color = isEd ? '#10B981' : 'var(--text-main)';
+            const border = isEd ? '#6EE7B7' : 'var(--border)';
+            const icon = isEd ? '✍️' : '👁️';
+            const label = c.role_label || (isEd ? 'Can Edit' : 'Can View');
+            pillsHtml += `<span class="badge" style="background:${bg}; color:${color}; border:1px solid ${border}; font-size:0.82rem; padding:5px 10px; border-radius:14px; display:inline-flex; align-items:center; gap:5px;">${icon} <strong>${escapeHtml(c.name || '')}</strong> <span style="opacity:0.85;">(${escapeHtml(label)})</span></span>`;
+          });
+          pillsContainer.innerHTML = pillsHtml;
         }
 
-        if (!data.collaborators || data.collaborators.length === 0) {
-          tbody.innerHTML = `<tr class="collab-empty-row"><td colspan="4" style="text-align:center;padding:12px;color:var(--text-muted);">No collaborators assigned.</td></tr>`;
+        if (nonOwnerCollabs.length === 0) {
+          tbody.innerHTML = `<tr class="collab-empty-row"><td colspan="4" style="text-align:center;padding:12px;color:var(--text-muted);">No collaborators assigned yet.</td></tr>`;
           return;
         }
 
         let rowsHtml = '';
-        data.collaborators.forEach(c => {
+        nonOwnerCollabs.forEach(c => {
           const isEditor = (c.role === 'co_author' || c.role === 'can_edit');
           const roleBadgeColor = c.role === 'owner' ? '#0284C7' : (isEditor ? '#10B981' : '#64748B');
           const roleBadgeBg = c.role === 'owner' ? 'rgba(2, 132, 199, 0.12)' : (isEditor ? 'rgba(16, 185, 129, 0.12)' : 'rgba(100, 116, 139, 0.12)');
@@ -8828,6 +9634,25 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
           if (c.role !== 'owner') {
             const escapedName = (c.name || '').replace(/'/g, "\\'");
             actionCell = `<button type="button" class="btn btn-outline btn-sm btn-remove-collab" onclick="submitRemoveCollaborator(${c.user_id}, '${escapedName}')" style="color:#dc2626;border-color:#fca5a5;padding:3px 8px;font-size:0.75rem;">Remove</button>`;
+          }
+
+          let roleCell = `
+                <span class="collab-role-badge" style="background:${roleBadgeBg};color:${roleBadgeColor};padding:3px 8px;border-radius:10px;font-size:0.75rem;font-weight:600;display:inline-flex;align-items:center;gap:4px;">
+                  ${roleIcon} ${escapeHtml(c.role_label || c.role)}
+                </span>`;
+          if (c.role !== 'owner') {
+            const currentRoleVal = isEditor ? 'co_author' : 'contributor';
+            roleCell = `
+                <select class="form-control form-control-sm collab-role-select"
+                        data-user-id="${c.user_id}"
+                        data-user-name="${escapeHtml(c.name || '')}"
+                        data-prev-role="${currentRoleVal}"
+                        onchange="handleCollaboratorRoleChange(this)"
+                        aria-label="Change role for ${escapeHtml(c.name || '')}"
+                        style="min-width:165px;max-width:100%;font-size:0.78rem;padding:4px 8px;border-radius:8px;">
+                  <option value="contributor"${currentRoleVal === 'contributor' ? ' selected' : ''}>👁️ Can View (Contributor)</option>
+                  <option value="co_author"${currentRoleVal === 'co_author' ? ' selected' : ''}>✍️ Can Edit (Co-Author)</option>
+                </select>`;
           }
 
           rowsHtml += `
@@ -8841,9 +9666,7 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
               </td>
               <td class="col-collab-role" style="padding:10px 12px;">
                 <span class="collab-mobile-lbl">Role: </span>
-                <span class="collab-role-badge" style="background:${roleBadgeBg};color:${roleBadgeColor};padding:3px 8px;border-radius:10px;font-size:0.75rem;font-weight:600;display:inline-flex;align-items:center;gap:4px;">
-                  ${roleIcon} ${escapeHtml(c.role_label || c.role)}
-                </span>
+                ${roleCell}
               </td>
               <td class="col-collab-action" style="padding:10px 12px;">${actionCell}</td>
             </tr>
@@ -8908,6 +9731,22 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
         return;
       }
 
+      const targetName = (sel.options[sel.selectedIndex]?.text || 'this faculty member').trim();
+      const targetRoleLabel = (roleSel.options[roleSel.selectedIndex]?.text || targetRole).replace(/^[^\w(]+/, '').trim();
+      const assignMsg = `Are you sure you want to assign ${targetName} as ${targetRoleLabel}?`;
+      const assignConfirmed = window.STIModal ?
+        await window.STIModal.confirm(assignMsg, {
+          title: 'Assign Collaborator?',
+          icon: '👥',
+          confirmText: 'Assign Collaborator',
+          cancelText: 'Cancel',
+          variant: 'info'
+        }) :
+        confirm(assignMsg);
+      if (!assignConfirmed) {
+        return;
+      }
+
       btn.disabled = true;
       btn.textContent = 'Adding...';
       if (alertBox) alertBox.innerHTML = '';
@@ -8946,11 +9785,80 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       }
     }
 
+    async function handleCollaboratorRoleChange(selectEl) {
+      if (!selectEl) return;
+      const prevRole = selectEl.dataset.prevRole || 'contributor';
+      const newRole = selectEl.value;
+      if (newRole === prevRole) return;
+
+      const userId = selectEl.dataset.userId;
+      const userName = selectEl.dataset.userName || 'this collaborator';
+      const newRoleLabel = (newRole === 'co_author') ? 'Can Edit (Co-Author)' : 'Can View (Contributor)';
+      const msg = `Are you sure you want to change ${userName}'s role to ${newRoleLabel}?`;
+
+      const confirmed = window.STIModal ?
+        await window.STIModal.confirm(msg, {
+          title: 'Update Collaborator Role?',
+          icon: '👥',
+          confirmText: 'Update Role',
+          cancelText: 'Cancel',
+          variant: 'info'
+        }) :
+        confirm(msg);
+
+      if (!confirmed) {
+        selectEl.value = prevRole;
+        return;
+      }
+
+      const alertBox = document.getElementById('collabAlertContainer');
+      selectEl.disabled = true;
+
+      try {
+        const fd = new FormData();
+        fd.append('action', 'update_role');
+        fd.append('session_token', sessionToken);
+        fd.append('user_id', userId);
+        fd.append('role', newRole);
+
+        const resp = await fetch(`<?= BASE_URL ?>/api/collaborators.php`, {
+          method: 'POST',
+          body: fd
+        });
+        const res = await resp.json();
+
+        if (res.success) {
+          selectEl.dataset.prevRole = newRole;
+          if (alertBox) {
+            alertBox.innerHTML = `<div class="alert alert-success" style="padding:8px 12px;font-size:0.82rem;margin-bottom:10px;">${escapeHtml(res.message || 'Collaborator role updated.')}</div>`;
+          }
+          await loadCollaborators();
+        } else {
+          selectEl.value = prevRole;
+          if (alertBox) {
+            alertBox.innerHTML = `<div class="alert alert-danger" style="padding:8px 12px;font-size:0.82rem;margin-bottom:10px;">${escapeHtml(res.error || 'Failed to update collaborator role.')}</div>`;
+          }
+        }
+      } catch (err) {
+        selectEl.value = prevRole;
+        if (alertBox) {
+          alertBox.innerHTML = `<div class="alert alert-danger" style="padding:8px 12px;font-size:0.82rem;margin-bottom:10px;">Network error while updating collaborator role.</div>`;
+        }
+      } finally {
+        selectEl.disabled = false;
+      }
+    }
+
     async function submitRemoveCollaborator(userId, userName) {
       const msg = `Are you sure you want to remove ${userName} from this collaborative proposal?`;
-      const confirmed = window.STIModal
-        ? await window.STIModal.confirm(msg, { title: 'Remove Collaborator?', confirmText: 'Remove', cancelText: 'Cancel', variant: 'danger' })
-        : confirm(msg);
+      const confirmed = window.STIModal ?
+        await window.STIModal.confirm(msg, {
+          title: 'Remove Collaborator?',
+          confirmText: 'Remove',
+          cancelText: 'Cancel',
+          variant: 'danger'
+        }) :
+        confirm(msg);
       if (!confirmed) {
         return;
       }
@@ -9010,9 +9918,14 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
 
       // 3. Confirm before sending
       const msg = `Send this proposal draft to ${stagedCollaboratorCount} collaborator(s)? They will receive access and notifications.`;
-      const confirmed = window.STIModal
-        ? await window.STIModal.confirm(msg, { title: 'Send to Collaborators?', confirmText: 'Send Now', cancelText: 'Cancel', variant: 'info' })
-        : confirm(msg);
+      const confirmed = window.STIModal ?
+        await window.STIModal.confirm(msg, {
+          title: 'Send to Collaborators?',
+          confirmText: 'Send Now',
+          cancelText: 'Cancel',
+          variant: 'info'
+        }) :
+        confirm(msg);
       if (!confirmed) {
         return;
       }
@@ -9026,6 +9939,9 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       if (typeof serializeEvaluationQuestions === 'function') {
         serializeEvaluationQuestions();
       }
+      if (typeof window.OfflineDraftsMarkSubmitting === 'function') {
+        window.OfflineDraftsMarkSubmitting();
+      }
 
       const form = document.getElementById('proposalForm');
       if (form) {
@@ -9034,14 +9950,14 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
     }
 
     // Dismiss modals on backdrop click or ESC key without blocking interactions
-    ['floorPlanRequirementModal', 'initCollabPromptModal', 'collaboratorsModal'].forEach(function(modalId) {
+    ['floorPlanRequirementModal', 'collaboratorsModal', 'contributionHistoryModal'].forEach(function(modalId) {
       const modalEl = document.getElementById(modalId);
       if (modalEl) {
         modalEl.addEventListener('click', function(e) {
           if (e.target === this) {
             if (modalId === 'floorPlanRequirementModal') closeFloorPlanRequirementModal();
-            else if (modalId === 'initCollabPromptModal') handleInitCollabChoice(false);
             else if (modalId === 'collaboratorsModal') closeCollaboratorsModal();
+            else if (modalId === 'contributionHistoryModal') closeContributionHistoryModal();
           }
         });
       }
@@ -9051,15 +9967,16 @@ if (!isset($_SESSION['temp_collaborators'][$sessionToken]) || !is_array($_SESSIO
       if (e.key === 'Escape') {
         closeFloorPlanRequirementModal();
         closeCollaboratorsModal();
-        const promptModal = document.getElementById('initCollabPromptModal');
-        if (promptModal && promptModal.classList.contains('show')) {
-          handleInitCollabChoice(false);
-        }
+        closeContributionHistoryModal();
       }
     });
   </script>
-  <script>window.PROPOSAL_CURRENT_USER_NAME = <?= json_encode($user['name'] ?? '') ?>;</script>
+  <script>
+    window.PROPOSAL_CURRENT_USER_NAME = <?= json_encode($user['name'] ?? '') ?>;
+  </script>
+  <script src="<?= BASE_URL ?>/assets/js/mmddyyyy-date-input.js?v=<?= time() ?>"></script>
   <script src="<?= BASE_URL ?>/assets/js/standard-time-display.js?v=<?= time() ?>"></script>
+  <script src="<?= BASE_URL ?>/assets/js/proposal-live-sync.js?v=<?= time() ?>"></script>
   <?php include __DIR__ . '/../includes/phase2-proposal-enhancements.php'; ?>
 </body>
 

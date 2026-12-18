@@ -15,11 +15,8 @@ require_once __DIR__ . '/PostEventAssessmentHelper.php';
 $p3ActId = (int)($activity['id'] ?? $id ?? 0);
 $p3User  = isset($user) && is_array($user) ? $user : (function_exists('currentUser') ? currentUser() : []);
 $p3Role  = $p3User['role'] ?? '';
-$p3CanVerifyTasks = (
-    in_array($p3Role, ['admin1', 'admin2'], true)
-    || (in_array($p3Role, ['faculty', 'program_head'], true) && (int)($activity['faculty_id'] ?? 0) === (int)($p3User['id'] ?? 0))
-    || ($p3Role === 'program_head' && function_exists('canUserAccessActivity') && canUserAccessActivity($p3ActId, 'modify', (int)($p3User['id'] ?? 0), $p3Role, $p3User['dept'] ?? ''))
-);
+// Only the Events Committee Head (admin2) can verify task completion and rate personnel performance
+$p3CanVerifyTasks = ($p3Role === 'admin2');
 
 $p3Tasks = isset($ftasks) && is_array($ftasks) ? $ftasks : [];
 if (empty($p3Tasks) && isset($db) && $p3ActId > 0) {
@@ -31,6 +28,21 @@ if (empty($p3Tasks) && isset($db) && $p3ActId > 0) {
         $p3Tasks = [];
     }
 }
+
+$p3Manpower = [];
+if (isset($db) && $p3ActId > 0) {
+    if (function_exists('ensureManpowerMonitoringColumns')) {
+        ensureManpowerMonitoringColumns($db);
+    }
+    try {
+        $p3MpStmt = $db->prepare("SELECT * FROM manpower WHERE activity_id = ? ORDER BY id ASC");
+        $p3MpStmt->execute([$p3ActId]);
+        $p3Manpower = $p3MpStmt->fetchAll(PDO::FETCH_ASSOC);
+    } catch (\Throwable $e) {
+        $p3Manpower = [];
+    }
+}
+$p3IsActivityDetail = (basename($_SERVER['SCRIPT_NAME'] ?? '') === 'view-activity.php');
 
 $p3Pe = isset($postEvent) && is_array($postEvent) ? $postEvent : [];
 $p3ApprovedBudget = isset($p3Pe['approved_budget']) && $p3Pe['approved_budget'] !== null
@@ -44,6 +56,23 @@ $p3BudgetEval = PostEventAssessmentHelper::evaluateBudgetStatus($p3ApprovedBudge
 $p3EquipItems = !empty($p3Pe['equipment_report_json'])
     ? (json_decode($p3Pe['equipment_report_json'], true) ?: [])
     : [];
+if (empty($p3EquipItems) && !empty($p3Pe) && isset($db) && $p3ActId > 0) {
+    try {
+        $p3MatStmt = $db->prepare("SELECT item_name, quantity, provider FROM materials WHERE activity_id = ? ORDER BY id ASC");
+        $p3MatStmt->execute([$p3ActId]);
+        foreach ($p3MatStmt->fetchAll(PDO::FETCH_ASSOC) as $matRow) {
+            $p3EquipItems[] = [
+                'item_name' => $matRow['item_name'] ?? 'Equipment / Material',
+                'quantity'  => (int)($matRow['quantity'] ?? 1),
+                'provider'  => ($matRow['provider'] ?? 'in_house') === 'rental' ? 'Rental' : 'In-House',
+                'status'    => 'returned_properly',
+                'remarks'   => 'Verified and returned in good condition',
+            ];
+        }
+    } catch (\Throwable $e) {
+        $p3EquipItems = [];
+    }
+}
 
 $p3MilestonesRaw = !empty($activity['implementation_milestones_json'])
     ? (json_decode($activity['implementation_milestones_json'], true) ?: [])
@@ -165,23 +194,31 @@ $p3Milestones = array_merge($p3DefaultMilestones, $p3MilestonesRaw);
 <?php endif; ?>
 
 <!-- Phase 3.1: Committee Head Task Verification & Personnel Performance Measurement -->
+<?php if (!$p3IsActivityDetail): ?>
 <?php if (!empty($p3Tasks)): ?>
 <div class="card detail-section-card" style="margin-bottom:20px;">
   <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-    <h2><span>✅</span> Committee Head Task Verification &amp; Personnel Performance</h2>
-    <span class="badge badge-primary" style="font-size:0.75rem;">
-      <?= count($p3Tasks) ?> Assigned Personnel / Tasks
-    </span>
+    <h2><span>✅</span> Committee Head Task Verification</h2>
+    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+      <span class="badge badge-primary" style="font-size:0.75rem;">
+        <?= count($p3Tasks) ?> Assigned Task<?= count($p3Tasks) === 1 ? '' : 's' ?>
+      </span>
+      <?php if ($p3CanVerifyTasks): ?>
+        <a href="<?= BASE_URL ?>/admin2/task-monitoring.php?activity_id=<?= $p3ActId ?>" class="btn btn-outline btn-xs" style="padding:4px 10px; font-size:0.74rem;">
+          Open Task Monitoring →
+        </a>
+      <?php endif; ?>
+    </div>
   </div>
   <div class="card-body" style="padding:0;">
     <div class="table-wrap" style="margin:0; border:none;">
       <table class="detail-table" style="width:100%; border-collapse:collapse;">
         <thead>
           <tr>
-            <th>Assigned Personnel &amp; Role</th>
+            <th>Assigned Person &amp; Role</th>
             <th>Task &amp; Committee</th>
             <th>Committee Head Verification</th>
-            <th>Responsibility Fulfillment Rating</th>
+            <th>Fulfillment Rating</th>
             <th>Performance Remarks</th>
             <?php if ($p3CanVerifyTasks): ?>
               <th style="text-align:right;">Verify / Rate</th>
@@ -245,6 +282,86 @@ $p3Milestones = array_merge($p3DefaultMilestones, $p3MilestonesRaw);
 </div>
 <?php endif; ?>
 
+<?php if (!empty($p3Manpower)): ?>
+<div class="card detail-section-card" style="margin-bottom:20px;">
+  <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+    <h2><span>👥</span> Personnel &amp; Manpower Responsibility Performance</h2>
+    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+      <span class="badge badge-info" style="font-size:0.75rem;">
+        <?= count($p3Manpower) ?> Personnel Entr<?= count($p3Manpower) === 1 ? 'y' : 'ies' ?>
+      </span>
+      <?php if ($p3CanVerifyTasks): ?>
+        <a href="<?= BASE_URL ?>/admin2/task-monitoring.php?activity_id=<?= $p3ActId ?>" class="btn btn-outline btn-xs" style="padding:4px 10px; font-size:0.74rem;">
+          Rate in Task Monitoring →
+        </a>
+      <?php endif; ?>
+    </div>
+  </div>
+  <div class="card-body" style="padding:0;">
+    <div class="table-wrap" style="margin:0; border:none;">
+      <table class="detail-table" style="width:100%; border-collapse:collapse;">
+        <thead>
+          <tr>
+            <th>Assigned Personnel / Staff</th>
+            <th>Role &amp; Category</th>
+            <th>Responsibility Fulfillment</th>
+            <th>Performance Rating (1–5)</th>
+            <th>Performance Remarks</th>
+          </tr>
+        </thead>
+        <tbody>
+          <?php foreach ($p3Manpower as $p3m):
+            $mPerson = trim((string)($p3m['assigned_person'] ?? '')) ?: 'Assigned Personnel';
+            $mRole = trim((string)($p3m['role'] ?? '')) ?: 'Event Personnel';
+            $mType = ucfirst(strtolower(trim((string)($p3m['type'] ?? 'faculty'))));
+            $mCount = max(1, (int)($p3m['member_count'] ?? 1));
+            $fStatus = $p3m['fulfillment_status'] ?? 'pending';
+            $mRating = isset($p3m['performance_rating']) && $p3m['performance_rating'] !== null ? (int)$p3m['performance_rating'] : null;
+            $mRemarks = $p3m['performance_remarks'] ?? '';
+          ?>
+            <tr>
+              <td>
+                <strong style="color:var(--text-main);"><?= htmlspecialchars($mPerson) ?></strong>
+                <?php if ($mCount > 1): ?>
+                  <div style="font-size:0.74rem; color:var(--text-muted);"><?= $mCount ?> members</div>
+                <?php endif; ?>
+              </td>
+              <td>
+                <div style="font-weight:600; color:var(--text-main);"><?= htmlspecialchars($mRole) ?></div>
+                <span class="badge badge-secondary" style="font-size:0.68rem; margin-top:2px;"><?= htmlspecialchars($mType) ?></span>
+              </td>
+              <td>
+                <?php if ($fStatus === 'fulfilled'): ?>
+                  <span class="badge badge-success" style="font-size:0.74rem;">✓ Responsibilities Fulfilled</span>
+                <?php elseif ($fStatus === 'partially_fulfilled'): ?>
+                  <span class="badge badge-warning" style="font-size:0.74rem;">⚠️ Partially Fulfilled</span>
+                <?php elseif ($fStatus === 'not_fulfilled'): ?>
+                  <span class="badge badge-danger" style="font-size:0.74rem;">✕ Did Not Fulfill</span>
+                <?php else: ?>
+                  <span class="badge badge-secondary" style="font-size:0.74rem;">⏳ Pending Evaluation</span>
+                <?php endif; ?>
+              </td>
+              <td>
+                <?php if ($mRating !== null): ?>
+                  <span style="color:#f59e0b; font-weight:700; font-size:0.88rem;"><?= str_repeat('★', $mRating) . str_repeat('☆', max(0, 5 - $mRating)) ?></span>
+                  <strong style="font-size:0.8rem; color:var(--text-main); margin-left:4px;"><?= $mRating ?>/5</strong>
+                <?php else: ?>
+                  <span style="font-size:0.78rem; color:var(--text-muted);">Not yet rated</span>
+                <?php endif; ?>
+              </td>
+              <td style="font-size:0.8rem; color:var(--text-muted);">
+                <?= htmlspecialchars($mRemarks ?: '—') ?>
+              </td>
+            </tr>
+          <?php endforeach; ?>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+<?php endif; ?>
+<?php endif; ?>
+
 <?php if (!empty($p3Pe)): ?>
 <!-- Phase 3.2: Breakdown of Expenses & Budget Utilization Analysis -->
 <div class="card detail-section-card" style="margin-bottom:20px;">
@@ -298,7 +415,7 @@ $p3Milestones = array_merge($p3DefaultMilestones, $p3MilestonesRaw);
 </div>
 
 <!-- Phase 3.3: Equipment Return & Condition Status Report -->
-<?php if (!empty($p3EquipItems)): ?>
+<?php if (!empty($p3EquipItems) || !empty($p3Pe)): ?>
 <div class="card detail-section-card" style="margin-bottom:20px;">
   <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
     <h2><span>🛠️</span> Equipment Return &amp; Condition Status Report</h2>
@@ -316,24 +433,32 @@ $p3Milestones = array_merge($p3DefaultMilestones, $p3MilestonesRaw);
           </tr>
         </thead>
         <tbody>
-          <?php foreach ($p3EquipItems as $eq):
-            $eqSt = $eq['status'] ?? 'returned_properly';
-          ?>
+          <?php if (empty($p3EquipItems)): ?>
             <tr>
-              <td style="font-weight:600; color:var(--text-main);"><?= htmlspecialchars($eq['item_name'] ?? 'Equipment') ?></td>
-              <td style="text-align:center; font-weight:600;"><?= (int)($eq['quantity'] ?? 1) ?></td>
-              <td>
-                <?php if ($eqSt === 'damaged'): ?>
-                  <span class="badge badge-warning" style="font-size:0.74rem;">⚠️ Damaged</span>
-                <?php elseif ($eqSt === 'needs_replacement'): ?>
-                  <span class="badge badge-danger" style="font-size:0.74rem;">🔄 Needs Replacement</span>
-                <?php else: ?>
-                  <span class="badge badge-success" style="font-size:0.74rem;">✅ Returned Properly</span>
-                <?php endif; ?>
+              <td colspan="4" style="text-align:center; padding:14px; font-size:0.83rem; color:var(--text-muted);">
+                ✅ No borrowed or rented equipment items were recorded for this activity.
               </td>
-              <td style="font-size:0.82rem; color:var(--text-muted);"><?= htmlspecialchars($eq['remarks'] ?: 'Returned in good condition') ?></td>
             </tr>
-          <?php endforeach; ?>
+          <?php else: ?>
+            <?php foreach ($p3EquipItems as $eq):
+              $eqSt = $eq['status'] ?? 'returned_properly';
+            ?>
+              <tr>
+                <td style="font-weight:600; color:var(--text-main);"><?= htmlspecialchars($eq['item_name'] ?? 'Equipment') ?></td>
+                <td style="text-align:center; font-weight:600;"><?= (int)($eq['quantity'] ?? 1) ?></td>
+                <td>
+                  <?php if ($eqSt === 'damaged'): ?>
+                    <span class="badge badge-warning" style="font-size:0.74rem;">⚠️ Damaged</span>
+                  <?php elseif ($eqSt === 'needs_replacement'): ?>
+                    <span class="badge badge-danger" style="font-size:0.74rem;">🔄 Needs Replacement</span>
+                  <?php else: ?>
+                    <span class="badge badge-success" style="font-size:0.74rem;">✅ Returned Properly</span>
+                  <?php endif; ?>
+                </td>
+                <td style="font-size:0.82rem; color:var(--text-muted);"><?= htmlspecialchars($eq['remarks'] ?: 'Returned in good condition') ?></td>
+              </tr>
+            <?php endforeach; ?>
+          <?php endif; ?>
         </tbody>
       </table>
     </div>
@@ -350,7 +475,7 @@ $p3Milestones = array_merge($p3DefaultMilestones, $p3MilestonesRaw);
   <div class="card-body" style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px;">
     <div>
       <div style="font-weight:600; color:var(--text-main); font-size:0.9rem;">Shared Cloud Drive Folder (Videos &amp; Additional High-Resolution Photos)</div>
-      <a href="<?= htmlspecialchars($p3Pe['media_drive_link']) ?>" target="_blank" rel="noopener" style="font-size:0.82rem; color:#0284c7; word-break:break-all;">
+      <a href="<?= htmlspecialchars($p3Pe['media_drive_link']) ?>" target="_blank" rel="noopener" style="font-size:0.82rem; color:var(--accent, #0284c7); font-weight:600; word-break:break-all;">
         <?= htmlspecialchars($p3Pe['media_drive_link']) ?>
       </a>
     </div>
@@ -398,8 +523,8 @@ $p3Milestones = array_merge($p3DefaultMilestones, $p3MilestonesRaw);
 
 <?php if ($p3CanVerifyTasks): ?>
 <!-- Interactive Committee Head Task Verification & Personnel Performance Modal -->
-<div id="phase3TaskVerifyModal" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.65); z-index:99999; align-items:center; justify-content:center; padding:16px;">
-  <div style="background:var(--bg-card, #ffffff); border:1px solid var(--border, #e2e8f0); border-radius:12px; max-width:480px; width:100%; overflow:hidden; box-shadow:0 20px 40px rgba(0,0,0,0.3);">
+<div id="phase3TaskVerifyModal" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.65); z-index:99999; align-items:center; justify-content:center; padding:16px; overflow-y:auto;">
+  <div style="background:var(--bg-card, #ffffff); border:1px solid var(--border, #e2e8f0); border-radius:12px; max-width:480px; width:100%; max-height:calc(100dvh - 24px); overflow-y:auto; margin:auto; box-shadow:0 20px 40px rgba(0,0,0,0.3);">
     <div style="padding:14px 18px; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center;">
       <strong style="font-size:0.98rem; color:var(--text-main);">✅ Verify Task &amp; Rate Personnel Performance</strong>
       <button type="button" onclick="closePhase3TaskVerifyModal()" style="background:none; border:none; font-size:1.2rem; color:var(--text-muted); cursor:pointer;">&times;</button>

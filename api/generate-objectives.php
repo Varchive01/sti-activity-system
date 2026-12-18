@@ -55,7 +55,8 @@ if ($activityId > 0) {
     $stmt->execute([$activityId]);
     $activity = $stmt->fetch(PDO::FETCH_ASSOC);
 
-    if ($activity && (int)$activity['faculty_id'] !== (int)$_SESSION['user_id']) {
+    $canEdit = $activity && ((int)$activity['faculty_id'] === (int)$_SESSION['user_id'] || (function_exists('canUserAccessActivity') && canUserAccessActivity($activityId, 'modify', $_SESSION['user_id'] ?? null, $_SESSION['user_role'] ?? null)));
+    if ($activity && !$canEdit) {
         http_response_code(403);
         ob_clean();
         echo json_encode(['error' => 'Forbidden: You do not have permission to access another faculty\'s proposal.']);

@@ -201,7 +201,7 @@ try {
     })();
   </script>
   <style>
-    /* ── Institutional Color Scheme Alignment (Match Faculty Baseline) ── */
+    /* Institutional Color Scheme Alignment (Match Faculty Baseline) */
     :root,
     body.theme-ian,
     .theme-ian,
@@ -232,7 +232,7 @@ try {
       color: #fff !important;
     }
 
-    /* ── Typography Standardization: Plus Jakarta Sans Everywhere (No Syne) ── */
+    /* Typography Standardization: Plus Jakarta Sans Everywhere (No Syne) */
     body.theme-faculty,
     body.theme-faculty *,
     body.theme-faculty *::before,
@@ -280,7 +280,7 @@ try {
       font-family: 'Plus Jakarta Sans', sans-serif !important;
     }
 
-    /* ── Content & Container Spacing ── */
+    /* Content & Container Spacing */
     .content {
       padding: var(--content-padding-y, 28px) var(--content-padding-x, 32px);
       box-sizing: border-box;
@@ -305,7 +305,7 @@ try {
       gap: 16px;
     }
 
-    /* ── Topbar Filter & Form Controls ── */
+    /* Topbar Filter & Form Controls */
     .topbar select.form-control,
     .topbar .form-control {
       background: var(--bg-card);
@@ -372,7 +372,7 @@ try {
       color: #7DD3FC;
     }
 
-    /* ── 1. Compact Horizontal KPI Stat Cards (Dean Standardized Parity) ── */
+    /* 1. Compact Horizontal KPI Stat Cards (Dean Standardized Parity) */
     .stat-grid {
       display: grid;
       gap: 10px;
@@ -381,7 +381,13 @@ try {
       margin-bottom: 0 !important;
     }
 
-    @media (min-width: 1024px) {
+    @media (min-width: 1025px) and (max-width: 1359.98px) {
+      .stat-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+
+    @media (min-width: 1360px) {
       .stat-grid {
         grid-template-columns: repeat(6, minmax(0, 1fr));
       }
@@ -512,7 +518,7 @@ try {
     [data-theme="dark"] .stat-strip-kpi { background: #38bdf8; }
 
 
-    /* ── 2. Shared Dashboard Card Styling (Exact Faculty Parity) ── */
+    /* 2. Shared Dashboard Card Styling (Exact Faculty Parity) */
     .dashboard-main .card,
     .dashboard-rail .card {
       background: var(--bg-card);
@@ -611,7 +617,7 @@ try {
       padding: 16px 20px;
     }
 
-    /* ── 3. Table Styling (Exact Faculty Parity) ── */
+    /* 3. Table Styling (Exact Faculty Parity) */
     .dashboard-main .table-wrap,
     .dashboard-rail .table-wrap {
       border: none;
@@ -770,7 +776,7 @@ try {
       font-family: 'Plus Jakarta Sans', sans-serif !important;
     }
 
-    /* ── Proposal Approval Trends Grouped Column Chart ── */
+    /* Proposal Approval Trends Grouped Column Chart */
     .chart-container-wrap {
       position: relative;
       width: 100%;
@@ -965,7 +971,7 @@ try {
     }
     }
 
-    /* ── Right Rail: KPI Card, Upcoming Events, Recent Actions ── */
+    /* Right Rail: KPI Card, Upcoming Events, Recent Actions */
     .dashboard-rail .kpi-card {
       padding: 16px 18px !important;
     }
@@ -1019,9 +1025,9 @@ try {
     }
 
     /* My Recent Actions Rail Table */
-    .rail-col-act { width: 40%; }
-    .rail-col-action { width: 22%; }
-    .rail-col-status { width: 23%; }
+    .rail-col-act { width: 35%; }
+    .rail-col-action { width: 21%; }
+    .rail-col-status { width: 29%; }
     .rail-col-date { width: 15%; text-align: right; }
     .rail-table th.rail-col-date { text-align: right; padding-right: 10px; }
     .rail-table td.rail-col-date { text-align: right; padding-right: 10px; }
@@ -1061,13 +1067,17 @@ try {
 
     .rail-table .badge,
     .rail-table .action-badge {
-      padding: 2px 7px;
-      font-size: 0.68rem;
+      padding: 2px 6px;
+      font-size: 0.65rem;
       font-weight: 700;
       border-radius: 999px;
-      white-space: nowrap;
+      white-space: normal;
+      word-break: normal;
+      overflow-wrap: normal;
+      text-align: center;
+      max-width: 100%;
       display: inline-block;
-      line-height: 1.3;
+      line-height: 1.25;
       font-family: 'Plus Jakarta Sans', sans-serif !important;
     }
 
@@ -1094,7 +1104,7 @@ try {
       font-family: 'Plus Jakarta Sans', sans-serif !important;
     }
 
-    /* ── Dark Mode Contrast & Token Overrides ── */
+    /* Dark Mode Contrast & Token Overrides */
     [data-theme="dark"] .dashboard-main .card,
     [data-theme="dark"] .dashboard-rail .card {
       background: var(--bg-card);
@@ -1151,7 +1161,17 @@ try {
       background: var(--border);
     }
 
-    /* ── Responsive Adjustments ── */
+    /* Responsive Adjustments */
+    @media (min-width: 1025px) and (max-width: 1199.98px) {
+      .dashboard-layout {
+        grid-template-columns: 1fr;
+        gap: 20px;
+      }
+      .dashboard-rail-sticky {
+        position: static;
+      }
+    }
+
     @media (max-width: 1024px) {
       .dashboard-layout {
         grid-template-columns: 1fr;
@@ -1321,8 +1341,8 @@ try {
         </select>
         <select name="period" class="form-control" style="width:145px;padding:5px 8px;font-size:0.82rem;">
           <option value="all" <?= $selectedPeriod === 'all' ? 'selected' : '' ?>>Whole Year</option>
-          <option value="1st_sem" <?= $selectedPeriod === '1st_sem' ? 'selected' : '' ?>>1st Sem (Jun–Oct)</option>
-          <option value="2nd_sem" <?= $selectedPeriod === '2nd_sem' ? 'selected' : '' ?>>2nd Sem (Nov–Mar)</option>
+          <option value="1st_sem" <?= $selectedPeriod === '1st_sem' ? 'selected' : '' ?>>1st Sem (Aug–Dec)</option>
+          <option value="2nd_sem" <?= $selectedPeriod === '2nd_sem' ? 'selected' : '' ?>>2nd Sem (Jan–Jun)</option>
         </select>
         <button type="submit" class="btn btn-outline btn-sm" style="padding:5px 10px;font-size:0.8rem;">Apply</button>
       </form>
@@ -1337,15 +1357,15 @@ try {
 
     <!-- Mobile Filter Toolbar (Rendered cleanly below topbar on mobile) -->
     <form method="GET" class="mobile-page-actions" style="margin-bottom:14px;">
-      <select name="year" class="form-control" style="flex:1;min-width:85px;height:36px;font-size:0.82rem;">
+      <select name="year" class="form-control" style="flex:1 1 115px;min-width:115px;height:38px;font-size:0.82rem;">
         <option value="all" <?= $selectedYear === 'all' ? 'selected' : '' ?>>All Years</option><?php foreach ($availableYears as $yr): ?><option value="<?= $yr ?>" <?= (string)$selectedYear === (string)$yr ? 'selected' : '' ?>><?= $yr ?></option><?php endforeach; ?>
       </select>
-      <select name="period" class="form-control" style="flex:2;min-width:130px;height:36px;font-size:0.82rem;">
+      <select name="period" class="form-control" style="flex:2 1 160px;min-width:155px;height:38px;font-size:0.82rem;">
         <option value="all" <?= $selectedPeriod === 'all' ? 'selected' : '' ?>>Whole Year</option>
-        <option value="1st_sem" <?= $selectedPeriod === '1st_sem' ? 'selected' : '' ?>>1st Sem (Jun–Oct)</option>
-        <option value="2nd_sem" <?= $selectedPeriod === '2nd_sem' ? 'selected' : '' ?>>2nd Sem (Nov–Mar)</option>
+        <option value="1st_sem" <?= $selectedPeriod === '1st_sem' ? 'selected' : '' ?>>1st Sem (Aug–Dec)</option>
+        <option value="2nd_sem" <?= $selectedPeriod === '2nd_sem' ? 'selected' : '' ?>>2nd Sem (Jan–Jun)</option>
       </select>
-      <button type="submit" class="btn btn-primary btn-sm" style="flex:0 0 auto;height:36px;padding:0 14px;">Apply</button>
+      <button type="submit" class="btn btn-primary btn-sm" style="flex:0 0 auto;height:38px;padding:0 14px;">Apply</button>
     </form>
 
     <!-- Role-Specific Dashboard Welcome Banner -->
@@ -1417,7 +1437,7 @@ try {
           <div class="card-body" style="padding:0;">
             <div class="table-wrap">
               <table class="activity-table">
-                <thead><tr><th class="col-title">Activity</th><th class="col-faculty">Faculty</th><th class="col-source">Source</th><th class="col-status">Status</th><th class="col-actions">Action</th></tr></thead>
+                <thead><tr><th class="col-title">Activity</th><th class="col-faculty">Faculty</th><th class="col-source">Headed by</th><th class="col-status">Status</th><th class="col-actions">Action</th></tr></thead>
                 <tbody>
                   <?php if (empty($pending)): ?>
                   <tr><td colspan="5" style="text-align:center;padding:24px;color:var(--text-muted);">Queue is clear ✓</td></tr>

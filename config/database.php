@@ -96,6 +96,8 @@ function getDB(): PDO
 
         try {
             $pdo = new PDO($dsn, DB_USER, DB_PASS, $options);
+            // Synchronize MySQL session timezone with PHP Asia/Manila (+08:00)
+            $pdo->exec("SET time_zone = '+08:00'");
         } catch (PDOException $e) {
             http_response_code(500);
             error_log('Database connection failed in getDB(): ' . $e->getMessage());

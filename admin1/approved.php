@@ -16,6 +16,8 @@ $acts = $db->prepare("
 ");
 $acts->execute();
 $acts = $acts->fetchAll();
+$pg = paginateProposalItems($acts, 10);
+$acts = $pg['items'];
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -87,6 +89,7 @@ $acts = $acts->fetchAll();
           </div>
         </div>
       </div>
+      <?= renderProposalListPagination($pg['page'], $pg['totalPages']) ?>
     </div>
   </div>
 </body>

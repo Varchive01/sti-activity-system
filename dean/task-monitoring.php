@@ -27,7 +27,7 @@ $db   = getDB();
 // Task progress reminders check
 checkTaskProgressReminders($db, $user['id'], $user['role']);
 
-// ── Timing & Progress Calculation Functions ─────────────────────────
+// Timing & Progress Calculation Functions
 
 /**
  * Deterministically calculate task timing status without inventing data.
@@ -125,7 +125,7 @@ function getTaskCompletionPct(string $status, ?string $desc = '', ?string $title
 }
 }
 
-// ── Read Query Filters ──────────────────────────────────────────────
+// Read Query Filters
 $filterActivityId = !empty($_GET['activity_id']) ? (int)$_GET['activity_id'] : 0;
 $filterDeptSource = trim($_GET['dept_source'] ?? '');
 $filterCommittee  = trim($_GET['committee'] ?? '');
@@ -138,7 +138,7 @@ $currentView      = isset($_GET['view']) && in_array(strtolower(trim($_GET['view
     ? strtolower(trim($_GET['view']))
     : 'all';
 
-// ── Fetch All Tasks with Relational Metadata ────────────────────────
+// Fetch All Tasks with Relational Metadata
 $query = "
     SELECT ft.*,
            a.title as activity_title,
@@ -237,7 +237,7 @@ sort($committeesList);
 sort($membersList);
 sort($departmentsList);
 
-// ── Filter Data ─────────────────────────────────────────────────────
+// Filter Data
 $filteredTasks = array_filter($enrichedTasks, function($t) use (
     $filterActivityId, $filterDeptSource, $filterCommittee, $filterMember, $filterStatus, $filterTiming, $searchQuery
 ) {
@@ -286,8 +286,12 @@ $filteredTasks = array_filter($enrichedTasks, function($t) use (
 // Re-index array
 $filteredTasks = array_values($filteredTasks);
 
-// ── Calculate Summary Metrics ───────────────────────────────────────
+// Calculate Summary Metrics
 $totalTasksCount = count($filteredTasks);
+$taskPerPage = 10;
+$taskTotalPages = max(1, (int)ceil($totalTasksCount / $taskPerPage));
+$taskPage = max(1, min((int)($_GET['page'] ?? 1), $taskTotalPages));
+$paginatedTasks = array_slice($filteredTasks, ($taskPage - 1) * $taskPerPage, $taskPerPage);
 $completedCount  = 0;
 $inProgressCount = 0;
 $notStartedCount = 0;
@@ -312,7 +316,7 @@ foreach ($filteredTasks as $t) {
 $overallCompletionPct = $totalTasksCount > 0 ? round(($completedCount / $totalTasksCount) * 100, 1) : 0;
 $averageProgressPct   = $totalTasksCount > 0 ? round($pctSum / $totalTasksCount, 1) : 0;
 
-// ── Committee Monitoring Summary Aggregation ─────────────────────────
+// Committee Monitoring Summary Aggregation
 $committeeSummary = [];
 
 foreach ($filteredTasks as $t) {
@@ -381,7 +385,7 @@ if (isset($committeeSummary['Unassigned'])) {
     $committeeSummary['Unassigned'] = $unassignedGroup;
 }
 
-// ── Member Performance Summary Aggregation ──────────────────────────
+// Member Performance Summary Aggregation
 $memberSummary = [];
 
 foreach ($filteredTasks as $t) {
@@ -457,7 +461,7 @@ if (isset($memberSummary['Unassigned'])) {
     $memberSummary['Unassigned'] = $unassignedMemberGroup;
 }
 
-// ── Spearhead / Department Performance Summary Aggregation ───────────
+// Spearhead / Department Performance Summary Aggregation
 $departmentSummary = [];
 
 foreach ($filteredTasks as $t) {
@@ -533,7 +537,7 @@ if (isset($departmentSummary['Unassigned'])) {
     $departmentSummary['Unassigned'] = $unassignedDeptGroup;
 }
 
-// ── Compute Timeline Window for Gantt Visualization ─────────────────
+// Compute Timeline Window for Gantt Visualization
 $minTimelineDate = date('Y-m-d');
 $maxTimelineDate = date('Y-m-d');
 
@@ -615,19 +619,31 @@ if ($totalTimelineDays - (($lastMarker['ts'] - $timelineStartTs) / 86400) >= ($m
     })();
   </script>
   <style>
-    /* ── Typography Parity: Strict Plus Jakarta Sans ── */
+    /* Typography Parity: Strict Plus Jakarta Sans */
     body, body *, h1, h2, h3, h4, h5, h6,
     .page-title, .topbar .page-title, .card-header h2,
     .btn, .badge, .form-control, label, select, input {
       font-family: 'Plus Jakarta Sans', sans-serif !important;
     }
 
-    /* ── 6-Column Stat Grid ── */
+    /* 6-Column Stat Grid */
     .stat-grid-6 {
       display: grid;
       grid-template-columns: repeat(6, 1fr);
       gap: 12px;
       margin-bottom: 20px;
+    }
+
+    @media (min-width: 1025px) and (max-width: 1359.98px) {
+      .stat-grid-6 {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+
+    @media (min-width: 1360px) {
+      .stat-grid-6 {
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+      }
     }
 
     @media (max-width: 1200px) {
@@ -718,7 +734,7 @@ if ($totalTimelineDays - (($lastMarker['ts'] - $timelineStartTs) / 86400) >= ($m
     .metric-pct .stat-icon-wrap { background: rgba(245, 158, 11, 0.15); color: #f59e0b; }
     .metric-pct .stat-accent-bar { background: #f59e0b; }
 
-    /* ── Filter Bar Styling ── */
+    /* Filter Bar Styling */
     .filter-card {
       background: var(--bg-card);
       border: 1px solid var(--border);
@@ -784,7 +800,7 @@ if ($totalTimelineDays - (($lastMarker['ts'] - $timelineStartTs) / 86400) >= ($m
       box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.15);
     }
 
-    /* ── Progress Bar Component ── */
+    /* Progress Bar Component */
     .progress-bar-wrap {
       display: flex;
       align-items: center;
@@ -807,7 +823,7 @@ if ($totalTimelineDays - (($lastMarker['ts'] - $timelineStartTs) / 86400) >= ($m
       transition: width 0.3s ease;
     }
 
-    /* ── Gantt Chart Visualization Styling ── */
+    /* Gantt Chart Visualization Styling */
     .gantt-container {
       background: var(--bg-card);
       border: 1px solid var(--border);
@@ -1007,7 +1023,7 @@ if ($totalTimelineDays - (($lastMarker['ts'] - $timelineStartTs) / 86400) >= ($m
       color: #f87171 !important;
     }
 
-    /* ── Inspection Modal Styling ── */
+    /* Inspection Modal Styling */
     .task-inspect-modal-backdrop {
       display: none;
       position: fixed;
@@ -1075,7 +1091,7 @@ if ($totalTimelineDays - (($lastMarker['ts'] - $timelineStartTs) / 86400) >= ($m
       word-break: break-word;
     }
 
-    /* ── Mobile Gantt Card View (<= 768px) ── */
+    /* Mobile Gantt Card View (<= 768px) */
     .gantt-desktop-lane {
       display: flex;
     }
@@ -1338,10 +1354,10 @@ if ($totalTimelineDays - (($lastMarker['ts'] - $timelineStartTs) / 86400) >= ($m
 
           <!-- Spearheading Dept / Source -->
           <div class="filter-group">
-            <label for="filterDeptSource">Spearhead / Source</label>
+            <label for="filterDeptSource">Spearhead / Headed by</label>
             <select name="dept_source" id="filterDeptSource" onchange="this.form.submit()">
-              <option value="">All Departments & Sources</option>
-              <optgroup label="Activity Source">
+              <option value="">All Departments &amp; Headed by</option>
+              <optgroup label="Headed by">
                 <option value="src:faculty" <?= $filterDeptSource === 'src:faculty' ? 'selected' : '' ?>>Faculty Proponent</option>
                 <option value="src:student_org" <?= $filterDeptSource === 'src:student_org' ? 'selected' : '' ?>>Student Organization</option>
               </optgroup>
@@ -1445,7 +1461,6 @@ if ($totalTimelineDays - (($lastMarker['ts'] - $timelineStartTs) / 86400) >= ($m
         <div class="gantt-header-title">
           <div style="display:flex;align-items:center;gap:10px;">
             <h2 style="font-size:1rem;font-weight:700;color:var(--text-main);margin:0;">📅 Task Timeline (Gantt Visualization)</h2>
-            <span class="badge badge-secondary" style="font-size:0.7rem;padding:2px 7px;">Read-Only</span>
           </div>
           <div style="display:flex;align-items:center;gap:14px;font-size:0.75rem;">
             <span style="display:inline-flex;align-items:center;gap:5px;">
@@ -1640,26 +1655,26 @@ if ($totalTimelineDays - (($lastMarker['ts'] - $timelineStartTs) / 86400) >= ($m
                       data-delayed="<?= $c['delayed'] ?>"
                       data-avg-completion="<?= $c['avg_completion'] ?>"
                       data-status="<?= $c['status'] ?>">
-                    <td>
+                    <td data-label="Committee">
                       <div style="font-weight:600;color:var(--text-main);display:flex;align-items:center;gap:8px;">
                         <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:<?= $c['status'] === 'Delayed' ? '#ef4444' : ($c['status'] === 'At Risk' ? '#f59e0b' : '#10b981') ?>;"></span>
                         <?= htmlspecialchars($c['committee']) ?>
                       </div>
                     </td>
-                    <td style="text-align:center;font-weight:600;" title="<?= $c['not_started'] ?> not started, <?= $c['in_progress'] ?> in progress, <?= $c['completed'] ?> completed">
+                    <td data-label="Total" style="text-align:center;font-weight:600;" title="<?= $c['not_started'] ?> not started, <?= $c['in_progress'] ?> in progress, <?= $c['completed'] ?> completed">
                       <?= $c['total'] ?>
                     </td>
-                    <td style="text-align:center;">
+                    <td data-label="Completed" style="text-align:center;">
                       <span style="font-weight:600;color:<?= $c['completed'] > 0 ? '#10b981' : 'var(--text-muted)' ?>;">
                         <?= $c['completed'] ?>
                       </span>
                     </td>
-                    <td style="text-align:center;">
+                    <td data-label="In Progress" style="text-align:center;">
                       <span style="font-weight:600;color:<?= $c['in_progress'] > 0 ? '#0284c7' : 'var(--text-muted)' ?>;">
                         <?= $c['in_progress'] ?>
                       </span>
                     </td>
-                    <td style="text-align:center;">
+                    <td data-label="Delayed" style="text-align:center;">
                       <?php if ($c['delayed'] > 0): ?>
                         <span style="font-weight:700;color:#ef4444;background:rgba(239,68,68,0.12);padding:2px 8px;border-radius:6px;">
                           <?= $c['delayed'] ?>
@@ -1668,7 +1683,7 @@ if ($totalTimelineDays - (($lastMarker['ts'] - $timelineStartTs) / 86400) >= ($m
                         <span style="color:var(--text-muted);">0</span>
                       <?php endif; ?>
                     </td>
-                    <td style="text-align:center;">
+                    <td data-label="Avg Completion" style="text-align:center;">
                       <div style="display:inline-flex;align-items:center;gap:6px;">
                         <div style="width:48px;height:6px;background:var(--border);border-radius:3px;overflow:hidden;display:inline-block;vertical-align:middle;">
                           <div style="width:<?= min(100, max(0, $c['avg_completion'])) ?>%;height:100%;background:<?= $c['status'] === 'Delayed' ? '#ef4444' : ($c['status'] === 'At Risk' ? '#f59e0b' : '#10b981') ?>;border-radius:3px;"></div>
@@ -1676,7 +1691,7 @@ if ($totalTimelineDays - (($lastMarker['ts'] - $timelineStartTs) / 86400) >= ($m
                         <span style="font-weight:600;font-size:0.82rem;"><?= $c['avg_completion'] ?>%</span>
                       </div>
                     </td>
-                    <td style="text-align:center;">
+                    <td data-label="Status" style="text-align:center;">
                       <?php if ($c['status'] === 'Delayed'): ?>
                         <span class="badge badge-danger" style="background:#ef4444;color:#fff;">Delayed</span>
                       <?php elseif ($c['status'] === 'At Risk'): ?>
@@ -1739,31 +1754,31 @@ if ($totalTimelineDays - (($lastMarker['ts'] - $timelineStartTs) / 86400) >= ($m
                       data-delayed="<?= $m['delayed'] ?>"
                       data-avg-completion="<?= $m['avg_completion'] ?>"
                       data-status="<?= $m['status'] ?>">
-                    <td>
+                    <td data-label="Member">
                       <div style="font-weight:600;color:var(--text-main);display:flex;align-items:center;gap:8px;">
                         <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:<?= $m['status'] === 'Delayed' ? '#ef4444' : ($m['status'] === 'At Risk' ? '#f59e0b' : '#10b981') ?>;"></span>
                         <?= htmlspecialchars($m['member']) ?>
                       </div>
                     </td>
-                    <td>
+                    <td data-label="Committee">
                       <span style="font-size:0.82rem;color:var(--text-muted);">
                         <?= !empty($m['committees']) ? htmlspecialchars(implode(', ', $m['committees'])) : '—' ?>
                       </span>
                     </td>
-                    <td style="text-align:center;font-weight:600;" title="<?= $m['not_started'] ?> not started, <?= $m['in_progress'] ?> in progress, <?= $m['completed'] ?> completed">
+                    <td data-label="Total" style="text-align:center;font-weight:600;" title="<?= $m['not_started'] ?> not started, <?= $m['in_progress'] ?> in progress, <?= $m['completed'] ?> completed">
                       <?= $m['total'] ?>
                     </td>
-                    <td style="text-align:center;">
+                    <td data-label="Completed" style="text-align:center;">
                       <span style="font-weight:600;color:<?= $m['completed'] > 0 ? '#10b981' : 'var(--text-muted)' ?>;">
                         <?= $m['completed'] ?>
                       </span>
                     </td>
-                    <td style="text-align:center;">
+                    <td data-label="In Progress" style="text-align:center;">
                       <span style="font-weight:600;color:<?= $m['in_progress'] > 0 ? '#0284c7' : 'var(--text-muted)' ?>;">
                         <?= $m['in_progress'] ?>
                       </span>
                     </td>
-                    <td style="text-align:center;">
+                    <td data-label="Delayed" style="text-align:center;">
                       <?php if ($m['delayed'] > 0): ?>
                         <span style="font-weight:700;color:#ef4444;background:rgba(239,68,68,0.12);padding:2px 8px;border-radius:6px;">
                           <?= $m['delayed'] ?>
@@ -1772,7 +1787,7 @@ if ($totalTimelineDays - (($lastMarker['ts'] - $timelineStartTs) / 86400) >= ($m
                         <span style="color:var(--text-muted);">0</span>
                       <?php endif; ?>
                     </td>
-                    <td style="text-align:center;">
+                    <td data-label="Avg Completion" style="text-align:center;">
                       <div style="display:inline-flex;align-items:center;gap:6px;">
                         <div style="width:48px;height:6px;background:var(--border);border-radius:3px;overflow:hidden;display:inline-block;vertical-align:middle;">
                           <div style="width:<?= min(100, max(0, $m['avg_completion'])) ?>%;height:100%;background:<?= $m['status'] === 'Delayed' ? '#ef4444' : ($m['status'] === 'At Risk' ? '#f59e0b' : '#10b981') ?>;border-radius:3px;"></div>
@@ -1780,7 +1795,7 @@ if ($totalTimelineDays - (($lastMarker['ts'] - $timelineStartTs) / 86400) >= ($m
                         <span style="font-weight:600;font-size:0.82rem;"><?= $m['avg_completion'] ?>%</span>
                       </div>
                     </td>
-                    <td style="text-align:center;">
+                    <td data-label="Status" style="text-align:center;">
                       <?php if ($m['status'] === 'Delayed'): ?>
                         <span class="badge badge-danger" style="background:#ef4444;color:#fff;">Delayed</span>
                       <?php elseif ($m['status'] === 'At Risk'): ?>
@@ -1843,27 +1858,27 @@ if ($totalTimelineDays - (($lastMarker['ts'] - $timelineStartTs) / 86400) >= ($m
                       data-delayed="<?= $d['delayed'] ?>"
                       data-avg-completion="<?= $d['avg_completion'] ?>"
                       data-status="<?= $d['status'] ?>">
-                    <td>
+                    <td data-label="Department">
                       <div style="font-weight:600;color:var(--text-main);display:flex;align-items:center;gap:8px;">
                         <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:<?= $d['status'] === 'Delayed' ? '#ef4444' : ($d['status'] === 'At Risk' ? '#f59e0b' : '#10b981') ?>;"></span>
                         <?= htmlspecialchars($d['department']) ?>
                       </div>
                     </td>
-                    <td style="text-align:center;font-weight:600;"><?= count($d['activities']) ?></td>
-                    <td style="text-align:center;font-weight:600;" title="<?= $d['not_started'] ?> not started, <?= $d['in_progress'] ?> in progress, <?= $d['completed'] ?> completed">
+                    <td data-label="Activities" style="text-align:center;font-weight:600;"><?= count($d['activities']) ?></td>
+                    <td data-label="Total Tasks" style="text-align:center;font-weight:600;" title="<?= $d['not_started'] ?> not started, <?= $d['in_progress'] ?> in progress, <?= $d['completed'] ?> completed">
                       <?= $d['total_tasks'] ?>
                     </td>
-                    <td style="text-align:center;">
+                    <td data-label="Completed" style="text-align:center;">
                       <span style="font-weight:600;color:<?= $d['completed'] > 0 ? '#10b981' : 'var(--text-muted)' ?>;">
                         <?= $d['completed'] ?>
                       </span>
                     </td>
-                    <td style="text-align:center;">
+                    <td data-label="In Progress" style="text-align:center;">
                       <span style="font-weight:600;color:<?= $d['in_progress'] > 0 ? '#0284c7' : 'var(--text-muted)' ?>;">
                         <?= $d['in_progress'] ?>
                       </span>
                     </td>
-                    <td style="text-align:center;">
+                    <td data-label="Delayed" style="text-align:center;">
                       <?php if ($d['delayed'] > 0): ?>
                         <span style="font-weight:700;color:#ef4444;background:rgba(239,68,68,0.12);padding:2px 8px;border-radius:6px;">
                           <?= $d['delayed'] ?>
@@ -1872,7 +1887,7 @@ if ($totalTimelineDays - (($lastMarker['ts'] - $timelineStartTs) / 86400) >= ($m
                         <span style="color:var(--text-muted);">0</span>
                       <?php endif; ?>
                     </td>
-                    <td style="text-align:center;">
+                    <td data-label="Avg Completion" style="text-align:center;">
                       <div style="display:inline-flex;align-items:center;gap:6px;">
                         <div style="width:48px;height:6px;background:var(--border);border-radius:3px;overflow:hidden;display:inline-block;vertical-align:middle;">
                           <div style="width:<?= min(100, max(0, $d['avg_completion'])) ?>%;height:100%;background:<?= $d['status'] === 'Delayed' ? '#ef4444' : ($d['status'] === 'At Risk' ? '#f59e0b' : '#10b981') ?>;border-radius:3px;"></div>
@@ -1880,7 +1895,7 @@ if ($totalTimelineDays - (($lastMarker['ts'] - $timelineStartTs) / 86400) >= ($m
                         <span style="font-weight:600;font-size:0.82rem;"><?= $d['avg_completion'] ?>%</span>
                       </div>
                     </td>
-                    <td style="text-align:center;">
+                    <td data-label="Status" style="text-align:center;">
                       <?php if ($d['status'] === 'Delayed'): ?>
                         <span class="badge badge-danger" style="background:#ef4444;color:#fff;">Delayed</span>
                       <?php elseif ($d['status'] === 'At Risk'): ?>
@@ -1902,7 +1917,7 @@ if ($totalTimelineDays - (($lastMarker['ts'] - $timelineStartTs) / 86400) >= ($m
         <div class="card-header" style="padding:14px 20px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
           <div>
             <h2 style="font-size:1rem;font-weight:700;margin:0;color:var(--text-main);">📋 Task Monitoring Details (<?= count($filteredTasks) ?>)</h2>
-            <small style="color:var(--text-muted);font-size:0.75rem;">Centralized read-only tracking of distributed work across committees and members</small>
+            <small style="color:var(--text-muted);font-size:0.75rem;">Centralized tracking of distributed work across committees and members</small>
           </div>
           <div style="font-size:0.78rem;color:var(--text-muted);">
             Avg Progress: <strong style="color:var(--text-main);"><?= $averageProgressPct ?>%</strong>
@@ -1927,13 +1942,13 @@ if ($totalTimelineDays - (($lastMarker['ts'] - $timelineStartTs) / 86400) >= ($m
                 </tr>
               </thead>
               <tbody>
-                <?php if (empty($filteredTasks)): ?>
+                <?php if (empty($paginatedTasks)): ?>
                   <tr>
                     <td colspan="10" style="text-align:center;padding:40px;color:var(--text-muted);">
                       No task assignments found matching your filter selection.
                     </td>
                   </tr>
-                <?php else: foreach ($filteredTasks as $t): ?>
+                <?php else: foreach ($paginatedTasks as $t): ?>
                   <tr>
                     <!-- Activity with Drilldown Link -->
                     <td>
@@ -2025,6 +2040,7 @@ if ($totalTimelineDays - (($lastMarker['ts'] - $timelineStartTs) / 86400) >= ($m
               </tbody>
             </table>
           </div>
+          <?= function_exists('renderTaskPaginationBar') ? renderTaskPaginationBar($totalTasksCount, $taskPage, $taskPerPage, $_GET) : '' ?>
         </div>
       </div>
 
@@ -2037,7 +2053,6 @@ if ($totalTimelineDays - (($lastMarker['ts'] - $timelineStartTs) / 86400) >= ($m
       <div class="inspect-modal-header">
         <div style="display:flex;align-items:center;gap:8px;">
           <h3 style="font-size:1rem;font-weight:700;margin:0;color:var(--text-main);" id="inspectModalTitle">Task Details</h3>
-          <span class="badge badge-secondary" style="font-size:0.68rem;">Read-Only</span>
         </div>
         <button type="button" onclick="closeTaskInspectionDirect()" style="background:none;border:none;font-size:1.25rem;cursor:pointer;color:var(--text-muted);padding:4px;">&times;</button>
       </div>
@@ -2092,7 +2107,7 @@ if ($totalTimelineDays - (($lastMarker['ts'] - $timelineStartTs) / 86400) >= ($m
         </div>
 
         <div class="inspect-info-tile" style="grid-column: 1 / -1;">
-          <div class="tile-label">Deliverables & Evidence (Read-Only)</div>
+          <div class="tile-label">Deliverables &amp; Evidence</div>
           <div id="inspectDeliverablesList" style="font-size:0.82rem;margin-top:6px;">
             <span style="color:var(--text-muted);font-style:italic;">No deliverable files uploaded yet for this task.</span>
           </div>
@@ -2116,7 +2131,7 @@ if ($totalTimelineDays - (($lastMarker['ts'] - $timelineStartTs) / 86400) >= ($m
       });
     }
 
-    // ── Inspection Modal Logic (Strictly Read-Only) ──
+    // Inspection Modal Logic (Strictly Read-Only)
     function openTaskInspection(task) {
       if (!task) return;
       document.getElementById('inspectModalTitle').textContent = task.task_title || 'Task Details';
@@ -2190,7 +2205,7 @@ if ($totalTimelineDays - (($lastMarker['ts'] - $timelineStartTs) / 86400) >= ($m
       }
     });
 
-    // ── Dean Task View Mode Switcher (Gantt, Table, All) ──
+    // Dean Task View Mode Switcher (Gantt, Table, All)
     function switchDeanTaskView(viewMode, ev, shouldScroll = false) {
       if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
 

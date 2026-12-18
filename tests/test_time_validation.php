@@ -10,18 +10,21 @@
  *    - Equal times are invalid
  *    - Earlier End Time is invalid
  *    - Overnight activities are NOT supported (11:00 PM -> 12:00 AM invalid)
+ *    - Events must fall strictly within allowed daily hours: 6:00 AM (360) to 8:00 PM (1200)
  *    - Normalize times to minutes since midnight (12:00 AM = 0, 12:00 PM = 720)
  * 2. Draft Behavior Preservation:
  *    - Incomplete draft: both empty -> VALID
- *    - Incomplete draft: only one provided -> VALID (preserves draft capability)
- *    - Draft with both provided -> validates end > start
- *    - Submit: Start time and End time required, end > start enforced
+ *    - Incomplete draft: only one provided -> VALID if within 6:00 AM - 8:00 PM (else out_of_hours)
+ *    - Draft with both provided -> validates 6:00 AM - 8:00 PM and end > start
+ *    - Submit: Start time and End time required, 6:00 AM - 8:00 PM and end > start enforced
  * 3. Schedule Rows POST Structure & Independent Row Validation:
  *    - Scalar start_time and end_time verified
  *    - Multi-row schedule structures validated independently
  * 4. Boundary Tests:
  *    - 11:59 AM -> 12:00 PM = VALID (719 -> 720)
- *    - 12:00 AM -> 11:59 PM = VALID (0 -> 1439)
+ *    - 06:00 AM -> 08:00 PM = VALID (360 -> 1200)
+ *    - 06:00 PM -> 11:59 PM (DT-12) = REJECTED (out_of_hours)
+ *    - 12:00 AM -> 11:59 PM = REJECTED (out_of_hours)
  * 5. Format Normalization Consistency:
  *    - 12:00 AM = 0 minutes
  *    - 12:00 PM = 720 minutes
@@ -100,11 +103,32 @@ assertTest("2.1 Boundary: 11:59 AM -> 12:00 PM is VALID",
     $b1['valid'] === true && $b1['start_minutes'] === 719 && $b1['end_minutes'] === 720,
     "719 -> 720 minutes");
 
-// 2.2 Boundary: 12:00 AM -> 11:59 PM = VALID
-$b2 = validateScheduleTimeRange("12:00 AM", "11:59 PM", true);
-assertTest("2.2 Boundary: 12:00 AM -> 11:59 PM is VALID (Full day span)",
-    $b2['valid'] === true && $b2['start_minutes'] === 0 && $b2['end_minutes'] === 1439,
-    "0 -> 1439 minutes");
+// 2.2 Boundary: 06:00 AM -> 08:00 PM = VALID (Full allowed operating span)
+$b2 = validateScheduleTimeRange("06:00 AM", "08:00 PM", true);
+assertTest("2.2 Boundary: 06:00 AM -> 08:00 PM is VALID (Full allowed window 360 -> 1200)",
+    $b2['valid'] === true && $b2['start_minutes'] === 360 && $b2['end_minutes'] === 1200,
+    "360 -> 1200 minutes");
+
+// 2.2b DT-12 Evening past closing: 06:00 PM -> 11:59 PM = REJECTED (out_of_hours)
+$dt12 = validateScheduleTimeRange("18:00", "23:59", true);
+assertTest("2.2b DT-12 (18:00 -> 23:59 / 6:00 PM -> 11:59 PM) is REJECTED (out_of_hours)",
+    $dt12['valid'] === false && $dt12['code'] === 'out_of_hours',
+    "Code: " . ($dt12['code'] ?? '') . " | " . ($dt12['error'] ?? ''));
+
+// 2.2c Early morning before 6:00 AM: 05:59 AM -> 09:00 AM = REJECTED (out_of_hours)
+$tooEarly = validateScheduleTimeRange("05:59 AM", "09:00 AM", true);
+assertTest("2.2c Early start (05:59 AM -> 09:00 AM) is REJECTED (out_of_hours)",
+    $tooEarly['valid'] === false && $tooEarly['code'] === 'out_of_hours');
+
+// 2.2d Slightly past 8:00 PM: 06:00 PM -> 08:01 PM = REJECTED (out_of_hours)
+$tooLate = validateScheduleTimeRange("18:00", "20:01", true);
+assertTest("2.2d End past 8:00 PM (18:00 -> 20:01) is REJECTED (out_of_hours)",
+    $tooLate['valid'] === false && $tooLate['code'] === 'out_of_hours');
+
+// 2.2e Valid evening ending at 8:00 PM: 06:00 PM -> 08:00 PM = VALID
+$validEve = validateScheduleTimeRange("18:00", "20:00", true);
+assertTest("2.2e Valid evening (18:00 -> 20:00 / 6:00 PM -> 8:00 PM) is VALID",
+    $validEve['valid'] === true && $validEve['start_minutes'] === 1080 && $validEve['end_minutes'] === 1200);
 
 // 2.3 Equal times are invalid
 $eq1 = validateScheduleTimeRange("10:00 AM", "10:00 AM", true);
@@ -112,9 +136,13 @@ assertTest("2.3 Equal times (10:00 AM -> 10:00 AM) are INVALID",
     $eq1['valid'] === false && $eq1['code'] === 'invalid_order',
     "Error: " . ($eq1['error'] ?? ''));
 
-$eq2 = validateScheduleTimeRange("12:00 AM", "12:00 AM", true);
-assertTest("2.4 Equal times (12:00 AM -> 12:00 AM) are INVALID",
+$eq2 = validateScheduleTimeRange("09:00 AM", "09:00 AM", true);
+assertTest("2.4 Equal times inside hours (09:00 AM -> 09:00 AM) are INVALID (invalid_order)",
     $eq2['valid'] === false && $eq2['code'] === 'invalid_order');
+
+$eqMidnight = validateScheduleTimeRange("12:00 AM", "12:00 AM", true);
+assertTest("2.4b Equal times at midnight (12:00 AM -> 12:00 AM) are INVALID (out_of_hours)",
+    $eqMidnight['valid'] === false && $eqMidnight['code'] === 'out_of_hours');
 
 $eq3 = validateScheduleTimeRange("12:00 PM", "12:00 PM", true);
 assertTest("2.5 Equal times (12:00 PM -> 12:00 PM) are INVALID",
@@ -127,8 +155,8 @@ assertTest("2.6 Earlier end time (10:00 AM -> 09:00 AM) is INVALID",
 
 // 2.7 Overnight activities are NOT supported (11:00 PM -> 12:00 AM)
 $overnight = validateScheduleTimeRange("11:00 PM", "12:00 AM", true);
-assertTest("2.7 Overnight schedule (11:00 PM -> 12:00 AM) is INVALID (1380 <= 0)",
-    $overnight['valid'] === false && $overnight['code'] === 'invalid_order',
+assertTest("2.7 Overnight schedule (11:00 PM -> 12:00 AM) is INVALID (out_of_hours)",
+    $overnight['valid'] === false && $overnight['code'] === 'out_of_hours',
     "Start: 1380 min, End: 0 min (strictly rejected)");
 
 // 2.8 Valid minimal 1-minute span
@@ -298,6 +326,7 @@ assertTest("5.2 proposal-save.php: Draft with invalid time order rejected",
 $beforeCount = (int)$db->query("SELECT COUNT(*) FROM activities WHERE title = 'Test Submit Missing Time'")->fetchColumn();
 runEndpointSubproc($saveScript, [
     'title' => 'Test Submit Missing Time',
+    'semester' => '1st Semester',
     'event_date' => $tomorrow,
     'start_time' => '',
     'end_time' => '',
@@ -312,6 +341,7 @@ assertTest("5.3 proposal-save.php: Submit with missing times rejected",
 $beforeCount = (int)$db->query("SELECT COUNT(*) FROM activities WHERE title = 'Test Submit Overnight'")->fetchColumn();
 runEndpointSubproc($saveScript, [
     'title' => 'Test Submit Overnight',
+    'semester' => '1st Semester',
     'event_date' => $tomorrow,
     'start_time' => '23:00',
     'end_time' => '00:00',
@@ -322,13 +352,53 @@ $afterCount = (int)$db->query("SELECT COUNT(*) FROM activities WHERE title = 'Te
 assertTest("5.4 proposal-save.php: Submit with overnight/invalid order (23:00 -> 00:00) rejected",
     $afterCount === $beforeCount);
 
+// 5.4b api/proposal-save.php: Submit DT-12 evening past 8:00 PM (18:00 -> 23:59) -> BLOCKED
+$beforeCount = (int)$db->query("SELECT COUNT(*) FROM activities WHERE title = 'Test Submit DT12 Late'")->fetchColumn();
+runEndpointSubproc($saveScript, [
+    'title' => 'Test Submit DT12 Late',
+    'semester' => '1st Semester',
+    'event_date' => $tomorrow,
+    'start_time' => '18:00',
+    'end_time' => '23:59',
+    'source' => 'faculty',
+    'action' => 'submit'
+], $facultyId);
+$afterCount = (int)$db->query("SELECT COUNT(*) FROM activities WHERE title = 'Test Submit DT12 Late'")->fetchColumn();
+assertTest("5.4b proposal-save.php: Submit DT-12 (18:00 -> 23:59) rejected (out_of_hours)",
+    $afterCount === $beforeCount);
+
+// 5.4c api/proposal-save.php: Draft DT-12 evening past 8:00 PM (18:00 -> 23:59) -> BLOCKED
+$beforeCount = (int)$db->query("SELECT COUNT(*) FROM activities WHERE title = 'Test Draft DT12 Late'")->fetchColumn();
+runEndpointSubproc($saveScript, [
+    'title' => 'Test Draft DT12 Late',
+    'semester' => '1st Semester',
+    'event_date' => $tomorrow,
+    'start_time' => '18:00',
+    'end_time' => '23:59',
+    'source' => 'faculty',
+    'action' => 'draft'
+], $facultyId);
+$afterCount = (int)$db->query("SELECT COUNT(*) FROM activities WHERE title = 'Test Draft DT12 Late'")->fetchColumn();
+assertTest("5.4c proposal-save.php: Draft DT-12 (18:00 -> 23:59) rejected (out_of_hours)",
+    $afterCount === $beforeCount);
+
 // 5.5 api/proposal-save.php: Submit with valid times -> ACCEPTED
 $beforeCount = (int)$db->query("SELECT COUNT(*) FROM activities WHERE title = 'Test Submit Valid Times'")->fetchColumn();
 runEndpointSubproc($saveScript, [
     'title' => 'Test Submit Valid Times',
+    'semester' => '1st Semester',
     'event_date' => $tomorrow,
     'start_time' => '09:00',
     'end_time' => '17:00',
+    'theme' => 'Empowering Future Innovators Through Collaboration',
+    'venue' => 'STI College Marikina Room 302',
+    'general_objectives' => 'To conduct a structured academic workshop for all participating students.',
+    'specific_objectives' => '1. Facilitate hands-on training sessions. 2. Evaluate participant learning outcomes.',
+    'rationale' => 'Students benefit from practical industry workshops aligned with curriculum competencies.',
+    'target_participants' => '50',
+    'kpi_indicator' => ['Participant Satisfaction'],
+    'kpi_criteria' => ['At least 85% satisfaction rating'],
+    'floor_plan_required' => 'no',
     'source' => 'faculty',
     'action' => 'submit'
 ], $facultyId);
@@ -368,7 +438,7 @@ $currTimesEmpty = $db->query("SELECT start_time, end_time FROM activities WHERE 
 assertTest("5.7 proposal-update.php: Draft update with empty times allowed (times set to null)",
     $currTimesEmpty['start_time'] === null && $currTimesEmpty['end_time'] === null);
 
-// 5.8 api/check-schedule-conflict.php: Invalid time range returns HTTP 400
+// 5.8 api/check-schedule-conflict.php: Invalid time range returns error
 $conflictScript = __DIR__ . '/../api/check-schedule-conflict.php';
 $conflictOut = runEndpointSubproc($conflictScript, [
     'venue' => 'STI Auditorium',
@@ -383,10 +453,31 @@ assertTest("5.8 check-schedule-conflict.php rejects invalid time range with erro
     $conflictJson['code'] === 'invalid_order',
     "Response: " . trim($conflictOut));
 
+// 5.9 api/check-schedule-conflict.php: DT-12 (18:00 -> 23:59) rejected with out_of_hours
+$conflictOutDt12 = runEndpointSubproc($conflictScript, [
+    'venue' => 'STI Auditorium',
+    'event_date' => $tomorrow,
+    'start_time' => '18:00',
+    'end_time' => '23:59'
+], $facultyId);
+$conflictJsonDt12 = json_decode($conflictOutDt12, true);
+assertTest("5.9 check-schedule-conflict.php rejects DT-12 (18:00 -> 23:59) with out_of_hours",
+    is_array($conflictJsonDt12) &&
+    ($conflictJsonDt12['conflict'] ?? false) === true &&
+    ($conflictJsonDt12['code'] ?? '') === 'out_of_hours',
+    "Response: " . trim($conflictOutDt12));
+
 // -----------------------------------------------------------------------------
 // CLEANUP
 // -----------------------------------------------------------------------------
-$db->exec("DELETE FROM activities WHERE title LIKE 'Test Draft%' OR title LIKE 'Test Submit%'");
+$cleanupIds = $db->query("SELECT id FROM activities WHERE title LIKE 'Test Draft%' OR title LIKE 'Test Submit%' OR title = 'Test Update Time'")->fetchAll(PDO::FETCH_COLUMN);
+foreach ($cleanupIds as $cid) {
+    if (function_exists('deleteProposalCascade')) {
+        deleteProposalCascade((int)$cid, $db);
+    } else {
+        $db->prepare("DELETE FROM activities WHERE id = ?")->execute([(int)$cid]);
+    }
+}
 
 echo "\n========================================================================\n";
 echo "SUMMARY: Total: " . ($passCount + $failCount) . " | Passed: {$passCount} | Failed: {$failCount}\n";

@@ -4,7 +4,8 @@ require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/functions.php';
 
-requireRole('admin2');
+// User Management is restricted exclusively to System Administrator (superadmin)
+requireRole('superadmin');
 
 $themeClass  = 'theme-ian';
 $currentRole = 'admin2';

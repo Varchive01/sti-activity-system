@@ -24,6 +24,116 @@ require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/functions.php';
 
 /**
+ * Normalizes campus venue names and common aliases so variations such as
+ * "STI Marikina AVR", "STI AVR", "AVR", and "Audio Visual Room" match accurately.
+ */
+function normalizeCampusVenueKey(string $venue): string
+{
+    $clean = strtolower(trim($venue));
+    if ($clean === '') {
+        return '';
+    }
+    $clean = preg_replace('/[^a-z0-9]+/', ' ', $clean);
+    $clean = trim(preg_replace('/\s+/', ' ', (string)$clean));
+    $clean = preg_replace('/^(?:sti\s+college\s+marikina|sti\s+marikina|sti)\s+/', '', $clean);
+    $clean = trim((string)$clean);
+
+    if (in_array($clean, ['avr', 'audio visual room', 'audiovisual room', 'avr room'], true)) {
+        return 'avr';
+    }
+    if (in_array($clean, ['gym', 'gymnasium', 'covered court'], true)) {
+        return 'gymnasium';
+    }
+    if (in_array($clean, ['audi', 'auditorium'], true)) {
+        return 'auditorium';
+    }
+    if (in_array($clean, ['mph', 'multi purpose hall', 'multipurpose hall'], true)) {
+        return 'multipurpose_hall';
+    }
+    if (preg_match('/^(?:computer\s+lab(?:oratory)?|comlab)(?:\s+(\d+))?$/', $clean, $m)) {
+        return 'computer_lab' . (!empty($m[1]) ? '_' . $m[1] : '');
+    }
+    if (preg_match('/^(?:rm|room)\s+(\d+[a-z]?)$/', $clean, $m)) {
+        return 'room_' . $m[1];
+    }
+
+    return $clean;
+}
+
+/**
+ * Checks safely whether activities.end_date exists on this database.
+ */
+function hasActivitiesEndDateColumn(PDO $db): bool
+{
+    static $cached = null;
+    if ($cached !== null) {
+        return $cached;
+    }
+    try {
+        $col = $db->query("SHOW COLUMNS FROM activities LIKE 'end_date'")->fetch(PDO::FETCH_ASSOC);
+        $cached = !empty($col);
+    } catch (\Throwable $e) {
+        $cached = false;
+    }
+    return $cached;
+}
+
+/**
+ * Finds the first overlapping approved activity matching the normalized venue
+ * across a single-day or multi-day date span.
+ */
+function findMatchingScheduleConflict(
+    PDO $db,
+    string $proposedVenue,
+    string $startDate,
+    string $endDate,
+    string $startTime,
+    string $endTime,
+    int $excludeActivityId = 0
+): ?array {
+    $targetKey = normalizeCampusVenueKey($proposedVenue);
+    if ($targetKey === '') {
+        return null;
+    }
+
+    $hasArchived  = function_exists('hasActivityArchiveColumn') ? hasActivityArchiveColumn($db) : false;
+    $archivedCond = $hasArchived ? " AND (is_archived IS NULL OR is_archived = 0)" : "";
+    $hasEndDate   = hasActivitiesEndDateColumn($db);
+    $dateCond     = $hasEndDate
+        ? "event_date <= :proposed_end_date AND COALESCE(NULLIF(end_date, ''), event_date) >= :proposed_start_date"
+        : "event_date = :proposed_start_date";
+
+    $sql = "SELECT id, title, event_date, " . ($hasEndDate ? "COALESCE(NULLIF(end_date, ''), event_date) AS end_date," : "event_date AS end_date,") . " start_time, end_time, venue
+            FROM activities
+            WHERE status = 'approved'
+              AND {$dateCond}
+              AND start_time < :proposed_end
+              AND end_time > :proposed_start
+              AND id != :exclude_id
+              {$archivedCond}
+            ORDER BY event_date ASC, start_time ASC";
+
+    $params = [
+        ':proposed_start_date' => $startDate,
+        ':proposed_end'        => $endTime,
+        ':proposed_start'      => $startTime,
+        ':exclude_id'          => $excludeActivityId,
+    ];
+    if ($hasEndDate) {
+        $params[':proposed_end_date'] = $endDate;
+    }
+
+    $stmt = $db->prepare($sql);
+    $stmt->execute($params);
+    foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) ?: [] as $row) {
+        if (normalizeCampusVenueKey((string)($row['venue'] ?? '')) === $targetKey) {
+            return $row;
+        }
+    }
+    return null;
+}
+
+/**
  * Checks if a proposed activity schedule conflicts with any approved or scheduled activity.
  * 100% deterministic rule-based evaluation.
  *
@@ -32,6 +142,7 @@ require_once __DIR__ . '/functions.php';
  * @param string $proposedStartTime HH:MM or HH:MM:SS
  * @param string $proposedEndTime   HH:MM or HH:MM:SS
  * @param int    $excludeActivityId Used in edit mode to prevent conflict with itself
+ * @param string $proposedEndDate   Optional YYYY-MM-DD end date for multi-day events
  * @return array
  */
 function checkScheduleConflict(
@@ -39,14 +150,16 @@ function checkScheduleConflict(
     string $proposedDate,
     string $proposedStartTime,
     string $proposedEndTime,
-    int $excludeActivityId = 0
+    int $excludeActivityId = 0,
+    string $proposedEndDate = ''
 ): array {
     $db = getDB();
 
-    $proposedVenue = trim($proposedVenue);
-    $proposedDate  = trim($proposedDate);
-    $proposedStart = trim($proposedStartTime);
-    $proposedEnd   = trim($proposedEndTime);
+    $proposedVenue   = trim($proposedVenue);
+    $proposedDate    = trim($proposedDate);
+    $proposedEndDate = trim($proposedEndDate) !== '' ? trim($proposedEndDate) : $proposedDate;
+    $proposedStart   = trim($proposedStartTime);
+    $proposedEnd     = trim($proposedEndTime);
 
     // Rule 1: Validate required fields
     if ($proposedVenue === '' || $proposedDate === '' || $proposedStart === '' || $proposedEnd === '') {
@@ -57,18 +170,16 @@ function checkScheduleConflict(
         ];
     }
 
-    // Rule 2: Validate start time vs end time
-    $sMins = function_exists('parseTimeToMinutes') ? parseTimeToMinutes($proposedStart) : null;
-    $eMins = function_exists('parseTimeToMinutes') ? parseTimeToMinutes($proposedEnd) : null;
-
-    if ($sMins === null || $eMins === null || $eMins <= $sMins) {
+    // Rule 1b: Validate multi-day date order
+    if ($proposedEndDate < $proposedDate) {
         return [
-            'conflict'     => true,
-            'error_type'   => 'invalid_time_range',
-            'message'      => 'End Time must be strictly later than Start Time.',
+            'conflict'   => true,
+            'error_type' => 'invalid_date_range',
+            'message'    => 'End Date cannot be earlier than Start Date.',
             'conflicting_activity' => [
-                'title'      => 'Invalid Time Sequence',
+                'title'      => 'Invalid Date Sequence',
                 'event_date' => $proposedDate,
+                'end_date'   => $proposedEndDate,
                 'start_time' => $proposedStart,
                 'end_time'   => $proposedEnd,
                 'venue'      => $proposedVenue
@@ -77,34 +188,59 @@ function checkScheduleConflict(
         ];
     }
 
-    // Rule 3: Query database for conflicting approved activities using the same venue on the same date
-    $hasArchived = function_exists('hasActivityArchiveColumn') ? hasActivityArchiveColumn($db) : false;
-    $archivedCond = $hasArchived ? " AND (is_archived IS NULL OR is_archived = 0)" : "";
+    // Rule 2: Validate start time vs end time & campus hours (06:00 - 20:00)
+    if (function_exists('validateScheduleTimeRange')) {
+        $timeRangeRes = validateScheduleTimeRange($proposedStart, $proposedEnd, true);
+        if (!$timeRangeRes['valid']) {
+            $errCode = $timeRangeRes['code'] ?? 'invalid_order';
+            return [
+                'conflict'     => true,
+                'error_type'   => 'invalid_time_range',
+                'code'         => $errCode,
+                'message'      => $timeRangeRes['error'] ?? 'Events must be scheduled between 6:00 AM and 8:00 PM with End Time later than Start Time.',
+                'conflicting_activity' => [
+                    'title'      => ($errCode === 'out_of_hours') ? 'Outside Allowed Hours (6:00 AM – 8:00 PM)' : 'Invalid Time Sequence',
+                    'event_date' => $proposedDate,
+                    'start_time' => $proposedStart,
+                    'end_time'   => $proposedEnd,
+                    'venue'      => $proposedVenue
+                ],
+                'alternatives' => []
+            ];
+        }
+    } else {
+        $sMins = function_exists('parseTimeToMinutes') ? parseTimeToMinutes($proposedStart) : null;
+        $eMins = function_exists('parseTimeToMinutes') ? parseTimeToMinutes($proposedEnd) : null;
 
-    $sql = "SELECT id, title, event_date, start_time, end_time, venue 
-            FROM activities 
-            WHERE status = 'approved'
-              AND TRIM(LOWER(venue)) = TRIM(LOWER(:venue))
-              AND event_date = :event_date
-              AND start_time < :proposed_end
-              AND end_time > :proposed_start
-              AND id != :exclude_id
-              {$archivedCond}
-            ORDER BY start_time ASC
-            LIMIT 1";
+        if ($sMins === null || $eMins === null || $eMins <= $sMins || $sMins < 360 || $eMins > 1200) {
+            return [
+                'conflict'     => true,
+                'error_type'   => 'invalid_time_range',
+                'message'      => 'Events must be scheduled between 6:00 AM and 8:00 PM with End Time later than Start Time.',
+                'conflicting_activity' => [
+                    'title'      => 'Invalid Time Sequence',
+                    'event_date' => $proposedDate,
+                    'start_time' => $proposedStart,
+                    'end_time'   => $proposedEnd,
+                    'venue'      => $proposedVenue
+                ],
+                'alternatives' => []
+            ];
+        }
+    }
 
-    $stmt = $db->prepare($sql);
-    $stmt->execute([
-        ':venue'          => $proposedVenue,
-        ':event_date'     => $proposedDate,
-        ':proposed_start' => $proposedStart,
-        ':proposed_end'   => $proposedEnd,
-        ':exclude_id'     => $excludeActivityId
-    ]);
+    // Rule 3: Query database for overlapping approved activities sharing the normalized venue
+    $conflict = findMatchingScheduleConflict(
+        $db,
+        $proposedVenue,
+        $proposedDate,
+        $proposedEndDate,
+        $proposedStart,
+        $proposedEnd,
+        $excludeActivityId
+    );
 
-    $conflict = $stmt->fetch(PDO::FETCH_ASSOC);
-
-    // If no time overlap in this venue on this date, there is NO conflict
+    // If no time overlap in this venue on this date window, there is NO conflict
     if (!$conflict) {
         return [
             'conflict'               => false,
@@ -121,7 +257,8 @@ function checkScheduleConflict(
         $proposedDate,
         $proposedStart,
         $proposedEnd,
-        $excludeActivityId
+        $excludeActivityId,
+        $proposedEndDate
     );
 
     return [
@@ -164,42 +301,25 @@ function getDeterministicAlternativeSlots(
     string $date,
     string $startTime,
     string $endTime,
-    int $excludeActivityId
+    int $excludeActivityId,
+    string $endDate = ''
 ): array {
     $alternatives = [];
-    $hasArchived = function_exists('hasActivityArchiveColumn') ? hasActivityArchiveColumn($db) : false;
-    $archivedCond = $hasArchived ? " AND (is_archived IS NULL OR is_archived = 0)" : "";
+    $endDate = trim($endDate) !== '' ? trim($endDate) : $date;
+    $venueKey = normalizeCampusVenueKey($venue);
 
-    $commonVenues = ['Gymnasium', 'Auditorium', 'AVR', 'STI College Marikina Campus'];
+    $commonVenues = ['Gymnasium', 'Auditorium', 'AVR', 'STI Multi-Purpose Hall'];
 
-    // Strategy 1: Other campus venues on the exact same date and time
+    // Strategy 1: Other campus venues on the exact same date window and time
     foreach ($commonVenues as $v) {
-        if (trim(strtolower($v)) === trim(strtolower($venue))) {
+        if (normalizeCampusVenueKey($v) === $venueKey) {
             continue;
         }
 
-        $stmtCheck = $db->prepare("
-            SELECT COUNT(*) 
-            FROM activities 
-            WHERE status = 'approved'
-              AND TRIM(LOWER(venue)) = TRIM(LOWER(:venue))
-              AND event_date = :event_date
-              AND start_time < :end_time
-              AND end_time > :start_time
-              AND id != :exclude_id
-              {$archivedCond}
-        ");
-        $stmtCheck->execute([
-            ':venue'      => $v,
-            ':event_date' => $date,
-            ':start_time' => $startTime,
-            ':end_time'   => $endTime,
-            ':exclude_id' => $excludeActivityId
-        ]);
-
-        if ((int)$stmtCheck->fetchColumn() === 0) {
+        if (findMatchingScheduleConflict($db, $v, $date, $endDate, $startTime, $endTime, $excludeActivityId) === null) {
             $alternatives[] = [
                 'date'       => $date,
+                'end_date'   => $endDate,
                 'start_time' => date('H:i', strtotime($startTime)),
                 'end_time'   => date('H:i', strtotime($endTime)),
                 'venue'      => $v,
@@ -211,7 +331,7 @@ function getDeterministicAlternativeSlots(
         }
     }
 
-    // Strategy 2: Shifted time windows on the same date and same venue
+    // Strategy 2: Shifted time windows on the same date range and same venue
     $shifts = [7200, -7200, 10800, -10800, 14400]; // 2h, -2h, 3h, -3h, 4h
     $duration = strtotime($endTime) - strtotime($startTime);
 
@@ -219,33 +339,15 @@ function getDeterministicAlternativeSlots(
         $candStart = date('H:i', strtotime($startTime) + $shift);
         $candEnd   = date('H:i', strtotime($candStart) + $duration);
 
-        // Ensure reasonable campus operating hours (08:00 to 18:00)
-        if (strtotime($candStart) < strtotime('08:00') || strtotime($candEnd) > strtotime('18:00') || $candStart >= $candEnd) {
+        // Ensure reasonable event operating hours (06:00 to 20:00)
+        if (strtotime($candStart) < strtotime('06:00') || strtotime($candEnd) > strtotime('20:00') || $candStart >= $candEnd) {
             continue;
         }
 
-        $stmtCheck = $db->prepare("
-            SELECT COUNT(*) 
-            FROM activities 
-            WHERE status = 'approved'
-              AND TRIM(LOWER(venue)) = TRIM(LOWER(:venue))
-              AND event_date = :event_date
-              AND start_time < :end_time
-              AND end_time > :start_time
-              AND id != :exclude_id
-              {$archivedCond}
-        ");
-        $stmtCheck->execute([
-            ':venue'      => $venue,
-            ':event_date' => $date,
-            ':start_time' => $candStart,
-            ':end_time'   => $candEnd,
-            ':exclude_id' => $excludeActivityId
-        ]);
-
-        if ((int)$stmtCheck->fetchColumn() === 0) {
+        if (findMatchingScheduleConflict($db, $venue, $date, $endDate, $candStart, $candEnd, $excludeActivityId) === null) {
             $alternatives[] = [
                 'date'       => $date,
+                'end_date'   => $endDate,
                 'start_time' => $candStart,
                 'end_time'   => $candEnd,
                 'venue'      => $venue,
@@ -258,34 +360,18 @@ function getDeterministicAlternativeSlots(
     }
 
     // Strategy 3: Next consecutive open weekdays (+1 to +7 days, excluding Sunday)
+    $spanDays = max(0, (int)round((strtotime($endDate) - strtotime($date)) / 86400));
     for ($i = 1; $i <= 7; $i++) {
-        $candDate = date('Y-m-d', strtotime($date . " +{$i} days"));
+        $candDate    = date('Y-m-d', strtotime($date . " +{$i} days"));
+        $candEndDate = $spanDays > 0 ? date('Y-m-d', strtotime($candDate . " +{$spanDays} days")) : $candDate;
         if (date('N', strtotime($candDate)) === '7') { // Skip Sunday maintenance
             continue;
         }
 
-        $stmtCheck = $db->prepare("
-            SELECT COUNT(*) 
-            FROM activities 
-            WHERE status = 'approved'
-              AND TRIM(LOWER(venue)) = TRIM(LOWER(:venue))
-              AND event_date = :event_date
-              AND start_time < :end_time
-              AND end_time > :start_time
-              AND id != :exclude_id
-              {$archivedCond}
-        ");
-        $stmtCheck->execute([
-            ':venue'      => $venue,
-            ':event_date' => $candDate,
-            ':start_time' => $startTime,
-            ':end_time'   => $endTime,
-            ':exclude_id' => $excludeActivityId
-        ]);
-
-        if ((int)$stmtCheck->fetchColumn() === 0) {
+        if (findMatchingScheduleConflict($db, $venue, $candDate, $candEndDate, $startTime, $endTime, $excludeActivityId) === null) {
             $alternatives[] = [
                 'date'       => $candDate,
+                'end_date'   => $candEndDate,
                 'start_time' => date('H:i', strtotime($startTime)),
                 'end_time'   => date('H:i', strtotime($endTime)),
                 'venue'      => $venue,

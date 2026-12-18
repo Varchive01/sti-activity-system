@@ -14,7 +14,7 @@
                   Have a pre-made floor plan or architectural layout? You can upload your file here as an alternative to drawing on the canvas below.
                 </p>
                 <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
-                  <input type="file" name="floor_plan_file" id="floor_plan_file" accept=".png,.jpg,.jpeg,.webp,.gif,.pdf" style="display:none;" onchange="handleFloorPlanFileSelect(this)">
+                  <input type="file" name="floor_plan_file" id="floor_plan_file" accept=".png,.jpg,.jpeg,.pdf" style="display:none;" onchange="handleFloorPlanFileSelect(this)">
                   <label for="floor_plan_file" class="btn btn-outline btn-sm" style="cursor:pointer; display:inline-flex; align-items:center; gap:6px; margin:0; padding:6px 14px; font-weight:600;">
                     📎 Choose Floor Plan File
                   </label>
@@ -146,7 +146,7 @@
               </script>
 
               <div id="fp-canvas-invalid-wrap">
-                <!-- ── Drawing Tool ── -->
+                <!-- Drawing Tool -->
                 <div class="fp-wrap" id="fpWrap">
 
                   <!-- Left tool palette -->

@@ -9,14 +9,52 @@ $db   = getDB();
 
 $search     = sanitize($_GET['q']       ?? '');
 $filterStat = sanitize($_GET['status']  ?? '');
+$activeTab  = sanitize($_GET['tab']     ?? '');
 $page       = max(1,(int)($_GET['page'] ?? 1));
 $perPage    = 10;
 $offset     = ($page-1)*$perPage;
+$isDualRoleApprover = in_array($user['role'], ['admin1', 'admin2'], true);
 
 // Schema capability checks (Ensures zero 500 crashes if columns/tables are missing or pending migration)
 $hasCollabTable = hasCollaboratorsTable($db);
 $hasTasksTable  = hasFacultyTasksTable($db);
 $hasArchivedCol = hasActivityArchiveColumn($db);
+
+$myProposalCounts = ['all' => 0, 'drafts' => 0, 'under_review' => 0, 'returned' => 0, 'approved' => 0, 'rejected' => 0];
+if ($isDualRoleApprover) {
+    $validTabs = ['all', 'drafts', 'under_review', 'returned', 'approved', 'rejected'];
+    if (!in_array($activeTab, $validTabs, true)) {
+        $activeTab = 'all';
+    }
+    try {
+        $notArchCond = $hasArchivedCol ? "(is_archived IS NULL OR is_archived = 0)" : "1=1";
+        $cntStmt = $db->prepare("
+            SELECT
+                COUNT(*) AS cnt_all,
+                SUM(status = 'draft') AS cnt_drafts,
+                SUM(status IN ('submitted', 'under_review', 'resubmitted', 'endorsed', 'pending_final_approval', 'pending_dean_approval')) AS cnt_review,
+                SUM(status = 'returned_for_revision') AS cnt_returned,
+                SUM(status IN ('approved', 'completed')) AS cnt_approved,
+                SUM(status = 'rejected') AS cnt_rejected
+            FROM activities
+            WHERE faculty_id = ? AND {$notArchCond}
+        ");
+        $cntStmt->execute([(int)$user['id']]);
+        $cntRow = $cntStmt->fetch(PDO::FETCH_ASSOC);
+        if ($cntRow) {
+            $myProposalCounts = [
+                'all'          => (int)($cntRow['cnt_all'] ?? 0),
+                'drafts'       => (int)($cntRow['cnt_drafts'] ?? 0),
+                'under_review' => (int)($cntRow['cnt_review'] ?? 0),
+                'returned'     => (int)($cntRow['cnt_returned'] ?? 0),
+                'approved'     => (int)($cntRow['cnt_approved'] ?? 0),
+                'rejected'     => (int)($cntRow['cnt_rejected'] ?? 0),
+            ];
+        }
+    } catch (\Throwable $e) {
+        error_log("My Proposals counts error: " . $e->getMessage());
+    }
+}
 
 if ($user['role'] === 'program_head') {
     $scope = sanitize($_GET['scope'] ?? 'department');
@@ -26,9 +64,14 @@ if ($user['role'] === 'program_head') {
     }
     $userDept = resolveUserDepartment($db, $user);
     $deptCond = buildDepartmentSqlCondition('u_creator.department', $userDept);
-    // Department Activities strictly display Approved and Completed events under their respective department
-    $where  = "EXISTS (SELECT 1 FROM users u_creator WHERE u_creator.id = a.faculty_id AND {$deptCond}) AND a.status IN ('approved', 'completed')";
-    $params = [];
+    // Department Activities strictly display Approved and Completed events under their respective department,
+    // excluding the logged-in Program Head's own created proposals (which live under My Activities).
+    $where  = "EXISTS (SELECT 1 FROM users u_creator WHERE u_creator.id = a.faculty_id AND {$deptCond}) AND a.faculty_id != ? AND a.status IN ('approved', 'completed')";
+    $params = [(int)$user['id']];
+} elseif ($isDualRoleApprover) {
+    // Dual-role approvers (admin1 / admin2) monitor strictly their own created proposals here
+    $where  = "a.faculty_id = ?";
+    $params = [(int)$user['id']];
 } else {
     $where  = buildFacultyVisibleScopeSql((int)$user['id'], $db, 'a', true) . " AND (a.status != 'draft' OR a.faculty_id = " . (int)$user['id'] . ")";
     $params = [];
@@ -64,6 +107,17 @@ if ($filterStat === 'archived') {
             $where .= " AND a.status=?";
             $params[] = $filterStat;
         }
+    } elseif ($isDualRoleApprover && $activeTab !== 'all') {
+        $tabSqlMap = [
+            'drafts'       => "a.status = 'draft'",
+            'under_review' => "a.status IN ('submitted', 'under_review', 'resubmitted', 'endorsed', 'pending_final_approval', 'pending_dean_approval')",
+            'returned'     => "a.status = 'returned_for_revision'",
+            'approved'     => "a.status IN ('approved', 'completed')",
+            'rejected'     => "a.status = 'rejected'",
+        ];
+        if (isset($tabSqlMap[$activeTab])) {
+            $where .= " AND " . $tabSqlMap[$activeTab];
+        }
     }
 }
 
@@ -77,7 +131,19 @@ try {
     $totalCount = (int)$total->fetchColumn();
     $totalPages = max(1, (int)ceil($totalCount / $perPage));
 
-    $acts = $db->prepare("SELECT a.* FROM activities a WHERE $where ORDER BY a.updated_at DESC LIMIT $perPage OFFSET $offset");
+    $acts = $db->prepare("
+        SELECT a.*,
+               u_owner.name AS faculty_name,
+               COALESCE(
+                   NULLIF(TRIM(a.revision_notes), ''),
+                   (SELECT al.notes FROM approval_logs al WHERE al.activity_id = a.id AND al.action IN ('returned', 'returned_for_revision', 'rejected') ORDER BY al.id DESC LIMIT 1)
+               ) AS latest_reviewer_notes
+        FROM activities a
+        LEFT JOIN users u_owner ON a.faculty_id = u_owner.id
+        WHERE $where
+        ORDER BY a.updated_at DESC
+        LIMIT $perPage OFFSET $offset
+    ");
     $acts->execute($params);
     $activities = $acts->fetchAll();
 } catch (\Throwable $e) {
@@ -94,7 +160,7 @@ try {
         $totalCount = (int)$safeTotal->fetchColumn();
         $totalPages = max(1, (int)ceil($totalCount / $perPage));
 
-        $safeActs = $db->prepare("SELECT a.* FROM activities a WHERE $safeWhere ORDER BY a.updated_at DESC LIMIT $perPage OFFSET $offset");
+        $safeActs = $db->prepare("SELECT a.*, u_owner.name AS faculty_name FROM activities a LEFT JOIN users u_owner ON a.faculty_id = u_owner.id WHERE $safeWhere ORDER BY a.updated_at DESC LIMIT $perPage OFFSET $offset");
         $safeActs->execute($safeParams);
         $activities = $safeActs->fetchAll();
     } catch (\Throwable $e2) {
@@ -113,7 +179,7 @@ try {
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="base-url" content="<?= BASE_URL ?>">
 <meta name="current-user" data-id="<?= (int)$user['id'] ?>" data-role="<?= htmlspecialchars($user['role']) ?>" data-dept="<?= htmlspecialchars($user['dept'] ?? '') ?>">
-<title><?= ($user['role'] === 'program_head') ? 'Department Activities' : 'My Activities' ?> – STI Activity System</title>
+<title><?= ($user['role'] === 'program_head') ? 'Department Activities' : ($isDualRoleApprover ? 'My Proposals' : 'My Activities') ?> – STI Activity System</title>
 <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/main.css?v=<?= time() ?>">
 <style>
   @media (max-width: 767.98px) {
@@ -214,7 +280,7 @@ try {
     }
   }
 
-  /* ── Filter Controls ── */
+  /* Filter Controls */
   .filters {
     display: flex;
     align-items: center;
@@ -307,7 +373,7 @@ try {
     white-space: nowrap;
   }
 
-  /* ── Activities Card & Table Refinements ── */
+  /* Activities Card & Table Refinements */
   .activities-card {
     background: var(--bg-card);
     border-radius: 14px;
@@ -548,7 +614,7 @@ try {
     color: #38BDF8;
   }
 
-  /* ── Typography Consistency: All Visible Text on Faculty My Activities uses Plus Jakarta Sans ── */
+  /* Typography Consistency: All Visible Text on Faculty My Activities uses Plus Jakarta Sans */
   body.theme-faculty,
   body.theme-faculty *,
   body.theme-faculty *::before,
@@ -595,6 +661,152 @@ try {
     font-family: 'Plus Jakarta Sans', sans-serif !important;
   }
 
+  /* Dual-Role My Proposals Summary Cards & Filter Tabs */
+  .my-prop-summary-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+  @media (min-width: 1025px) {
+    .my-prop-summary-grid {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 12px;
+    }
+  }
+  @media (max-width: 768px) {
+    .my-prop-summary-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+  }
+  .my-prop-mini-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 12px;
+    text-decoration: none;
+    color: inherit;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    transition: border-color .15s ease, transform .15s ease, box-shadow .15s ease;
+  }
+  .my-prop-mini-card:hover,
+  .my-prop-mini-card.active {
+    border-color: var(--accent, var(--sti-blue));
+    box-shadow: 0 2px 8px rgba(2, 132, 199, 0.14);
+    transform: translateY(-1px);
+  }
+  .my-prop-mini-card.active {
+    background: rgba(2, 132, 199, 0.06);
+  }
+  .my-prop-mini-val {
+    font-size: 1.25rem;
+    font-weight: 800;
+    color: var(--text-main);
+    line-height: 1.15;
+  }
+  .my-prop-mini-lbl {
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .my-prop-tabs {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+  }
+  @media (max-width: 768px) {
+    .my-prop-tabs {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      padding-bottom: 4px;
+      -webkit-overflow-scrolling: touch;
+    }
+  }
+  .my-prop-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 13px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--bg-card);
+    color: var(--text-secondary);
+    font-size: 0.78rem;
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: all .15s ease;
+  }
+  .my-prop-tab:hover {
+    border-color: var(--accent, var(--sti-blue));
+    color: var(--accent, var(--sti-blue));
+  }
+  .my-prop-tab.active {
+    background: var(--accent, var(--sti-blue));
+    border-color: var(--accent, var(--sti-blue));
+    color: #ffffff;
+  }
+  .my-prop-tab .tab-cnt {
+    font-size: 0.7rem;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.08);
+  }
+  .my-prop-tab.active .tab-cnt {
+    background: rgba(255, 255, 255, 0.24);
+    color: #ffffff;
+  }
+  .stage-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .stage-awaiting { background: #FEF3C7; color: #92400E; }
+  .stage-returned { background: #FFEDD5; color: #C2410C; }
+  .stage-approved { background: #DCFCE7; color: #166534; }
+  .stage-rejected { background: #FEE2E2; color: #991B1B; }
+  .stage-draft    { background: #F1F5F9; color: #475569; }
+  .reviewer-feedback-box {
+    margin-top: 6px;
+    padding: 6px 10px;
+    border-radius: 6px;
+    background: #FFF7ED;
+    border-left: 3px solid #EA580C;
+    color: #9A3412;
+    font-size: 0.74rem;
+    line-height: 1.4;
+    white-space: normal;
+  }
+  .reviewer-feedback-box.rejected-box {
+    background: #FEF2F2;
+    border-left-color: #DC2626;
+    color: #991B1B;
+  }
+  [data-theme="dark"] .reviewer-feedback-box {
+    background: rgba(234, 88, 12, 0.14);
+    border-left-color: #fb923c;
+    color: #fdba74;
+  }
+  [data-theme="dark"] .reviewer-feedback-box.rejected-box {
+    background: rgba(220, 38, 38, 0.16);
+    border-left-color: #f87171;
+    color: #fca5a5;
+  }
+
   @media (max-width: 767.98px) {
     .activities-card .table-wrap {
       overflow-x: hidden !important;
@@ -615,7 +827,7 @@ try {
 <?php include __DIR__ . '/../includes/sidebar.php'; ?>
 <div class="main-wrap">
   <header class="topbar">
-    <div class="page-title"><?= ($user['role'] === 'program_head') ? 'Department Activities' : 'My Activities' ?></div>
+    <div class="page-title"><?= ($user['role'] === 'program_head') ? 'Department Activities' : ($isDualRoleApprover ? 'My Proposals' : 'My Activities') ?></div>
     <div class="topbar-right">
       <button type="button" class="btn btn-outline btn-sm" onclick="openUniversalArchiveModal()" style="display:inline-flex;align-items:center;gap:6px;" title="Archive completed activities by month or overall"><span>📦</span> Universal Archive</button>
       <a href="<?= BASE_URL ?>/faculty/proposal-create.php" class="btn btn-primary btn-sm">+ New Proposal</a>
@@ -631,6 +843,34 @@ try {
       <button type="button" class="btn btn-outline btn-sm" onclick="openUniversalArchiveModal()" title="Archive completed activities by month or overall"><span>📦</span> Universal Archive</button>
       <a href="<?= BASE_URL ?>/faculty/proposal-create.php" class="btn btn-primary btn-sm">+ New Proposal</a>
     </div>
+
+    <?php if ($isDualRoleApprover):
+      $tabDefs = [
+        'all'          => ['label' => 'All',                   'count' => $myProposalCounts['all']],
+        'drafts'       => ['label' => 'Drafts',                'count' => $myProposalCounts['drafts']],
+        'under_review' => ['label' => 'Under Review',          'count' => $myProposalCounts['under_review']],
+        'returned'     => ['label' => 'Returned for Revision', 'count' => $myProposalCounts['returned']],
+        'approved'     => ['label' => 'Approved',              'count' => $myProposalCounts['approved']],
+        'rejected'     => ['label' => 'Rejected',              'count' => $myProposalCounts['rejected']],
+      ];
+    ?>
+    <div class="my-prop-summary-grid">
+      <?php foreach ($tabDefs as $tKey => $tInfo): ?>
+        <a href="?tab=<?= $tKey ?><?= $search ? '&q=' . urlencode($search) : '' ?>" class="my-prop-mini-card <?= ($activeTab === $tKey && !$filterStat) ? 'active' : '' ?>">
+          <span class="my-prop-mini-val"><?= (int)$tInfo['count'] ?></span>
+          <span class="my-prop-mini-lbl"><?= htmlspecialchars($tInfo['label']) ?></span>
+        </a>
+      <?php endforeach; ?>
+    </div>
+    <div class="my-prop-tabs">
+      <?php foreach ($tabDefs as $tKey => $tInfo): ?>
+        <a href="?tab=<?= $tKey ?><?= $search ? '&q=' . urlencode($search) : '' ?>" class="my-prop-tab <?= ($activeTab === $tKey && !$filterStat) ? 'active' : '' ?>">
+          <span><?= htmlspecialchars($tInfo['label']) ?></span>
+          <span class="tab-cnt"><?= (int)$tInfo['count'] ?></span>
+        </a>
+      <?php endforeach; ?>
+    </div>
+    <?php endif; ?>
 
     <form method="GET" class="filters">
       <input type="text" name="q" class="form-control" placeholder="Search activities…" value="<?= htmlspecialchars($search) ?>">
@@ -664,8 +904,8 @@ try {
                 <th class="col-title">Title</th>
                 <th class="col-date">Date</th>
                 <th class="col-venue">Venue</th>
-                <th class="col-source">Source</th>
-                <th class="col-status">Status</th>
+                <th class="col-source">Headed by</th>
+                <th class="col-status"><?= $isDualRoleApprover ? 'Current Approval Stage' : 'Status' ?></th>
                 <th class="col-updated">Last Updated</th>
                 <th class="col-actions">Actions</th>
               </tr>
@@ -676,30 +916,68 @@ try {
               <?= $search||$filterStat ? 'No activities match your search.' : ($user['role'] === 'program_head' ? 'No department activities yet.' : 'No activities yet.') ?>
               <?php if (!$search && !$filterStat): ?><br><a href="<?= BASE_URL ?>/faculty/proposal-create.php" style="color:var(--accent);">Create your first proposal →</a><?php endif; ?>
             </td></tr>
-            <?php else: foreach($activities as $a): ?>
+            <?php else:
+              $collabMap = function_exists('getCollaboratorNamesMap') ? getCollaboratorNamesMap($db, $activities) : [];
+              foreach($activities as $a): ?>
             <tr>
               <td class="col-title">
                 <a href="<?= BASE_URL ?>/faculty/proposal-view.php?id=<?= $a['id'] ?>" class="act-title">
                   <?= htmlspecialchars($a['title']) ?>
                 </a>
-                <?php if ($a['revision_notes']): ?>
-                  <br>
+                <?= renderActivityOwnerSubtext($a, $collabMap, $user['name'] ?? '') ?>
+                <?php
+                  $revNoteText = trim((string)($a['latest_reviewer_notes'] ?? $a['revision_notes'] ?? ''));
+                  if ($revNoteText !== ''):
+                ?>
                   <?php if ($a['status'] === 'rejected'): ?>
-                    <span class="text-sm" style="color:var(--danger, #dc2626);">⚠️ Rejection reason</span>
+                    <div class="reviewer-feedback-box rejected-box"><strong>Rejection Note:</strong> <?= nl2br(htmlspecialchars($revNoteText)) ?></div>
+                  <?php elseif ($a['status'] === 'returned_for_revision'): ?>
+                    <div class="reviewer-feedback-box"><strong>Reviewer Feedback:</strong> <?= nl2br(htmlspecialchars($revNoteText)) ?></div>
                   <?php else: ?>
-                    <span class="text-sm" style="color:var(--warning);">⚠️ Revision notes</span>
+                    <br><span class="text-sm" style="color:var(--warning);">⚠️ Revision notes</span>
                   <?php endif; ?>
                 <?php endif; ?>
               </td>
               <td class="col-date"><span class="act-date"><?= $a['event_date'] ? date('M j, Y',strtotime($a['event_date'])) : '—' ?></span></td>
               <td class="col-venue"><span class="act-venue" title="<?= htmlspecialchars($a['venue']??'') ?>"><?= htmlspecialchars($a['venue']??'—') ?></span></td>
               <td class="col-source"><span class="badge badge-secondary"><?= ucfirst(str_replace('_',' ',$a['source'])) ?></span></td>
-              <td class="col-status"><?= getStatusBadge($a['status']) ?></td>
+              <td class="col-status">
+                <?php if ($isDualRoleApprover):
+                  $st = $a['status'] ?? '';
+                  $src = $a['source'] ?? 'faculty';
+                  if ($st === 'draft') {
+                      echo '<span class="stage-badge stage-draft">📝 Draft</span>';
+                  } elseif (in_array($st, ['submitted', 'under_review', 'resubmitted'], true)) {
+                      $awaiting = ($src === 'student_org') ? 'Awaiting Sir Ar-Jay' : 'Awaiting Sir Ian';
+                      echo '<span class="stage-badge stage-awaiting">⏳ ' . $awaiting . '</span>';
+                  } elseif ($st === 'endorsed') {
+                      echo '<span class="stage-badge stage-awaiting">⏳ Awaiting Sir Ian</span>';
+                  } elseif (in_array($st, ['pending_final_approval', 'pending_dean_approval'], true)) {
+                      echo '<span class="stage-badge stage-awaiting">⏳ Awaiting Dean Yulo</span>';
+                  } elseif ($st === 'returned_for_revision') {
+                      echo '<span class="stage-badge stage-returned">↩️ Returned for Revision</span>';
+                  } elseif ($st === 'approved') {
+                      echo '<span class="stage-badge stage-approved">✅ Approved</span>';
+                  } elseif ($st === 'completed') {
+                      echo '<span class="stage-badge stage-approved">🏁 Completed</span>';
+                  } elseif ($st === 'rejected') {
+                      echo '<span class="stage-badge stage-rejected">❌ Rejected</span>';
+                  } else {
+                      echo getStatusBadge($st);
+                  }
+                else:
+                  echo getStatusBadge($a['status']);
+                endif; ?>
+              </td>
               <td class="col-updated"><span class="act-updated"><?= date('M j, Y',strtotime($a['updated_at'])) ?></span></td>
               <td class="col-actions">
                 <div class="act-actions">
                   <a href="<?= BASE_URL ?>/faculty/proposal-view.php?id=<?= $a['id'] ?>" class="btn btn-outline btn-sm">View</a>
-                  <?php if (in_array($a['status'], ['draft', 'submitted', 'returned_for_revision']) && canUserAccessActivity((int)$a['id'], 'modify', (int)$user['id'], $user['role'], $user['dept'] ?? '')): ?>
+                  <?php if ($isDualRoleApprover && $a['status'] === 'draft'): ?>
+                  <a href="<?= BASE_URL ?>/faculty/proposal-edit.php?id=<?= $a['id'] ?>" class="btn btn-primary btn-sm">Resume Draft</a>
+                  <?php elseif ($isDualRoleApprover && $a['status'] === 'returned_for_revision'): ?>
+                  <a href="<?= BASE_URL ?>/faculty/proposal-edit.php?id=<?= $a['id'] ?>" class="btn btn-primary btn-sm">Edit &amp; Resubmit</a>
+                  <?php elseif (in_array($a['status'], ['draft', 'submitted', 'returned_for_revision']) && canUserAccessActivity((int)$a['id'], 'modify', (int)$user['id'], $user['role'], $user['dept'] ?? '')): ?>
                   <a href="<?= BASE_URL ?>/faculty/proposal-edit.php?id=<?= $a['id'] ?>" class="btn btn-primary btn-sm">Edit</a>
                   <?php endif; ?>
                   <?php if ($a['status'] === 'draft' && canUserAccessActivity((int)$a['id'], 'modify', (int)$user['id'], $user['role'], $user['dept'] ?? '')): ?>
@@ -724,15 +1002,17 @@ try {
     </div>
 
     <!-- Pagination -->
-    <?php if ($totalPages > 1): ?>
+    <?php if ($totalPages > 1):
+      $tabQ = ($isDualRoleApprover && $activeTab) ? '&tab=' . urlencode($activeTab) : '';
+    ?>
     <div class="pagination">
-      <?php if ($page > 1): ?><a href="?page=<?= $page-1 ?>&q=<?= urlencode($search) ?>&status=<?= urlencode($filterStat) ?>">← Prev</a><?php endif; ?>
+      <?php if ($page > 1): ?><a href="?page=<?= $page-1 ?>&q=<?= urlencode($search) ?>&status=<?= urlencode($filterStat) . $tabQ ?>">← Prev</a><?php endif; ?>
       <?php for ($p=1;$p<=$totalPages;$p++): ?>
       <?php if (abs($p-$page)<=2||$p===1||$p===$totalPages): ?>
-      <<?= $p===$page?'span class="active"':'a href="?page='.$p.'&q='.urlencode($search).'&status='.urlencode($filterStat).'"' ?>><?= $p ?></<?= $p===$page?'span':'a' ?>>
+      <<?= $p===$page?'span class="active"':'a href="?page='.$p.'&q='.urlencode($search).'&status='.urlencode($filterStat).$tabQ.'"' ?>><?= $p ?></<?= $p===$page?'span':'a' ?>>
       <?php elseif (abs($p-$page)===3): echo '<span>…</span>'; endif; ?>
       <?php endfor; ?>
-      <?php if ($page < $totalPages): ?><a href="?page=<?= $page+1 ?>&q=<?= urlencode($search) ?>&status=<?= urlencode($filterStat) ?>">Next →</a><?php endif; ?>
+      <?php if ($page < $totalPages): ?><a href="?page=<?= $page+1 ?>&q=<?= urlencode($search) ?>&status=<?= urlencode($filterStat) . $tabQ ?>">Next →</a><?php endif; ?>
     </div>
     <?php endif; ?>
 

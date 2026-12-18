@@ -13,8 +13,8 @@ require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/functions.php';
 
-// 1. Authoritative Guard: Only Dean and Admin2 may access
-requireRole('dean', 'admin2');
+// 1. Authoritative Guard: Only System Administrator (superadmin) may create user accounts
+requireRole('superadmin');
 
 // 2. CSRF Token Protection
 requireCsrfToken();
@@ -27,13 +27,11 @@ $isJsonRequest = (isset($_SERVER['HTTP_ACCEPT']) && str_contains($_SERVER['HTTP_
                   (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest');
 
 // Determine base redirect path based on authenticated user's role
-$defaultRedirect = ($currentUser['role'] === 'dean')
-    ? BASE_URL . '/dean/users.php'
-    : BASE_URL . '/admin2/users.php';
+$defaultRedirect = BASE_URL . '/superadmin/users.php';
 
 $redirectUrl = $defaultRedirect;
 if (!empty($_POST['redirect'])) {
-    $allowedPrefixes = [BASE_URL . '/dean/users.php', BASE_URL . '/admin2/users.php'];
+    $allowedPrefixes = [BASE_URL . '/superadmin/users.php'];
     foreach ($allowedPrefixes as $prefix) {
         if (str_starts_with($_POST['redirect'], $prefix)) {
             $redirectUrl = $_POST['redirect'];
@@ -78,25 +76,15 @@ if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
     respondError('invalid_email', 'A valid email address is required.', $isJsonRequest, $redirectUrl);
 }
 
-// 5. Authoritative Role Hierarchy & Permission Validation
+// 5. Authoritative Role Hierarchy & Permission Validation (SysAd Only)
 $assignedRole = '';
-if ($currentUser['role'] === 'dean') {
-    // Dean can create Faculty, Admin1, Admin2, Program Head. Cannot create another Dean.
-    if ($requestedRole === 'dean') {
-        respondError('forbidden_role', 'Dean cannot create another Dean account.', $isJsonRequest, $redirectUrl, 403);
-    }
-    if (!in_array($requestedRole, ['faculty', 'admin1', 'admin2', 'program_head'], true)) {
-        respondError('invalid_role', 'Invalid role requested.', $isJsonRequest, $redirectUrl, 422);
-    }
-    $assignedRole = $requestedRole;
-} elseif ($currentUser['role'] === 'admin2') {
-    // Admin2 can create Faculty and Program Head accounts
-    if (!in_array($requestedRole, ['faculty', 'program_head'], true)) {
-        respondError('forbidden_role', 'Events Committee Head is not authorized to create administrative accounts.', $isJsonRequest, $redirectUrl, 403);
+if ($currentUser['role'] === 'superadmin') {
+    if (!in_array($requestedRole, ['faculty', 'admin1', 'admin2', 'program_head', 'dean', 'superadmin'], true)) {
+        respondError('invalid_role', 'Invalid role selected.', $isJsonRequest, $redirectUrl, 400);
     }
     $assignedRole = $requestedRole;
 } else {
-    respondError('unauthorized', 'You are not authorized to create accounts.', $isJsonRequest, $redirectUrl, 403);
+    respondError('unauthorized', 'Only System Administrator is authorized to create user accounts.', $isJsonRequest, $redirectUrl, 403);
 }
 
 // Helper to normalize department inputs (e.g. IT -> IT Department, GE -> G.E. Department, THM -> THM Department)

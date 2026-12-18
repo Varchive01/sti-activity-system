@@ -11,7 +11,7 @@ class QrCodeService
 {
     /**
      * Validates that the provided URL is a valid, secure HTTP/HTTPS evaluation URL.
-     */
+ */
     public static function isValidUrl(?string $url): bool
     {
         if ($url === null) {
@@ -46,7 +46,7 @@ class QrCodeService
     /**
      * Generates a local SVG QR code representation for the given URL.
      * Returns null if the URL is invalid, empty, or cannot be encoded.
-     */
+ */
     public static function generateSvg(?string $url, int $size = 180, string $fgColor = '#000000', string $bgColor = '#ffffff'): ?string
     {
         if (!self::isValidUrl($url)) {

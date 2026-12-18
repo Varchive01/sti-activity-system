@@ -112,7 +112,7 @@
 
                     // Retry on rate limit or temporary unavailability
                     if ($httpCode === 503 || $httpCode === 429 || (is_string($response) && str_contains($response, 'UNAVAILABLE'))) {
-                        if ($attempt < $maxAttempts) {
+                        if ($attempt < 1) {
                             sleep(2);
                             continue;
                         }
@@ -1049,15 +1049,32 @@ PROMPT;
                         continue;
                     }
 
-                    // Format time into standard 12-hour AM/PM string
+                    // Format time into clean single start time (standard 12-hour AM/PM string)
                     $time = '';
                     if ($rawTime !== '') {
-                        $time = function_exists('formatStandardTimeSlot')
-                            ? formatStandardTimeSlot($rawTime)
-                            : ((strtotime($rawTime) !== false) ? date('g:i A', strtotime($rawTime)) : $rawTime);
+                        if (preg_match('/(\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM)?)/i', $rawTime, $tm)) {
+                            $token = trim($tm[1]);
+                            $ts = strtotime($token);
+                            if ($ts !== false) {
+                                $time = date('g:i A', $ts);
+                            }
+                        }
+                        if ($time === '' && function_exists('formatStandardTimeSlot')) {
+                            $fmt = formatStandardTimeSlot($rawTime);
+                            if (preg_match('/^\d{1,2}:\d{2}\s*(?:AM|PM)$/i', $fmt)) {
+                                $time = $fmt;
+                            }
+                        }
                     }
                     if ($time === '' || $time === '—') {
-                        $time = '08:30 AM';
+                        $idx = count($normalized);
+                        $fbRow = $fallbackSchedule[$idx] ?? null;
+                        if ($fbRow && !empty($fbRow['time'])) {
+                            $time = $fbRow['time'];
+                        } else {
+                            $slotMins = min(23 * 60 + 30, (8 * 60 + 30) + ($idx * 30));
+                            $time = date('g:i A', mktime(intdiv($slotMins, 60), $slotMins % 60, 0));
+                        }
                     }
 
                     $normalized[] = [

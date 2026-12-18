@@ -28,6 +28,9 @@ if (empty($user['id'])) {
 }
 
 $db = getDB();
+if (function_exists('ensureManpowerMonitoringColumns')) {
+    ensureManpowerMonitoringColumns($db);
+}
 
 // Read input from POST, JSON body, or GET
 $rawInput = file_get_contents('php://input');
@@ -66,8 +69,8 @@ $isAdmin = in_array($user['role'], ['admin1', 'admin2']);
 // Valid statuses definition
 $validStatuses = ['Not Started', 'In Progress', 'Completed', 'Delayed'];
 
-// ── Check Access ───────────────────────────────────────────────
-// ── Check Access ───────────────────────────────────────────────
+// Check Access
+// Check Access
 if (in_array($action, ['create', 'update', 'delete'])) {
     // Only the activity leader (or program head managing department activities) can manage task assignments
     $canManage = $isLeader || ($user['role'] === 'program_head' && canUserAccessActivity($activityId, 'modify', $user['id'], $user['role'], $user['dept']));
@@ -79,13 +82,23 @@ if (in_array($action, ['create', 'update', 'delete'])) {
         ]);
         exit;
     }
-} elseif ($action === 'verify_task' || $action === 'save_milestones') {
-    // Committee head / Activity leader / Program head / Admin reviewer / Dean can verify tasks or update implementation milestones
-    $canVerify = $isLeader
+} elseif (in_array($action, ['verify_task', 'rate_personnel'], true)) {
+    // Strictly only the Events Committee Head (admin2) can verify task completion and rate personnel performance
+    if (($user['role'] ?? '') !== 'admin2') {
+        http_response_code(403);
+        echo json_encode([
+            'success' => false,
+            'error'   => 'Unauthorized: Only the Events Committee Head can verify task completion and rate personnel performance.'
+        ]);
+        exit;
+    }
+} elseif ($action === 'save_milestones') {
+    // Activity leader / Program head / Admin reviewer / Dean can update implementation milestones
+    $canSaveMilestones = $isLeader
         || $isAdmin
         || $isDean
         || ($user['role'] === 'program_head' && canUserAccessActivity($activityId, 'modify', $user['id'], $user['role'], $user['dept']));
-    if (!$canVerify) {
+    if (!$canSaveMilestones) {
         http_response_code(403);
         echo json_encode([
             'success' => false,
@@ -149,7 +162,7 @@ function cleanText(?string $val): string {
     return trim($val ?? '');
 }
 
-// ── ACTION: LIST ──────────────────────────────────────────────
+// ACTION: LIST
 if ($action === 'list') {
     $tasksStmt = $db->prepare("
         SELECT ft.*, 
@@ -237,7 +250,7 @@ if ($action === 'list') {
     exit;
 }
 
-// ── ACTION: CREATE ────────────────────────────────────────────
+// ACTION: CREATE
 if ($action === 'create') {
     $taskTitle = cleanText($params['task_title'] ?? $params['assigned_task'] ?? '');
     if ($taskTitle === '') {
@@ -329,7 +342,7 @@ if ($action === 'create') {
     exit;
 }
 
-// ── ACTION: UPDATE ────────────────────────────────────────────
+// ACTION: UPDATE
 if ($action === 'update') {
     $taskId = (int)($params['id'] ?? $params['task_id'] ?? 0);
     if (!$taskId) {
@@ -443,7 +456,7 @@ if ($action === 'update') {
     exit;
 }
 
-// ── ACTION: UPDATE STATUS ─────────────────────────────────────
+// ACTION: UPDATE STATUS
 if ($action === 'update_status') {
     $taskId = (int)($params['id'] ?? $params['task_id'] ?? 0);
     if (!$taskId) {
@@ -504,7 +517,7 @@ if ($action === 'update_status') {
     exit;
 }
 
-// ── ACTION: DELETE ────────────────────────────────────────────
+// ACTION: DELETE
 if ($action === 'delete') {
     $taskId = (int)($params['id'] ?? $params['task_id'] ?? 0);
     if (!$taskId) {
@@ -531,7 +544,7 @@ if ($action === 'delete') {
     exit;
 }
 
-// ── ACTION: VERIFY TASK & RATE PERSONNEL PERFORMANCE (Phase 3) ──────
+// ACTION: VERIFY TASK & RATE PERSONNEL PERFORMANCE (Phase 3)
 if ($action === 'verify_task') {
     $taskId = (int)($params['id'] ?? $params['task_id'] ?? 0);
     if (!$taskId) {
@@ -588,7 +601,59 @@ if ($action === 'verify_task') {
     exit;
 }
 
-// ── ACTION: SAVE IMPLEMENTATION MILESTONES (Panel 1 Module 4.3) ────
+// ACTION: RATE PERSONNEL / MANPOWER RESPONSIBILITY FULFILLMENT (Strictly admin2)
+if ($action === 'rate_personnel') {
+    $mpId = (int)($params['id'] ?? $params['manpower_id'] ?? 0);
+    if (!$mpId) {
+        http_response_code(400);
+        echo json_encode(['success' => false, 'error' => 'Missing manpower personnel ID.']);
+        exit;
+    }
+
+    $fulStatus = cleanText($params['fulfillment_status'] ?? 'fulfilled');
+    if (!in_array($fulStatus, ['pending', 'fulfilled', 'partially_fulfilled', 'not_fulfilled'], true)) {
+        $fulStatus = 'fulfilled';
+    }
+    $verifiedByHead = ($fulStatus === 'fulfilled') ? 1 : 0;
+    $perfRating = isset($params['performance_rating']) && $params['performance_rating'] !== ''
+        ? max(1, min(5, (int)$params['performance_rating']))
+        : 5;
+    $perfRemarks = cleanText($params['performance_remarks'] ?? '');
+
+    $stmt = $db->prepare("
+        UPDATE manpower
+        SET verified_by_head = ?,
+            verified_at = NOW(),
+            fulfillment_status = ?,
+            performance_rating = ?,
+            performance_remarks = ?
+        WHERE id = ? AND activity_id = ?
+    ");
+    $stmt->execute([$verifiedByHead, $fulStatus, $perfRating, $perfRemarks ?: null, $mpId, $activityId]);
+
+    if ($stmt->rowCount() === 0) {
+        $chkMp = $db->prepare("SELECT id FROM manpower WHERE id = ? AND activity_id = ?");
+        $chkMp->execute([$mpId, $activityId]);
+        if (!$chkMp->fetchColumn()) {
+            http_response_code(404);
+            echo json_encode(['success' => false, 'error' => 'Personnel entry not found for this activity.']);
+            exit;
+        }
+    }
+
+    echo json_encode([
+        'success'             => true,
+        'message'             => 'Personnel responsibility fulfillment rating saved.',
+        'manpower_id'         => $mpId,
+        'fulfillment_status'  => $fulStatus,
+        'verified_by_head'    => $verifiedByHead,
+        'performance_rating'  => $perfRating,
+        'performance_remarks' => $perfRemarks,
+    ]);
+    exit;
+}
+
+// ACTION: SAVE IMPLEMENTATION MILESTONES (Panel 1 Module 4.3)
 if ($action === 'save_milestones') {
     $milestones = isset($params['milestones']) && is_array($params['milestones']) ? $params['milestones'] : [];
     $jsonStr = json_encode($milestones, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);

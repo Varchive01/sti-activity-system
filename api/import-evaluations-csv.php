@@ -4,7 +4,7 @@
  *
  * Secure backend endpoint to import participant evaluation responses from CSV files
  * exported by Google Forms, Microsoft Forms, or standard spreadsheet templates.
- * 
+ *
  * Features:
  * - Zero external API credentials or cloud dependencies required.
  * - Supports both Wide matrix format (Google Forms / MS Forms standard exports)

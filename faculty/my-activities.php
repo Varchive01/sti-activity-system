@@ -83,7 +83,7 @@ try {
 <title>My Activities – STI Activity System</title>
 <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/main.css?v=<?= time() ?>">
 <style>
-  /* ── Typography Consistency ── */
+  /* Typography Consistency */
   body, body *,
   h1, h2, h3, h4, h5, h6,
   .page-title,
@@ -247,13 +247,15 @@ try {
                   <p style="margin:0; font-size:0.84rem;">You haven't created any activity proposals yet. Click "+ New Proposal" above to get started.</p>
                 </td>
               </tr>
-              <?php else: foreach ($activities as $a): ?>
+              <?php else:
+                $collabMap = function_exists('getCollaboratorNamesMap') ? getCollaboratorNamesMap($db, $activities) : [];
+                foreach ($activities as $a): ?>
               <tr>
                 <td class="col-title" style="padding:12px 14px; border-bottom:1px solid var(--border);">
-                  <a href="<?= BASE_URL ?>/faculty/view-activity.php?id=<?= $a['id'] ?>" style="font-weight:700; color:var(--text-main); text-decoration:none; display:block; margin-bottom:2px; font-size:0.92rem;">
+                  <a href="<?= BASE_URL ?>/faculty/view-activity.php?id=<?= $a['id'] ?>&from=my_activities" style="font-weight:700; color:var(--text-main); text-decoration:none; display:block; margin-bottom:2px; font-size:0.92rem;">
                     <?= htmlspecialchars($a['title']) ?>
                   </a>
-                  <small style="color:var(--text-muted); font-size:0.75rem;">Proponent: <?= htmlspecialchars($a['faculty_name'] ?? $user['name']) ?></small>
+                  <?= renderActivityOwnerSubtext($a, $collabMap, $user['name'] ?? '') ?>
                 </td>
                 <td style="padding:12px 14px; border-bottom:1px solid var(--border); font-size:0.82rem; color:var(--text-main);">
                   <?= !empty($a['event_date']) ? date('M j, Y', strtotime($a['event_date'])) : '—' ?>
@@ -266,8 +268,8 @@ try {
                 </td>
                 <td class="col-actions" style="padding:12px 14px; border-bottom:1px solid var(--border); text-align:right;">
                   <div class="act-actions">
-                    <a href="<?= BASE_URL ?>/faculty/view-activity.php?id=<?= $a['id'] ?>" class="btn btn-outline btn-sm">View</a>
-                    <?php if (in_array($a['status'], ['draft', 'returned_for_revision'], true)): ?>
+                    <a href="<?= BASE_URL ?>/faculty/view-activity.php?id=<?= $a['id'] ?>&from=my_activities" class="btn btn-outline btn-sm">View</a>
+                    <?php if (in_array($a['status'], ['draft', 'submitted', 'returned_for_revision'], true) && canUserAccessActivity((int)$a['id'], 'modify', (int)$user['id'], $user['role'], $user['dept'] ?? '')): ?>
                       <a href="<?= BASE_URL ?>/faculty/proposal-edit.php?id=<?= $a['id'] ?>" class="btn btn-primary btn-sm">Edit</a>
                     <?php endif; ?>
                   </div>

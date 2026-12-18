@@ -125,6 +125,7 @@ try {
 // 4. Department Faculty Task Monitoring (Section C — Strictly Scoped to Department Activities & Faculty)
 $departmentTasks = [];
 try {
+    $phTaskNotArch = buildActivityNotArchivedSql($db, 'a');
     $tasksStmt = $db->prepare("
         SELECT ft.*, a.id as activity_id, a.title as activity_title, a.status as activity_status,
                u.name as assigned_name, u.department as assigned_dept
@@ -132,9 +133,9 @@ try {
         JOIN users u ON ft.assigned_user_id = u.id
         JOIN activities a ON ft.activity_id = a.id
         JOIN users u_creator ON a.faculty_id = u_creator.id
-        WHERE ({$deptSqlU} OR ft.assigned_user_id = ?)
-          AND ({$deptSqlCreator} OR a.faculty_id = ?)
+        WHERE ({$deptSqlU} OR {$deptSqlCreator} OR ft.assigned_user_id = ? OR a.faculty_id = ?)
           AND (a.status != 'draft' OR a.faculty_id = ?)
+          AND {$phTaskNotArch}
         ORDER BY 
             CASE WHEN ft.status = 'Delayed' THEN 1
                  WHEN ft.status = 'In Progress' THEN 2
@@ -184,16 +185,18 @@ try {
 // 6. Department Faculty Roster & Workload (Section E — Strictly Scoped to Program Head's Department)
 $departmentFacultyList = [];
 try {
+    $phRosterNotArchA  = buildActivityNotArchivedSql($db, 'a');
+    $phRosterNotArchA2 = buildActivityNotArchivedSql($db, 'a2');
     $facStmt = $db->prepare("
         SELECT u.id, u.name, u.email, u.role, u.department, u.is_active,
-               (SELECT COUNT(*) FROM activities a WHERE a.faculty_id = u.id AND (a.status != 'draft' OR a.faculty_id = ?)) as proposal_count,
-               (SELECT COUNT(*) FROM faculty_tasks ft JOIN activities a2 ON ft.activity_id = a2.id JOIN users uc ON a2.faculty_id = uc.id WHERE ft.assigned_user_id = u.id AND ({$deptSqlU} OR a2.faculty_id = ?) AND a2.status != 'draft') as active_task_count
+               (SELECT COUNT(*) FROM activities a WHERE a.faculty_id = u.id AND a.status != 'draft' AND {$phRosterNotArchA}) as proposal_count,
+               (SELECT COUNT(*) FROM faculty_tasks ft JOIN activities a2 ON ft.activity_id = a2.id WHERE ft.assigned_user_id = u.id AND (a2.status != 'draft' OR a2.faculty_id = ?) AND {$phRosterNotArchA2}) as active_task_count
         FROM users u
         WHERE u.role IN ('faculty', 'program_head')
           AND {$deptSqlU}
         ORDER BY CASE WHEN u.role = 'program_head' THEN 0 ELSE 1 END, u.name ASC
     ");
-    $facStmt->execute([$user['id'], $user['id']]);
+    $facStmt->execute([$user['id']]);
     $dbFaculty = $facStmt->fetchAll(PDO::FETCH_ASSOC);
 
     $seenNames = [];
@@ -285,7 +288,7 @@ function getTaskTimingBadge(string $status, ?string $dueDate): array {
 function renderActivityStatusBadge(string $status): string {
     $map = [
         'draft'                  => ['label' => 'Draft', 'bg' => '#64748B', 'color' => '#fff'],
-        'submitted'              => ['label' => 'Under Review', 'bg' => '#F59E0B', 'color' => '#fff'],
+        'submitted'              => ['label' => 'Submitted', 'bg' => '#0284C7', 'color' => '#fff'],
         'under_review'           => ['label' => 'Under Review', 'bg' => '#F59E0B', 'color' => '#fff'],
         'endorsed'               => ['label' => 'Endorsed', 'bg' => '#3B82F6', 'color' => '#fff'],
         'pending_final_approval' => ['label' => 'Pending Dean', 'bg' => '#8B5CF6', 'color' => '#fff'],
@@ -497,22 +500,24 @@ function renderActivityStatusBadge(string $status): string {
 
     .stat-grid {
       display: grid !important;
-      grid-template-columns: repeat(7, minmax(130px, 1fr)) !important;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)) !important;
       gap: 10px !important;
       align-items: stretch;
       width: 100%;
+      min-width: 0 !important;
       margin-bottom: 0 !important;
     }
 
-    @media (min-width: 1024px) {
+    @media (min-width: 1025px) and (max-width: 1359.98px) {
       .stat-grid {
-        min-width: 960px;
+        min-width: 0 !important;
+        grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
       }
     }
 
     @media (min-width: 1360px) {
       .stat-grid {
-        min-width: 100% !important;
+        min-width: 0 !important;
         grid-template-columns: repeat(7, minmax(0, 1fr)) !important;
       }
     }
@@ -754,9 +759,10 @@ function renderActivityStatusBadge(string $status): string {
       box-sizing: border-box;
     }
 
-    @media (min-width: 1024px) {
+    @media (min-width: 1025px) {
       .data-table {
-        min-width: 860px;
+        min-width: 0;
+        width: 100%;
       }
     }
 
@@ -1180,7 +1186,7 @@ function renderActivityStatusBadge(string $status): string {
                     <td style="text-align:right;">
                       <div class="ph-table-actions">
                         <a href="<?= BASE_URL ?>/faculty/view-activity.php?id=<?= (int)$act['id'] ?>" class="btn btn-sm btn-outline">View</a>
-                        <?php if (in_array($act['status'], ['draft', 'returned_for_revision'], true)): ?>
+                        <?php if (in_array($act['status'], ['draft', 'submitted', 'returned_for_revision'], true) && canUserAccessActivity((int)$act['id'], 'modify', (int)$user['id'], $user['role'], $user['dept'] ?? '')): ?>
                           <a href="<?= BASE_URL ?>/faculty/proposal-edit.php?id=<?= (int)$act['id'] ?>" class="btn btn-sm btn-primary">Edit</a>
                         <?php endif; ?>
                         <?php if ($act['status'] === 'draft'): ?>
@@ -1424,6 +1430,8 @@ function renderActivityStatusBadge(string $status): string {
           <?php endif; ?>
         </div>
       </div>
+
+      <?= function_exists('renderFacultyEventMonitoringCard') ? renderFacultyEventMonitoringCard($db, $user['dept'] ?? null) : '' ?>
 
     </div><!-- /.content -->
   </div><!-- /.main-wrap -->

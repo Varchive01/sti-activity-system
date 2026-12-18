@@ -64,15 +64,37 @@ if (!isset($guidelines) && $actId > 0) {
 
 if (!isset($coAuthors) && $actId > 0) {
     try {
-        $cStmt = $db->prepare("SELECT pc.*, u.name as author_name, u.email as author_email FROM proposal_collaborators pc JOIN users u ON pc.user_id = u.id WHERE pc.activity_id = ? ORDER BY pc.id ASC");
+        $cStmt = $db->prepare("
+            SELECT pc.*, u.name as author_name, u.email as author_email, u.department as author_dept,
+                   a.faculty_id AS owner_id, u_own.name AS owner_name
+            FROM proposal_collaborators pc
+            JOIN users u ON pc.user_id = u.id
+            JOIN activities a ON pc.activity_id = a.id
+            LEFT JOIN users u_own ON a.faculty_id = u_own.id
+            WHERE pc.activity_id = ?
+              AND COALESCE(pc.status, 'active') = 'active'
+              AND pc.user_id != a.faculty_id
+              AND LOWER(COALESCE(pc.role, '')) != 'owner'
+            ORDER BY pc.id ASC
+        ");
         $cStmt->execute([$actId]);
-        $coAuthors = $cStmt->fetchAll(PDO::FETCH_ASSOC);
+        $rawAuthors = $cStmt->fetchAll(PDO::FETCH_ASSOC);
+        $coAuthors = [];
+        $seenAuthKeys = [];
+        foreach ($rawAuthors as $ra) {
+            $ownerKey = function_exists('cleanFacultyNameKey') ? cleanFacultyNameKey((string)($ra['owner_name'] ?? '')) : strtolower(trim((string)($ra['owner_name'] ?? '')));
+            $authKey = function_exists('cleanFacultyNameKey') ? cleanFacultyNameKey((string)($ra['author_name'] ?? '')) : strtolower(trim((string)($ra['author_name'] ?? '')));
+            if ($ownerKey !== '' && $authKey === $ownerKey) continue;
+            if ($authKey !== '' && isset($seenAuthKeys[$authKey])) continue;
+            if ($authKey !== '') $seenAuthKeys[$authKey] = true;
+            $coAuthors[] = $ra;
+        }
     } catch (\Throwable $e) { $coAuthors = []; }
 }
 
 if (!isset($kpiData) && !isset($kpis) && $actId > 0) {
     try {
-        $kpiStmt = $db->prepare("SELECT criteria, target_metric, evaluation_method, AVG(rating) as avg FROM kpi_evaluations WHERE activity_id=? GROUP BY criteria");
+        $kpiStmt = $db->prepare("SELECT indicator, criteria, target_metric, evaluation_method, AVG(rating) as avg FROM kpi_evaluations WHERE activity_id=? GROUP BY id, indicator, criteria, target_metric, evaluation_method");
         $kpiStmt->execute([$actId]);
         $kpiData = $kpiStmt->fetchAll(PDO::FETCH_ASSOC);
     } catch (\Throwable $e) { $kpiData = []; }
@@ -96,7 +118,7 @@ if (!isset($history) && $actId > 0) {
 // Format basic data points
 $printTitle = trim($activity['title'] ?? 'Activity Proposal');
 $printStatusRaw = $activity['status'] ?? 'draft';
-$printStatus = ($printStatusRaw === 'submitted') ? 'Under Review' : ucfirst(str_replace('_', ' ', $printStatusRaw));
+$printStatus = ucwords(str_replace('_', ' ', $printStatusRaw));
 $printProponent = $activity['faculty_name'] ?? ($activity['fn'] ?? 'Faculty Proponent');
 $printDept = $activity['department'] ?? ($activity['faculty_dept'] ?? 'Academic Department');
 $printSource = ($activity['source'] ?? '') === 'student_org' ? 'Student Organization' : 'Faculty Initiated';
@@ -126,6 +148,10 @@ if (!empty($materials)) {
     }
 }
 
+$signatoryPayload = function_exists('buildProposalSignatoryData')
+    ? buildProposalSignatoryData($db, $actId, $activity ?? [], $history ?? [])
+    : ['lead' => ['name' => $printProponent, 'role' => 'Project Author / Lead Proponent', 'sub' => 'Prepared & Submitted'], 'collaborators' => [], 'approvers' => [], 'all_cards' => []];
+
 // Build client-side PDF export dataset
 $exportProposalData = [
     'id' => $actId,
@@ -133,6 +159,8 @@ $exportProposalData = [
     'status' => $printStatus,
     'proponent' => $printProponent,
     'department' => $printDept,
+    'created_date' => !empty($activity['created_at']) ? date('M j, Y', strtotime($activity['created_at'])) : '—',
+    'signatory_cards' => $signatoryPayload['all_cards'],
     'source' => $printSource,
     'event_date' => $printEventDate,
     'time' => $printTimeStr,
@@ -187,8 +215,12 @@ $exportProposalData = [
         ];
     }, $ftasks ?? []),
     'kpis' => array_map(function ($k) {
+        $label = trim((string)($k['indicator'] ?? ''));
+        if ($label === '') {
+            $label = trim((string)($k['criteria'] ?? ''));
+        }
         return [
-            $k['criteria'] ?? 'Criteria',
+            $label !== '' ? $label : 'Criteria',
             $k['target_value'] ?? ($k['target_metric'] ?? ($k['avg'] ? number_format($k['avg'], 2) : '—')),
             $k['evaluation_method'] ?? '—'
         ];
@@ -206,7 +238,7 @@ $exportProposalData = [
 ?>
 
 <!-- ======================================================================= -->
-<!-- GLOBAL FORMAL PRINT STYLESHEET (Layout of Export PDF)                   -->
+<!-- GLOBAL FORMAL PRINT STYLESHEET (Layout of Export PDF) -->
 <!-- ======================================================================= -->
 <style id="global-proposal-print-css">
   /* Hidden on interactive screen */
@@ -472,6 +504,7 @@ $exportProposalData = [
     .print-signatories-wrap {
       margin-top: 18px;
       page-break-inside: avoid;
+      break-inside: avoid;
     }
 
     .print-signatories-grid {
@@ -504,7 +537,7 @@ $exportProposalData = [
 </style>
 
 <!-- ======================================================================= -->
-<!-- FORMAL INSTITUTIONAL PROPOSAL PRINT CONTAINER                           -->
+<!-- FORMAL INSTITUTIONAL PROPOSAL PRINT CONTAINER -->
 <!-- ======================================================================= -->
 <div id="proposal-print-document" class="proposal-print-document">
 
@@ -745,7 +778,7 @@ $exportProposalData = [
       <thead>
         <tr>
           <th style="width:38%;">Item Description</th>
-          <th style="width:22%;">Provider / Source</th>
+          <th style="width:22%;">Provider / Billing</th>
           <th style="width:12%;text-align:center;">Quantity</th>
           <th style="width:28%;text-align:right;">Estimated Cost</th>
         </tr>
@@ -754,7 +787,7 @@ $exportProposalData = [
         <?php foreach ($materials as $mat): ?>
           <tr>
             <td><?= htmlspecialchars($mat['item_name'] ?? 'Item') ?></td>
-            <td><?= htmlspecialchars($mat['provider'] ?? '—') ?></td>
+            <td><?= function_exists('formatMaterialProviderDisplay') ? formatMaterialProviderDisplay($mat['provider'] ?? 'in_house', $mat['billing_unit'] ?? 'fixed', (float)($mat['rate'] ?? 0)) : htmlspecialchars($mat['provider'] ?? '—') ?></td>
             <td style="text-align:center;"><?= (int)($mat['quantity'] ?? 1) ?></td>
             <td style="text-align:right;">PHP <?= number_format((float)($mat['est_cost'] ?? 0), 2) ?></td>
           </tr>
@@ -780,9 +813,14 @@ $exportProposalData = [
         </tr>
       </thead>
       <tbody>
-        <?php foreach ($activeKpis as $k): ?>
+        <?php foreach ($activeKpis as $k):
+          $kpiLabel = trim((string)($k['indicator'] ?? ''));
+          if ($kpiLabel === '') {
+              $kpiLabel = trim((string)($k['criteria'] ?? ''));
+          }
+        ?>
           <tr>
-            <td><?= htmlspecialchars($k['criteria'] ?? 'Criteria') ?></td>
+            <td><?= htmlspecialchars($kpiLabel !== '' ? $kpiLabel : 'Criteria') ?></td>
             <td><?= htmlspecialchars($k['target_value'] ?? ($k['target_metric'] ?? (!empty($k['avg']) ? number_format($k['avg'], 2) : '—'))) ?></td>
             <td><?= htmlspecialchars($k['evaluation_method'] ?? 'Online Evaluation Survey') ?></td>
           </tr>
@@ -819,40 +857,26 @@ $exportProposalData = [
   <?php endif; ?>
 
   <!-- Official Endorsement Signatures -->
-  <div class="print-signatories-wrap">
+  <div class="print-signatories-wrap" style="page-break-inside:avoid; break-inside:avoid;">
     <div style="font-weight:700; font-size:8.5pt; text-transform:uppercase; color:#003876; border-bottom:1.5px solid #003876; padding-bottom:3px; margin-bottom:14px;">Signatories &amp; Project Author Endorsements</div>
     <div class="print-signatories-grid" style="display:flex; flex-wrap:wrap; gap:20px; justify-content:space-between;">
-      <div class="print-signatory-cell" style="flex:1; min-width:140px; text-align:center;">
-        <div style="min-height:30px; margin-bottom:6px;"></div>
-        <div class="print-signatory-name"><?= htmlspecialchars($printProponent) ?></div>
-        <div class="print-signatory-role">Project Author / Lead Proponent</div>
-      </div>
-      <?php if (!empty($coAuthors)): ?>
-        <?php foreach ($coAuthors as $ca): ?>
-          <div class="print-signatory-cell" style="flex:1; min-width:140px; text-align:center;">
-            <div style="min-height:30px; margin-bottom:6px;"></div>
-            <div class="print-signatory-name"><?= htmlspecialchars($ca['author_name'] ?? 'Co-Author') ?></div>
-            <div class="print-signatory-role">Co-Proponent / Project Author</div>
-          </div>
-        <?php endforeach; ?>
-      <?php endif; ?>
-      <div class="print-signatory-cell" style="flex:1; min-width:140px; text-align:center;">
-        <div style="min-height:30px; margin-bottom:6px;"></div>
-        <div class="print-signatory-name"><?= htmlspecialchars($printDept) ?> Head</div>
-        <div class="print-signatory-role">Endorsed by / Program Head</div>
-      </div>
-      <div class="print-signatory-cell" style="flex:1; min-width:140px; text-align:center;">
-        <div style="min-height:30px; margin-bottom:6px;"></div>
-        <div class="print-signatory-name">Academic Head / Dean</div>
-        <div class="print-signatory-role">Approved by / Academic Head</div>
-      </div>
+      <?php foreach ($signatoryPayload['all_cards'] as $sigCard): ?>
+        <div class="print-signatory-cell" style="flex:1; min-width:140px; text-align:center;">
+          <div style="min-height:30px; margin-bottom:6px;"></div>
+          <div class="print-signatory-name"><?= htmlspecialchars($sigCard['name']) ?></div>
+          <div class="print-signatory-role"><?= htmlspecialchars($sigCard['role']) ?></div>
+          <?php if (!empty($sigCard['sub'])): ?>
+            <div style="font-size:7pt; color:#64748b; margin-top:2px;"><?= htmlspecialchars($sigCard['sub']) ?></div>
+          <?php endif; ?>
+        </div>
+      <?php endforeach; ?>
     </div>
   </div>
 
 </div><!-- /#proposal-print-document -->
 
 <!-- ======================================================================= -->
-<!-- CLIENT-SIDE PDF EXPORT ENGINE & SCRIPT                                  -->
+<!-- CLIENT-SIDE PDF EXPORT ENGINE & SCRIPT -->
 <!-- ======================================================================= -->
 <!-- jsPDF & AutoTable CDNs (Ensures PDF generation is globally available) -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
@@ -1136,6 +1160,49 @@ $exportProposalData = [
           headStyles: { fillColor: [0, 56, 118], textColor: 255, fontStyle: 'bold' }
         });
         currentY = doc.lastAutoTable.finalY + 4;
+      }
+
+      // Signatory Boxes (Keep heading + entire grid together on one page)
+      const sigCards = Array.isArray(data.signatory_cards) && data.signatory_cards.length > 0
+        ? data.signatory_cards
+        : [{ name: data.proponent || 'Lead Proponent', role: 'Project Author / Lead Proponent', sub: 'Prepared & Submitted (' + (data.created_date || '—') + ')' }];
+      const sigCols = 2;
+      const sigGap = 8;
+      const sigBoxW = (contentWidth - sigGap) / sigCols;
+      const sigBoxH = 26;
+      const sigRowsCount = Math.ceil(sigCards.length / sigCols);
+      const totalSigHeight = 14 + sigRowsCount * (sigBoxH + 5);
+      if (currentY + totalSigHeight > pageHeight - 16) {
+        doc.addPage();
+        currentY = 16;
+      }
+
+      addHeading('Signatories & Project Author Endorsements');
+      for (let i = 0; i < sigCards.length; i += sigCols) {
+        for (let col = 0; col < sigCols; col++) {
+          const card = sigCards[i + col];
+          if (!card) continue;
+          const bx = marginX + col * (sigBoxW + sigGap);
+          const by = currentY;
+          doc.setDrawColor(203, 213, 225);
+          doc.setFillColor(248, 250, 252);
+          doc.roundedRect(bx, by, sigBoxW, sigBoxH, 1.5, 1.5, 'FD');
+          doc.setDrawColor(100, 116, 139);
+          doc.setLineWidth(0.3);
+          doc.line(bx + 10, by + 13, bx + sigBoxW - 10, by + 13);
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(8.5);
+          doc.setTextColor(15, 23, 42);
+          doc.text(String(card.name || ''), bx + sigBoxW / 2, by + 17.5, { align: 'center', maxWidth: sigBoxW - 8 });
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(7.5);
+          doc.setTextColor(71, 85, 105);
+          doc.text(String(card.role || ''), bx + sigBoxW / 2, by + 21.5, { align: 'center', maxWidth: sigBoxW - 8 });
+          doc.setFontSize(6.8);
+          doc.setTextColor(100, 116, 139);
+          doc.text(String(card.sub || ''), bx + sigBoxW / 2, by + 24.5, { align: 'center', maxWidth: sigBoxW - 8 });
+        }
+        currentY += sigBoxH + 5;
       }
 
       let safeTitle = (data.title || 'Proposal').trim().replace(/[^a-zA-Z0-9_\-\s]/g, '').replace(/\s+/g, '_').substring(0, 50);

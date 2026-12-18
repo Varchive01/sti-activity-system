@@ -1,7 +1,7 @@
 <?php
 // Usage: include with $role set to: faculty | admin1 | admin2 | dean
 $user = currentUser();
-$themeMap = ['faculty' => 'theme-faculty', 'admin1' => 'theme-arjay', 'admin2' => 'theme-ian', 'dean' => 'theme-dean', 'program_head' => 'theme-faculty'];
+$themeMap = ['faculty' => 'theme-faculty', 'admin1' => 'theme-arjay', 'admin2' => 'theme-ian', 'dean' => 'theme-dean', 'program_head' => 'theme-faculty', 'superadmin' => 'theme-dean'];
 $theme = $themeMap[$user['role']] ?? 'theme-faculty';
 $initial = strtoupper(substr($user['name'], 0, 1));
 
@@ -10,7 +10,8 @@ $roleDashboardMap = [
   'program_head' => '/program_head/dashboard.php',
   'admin1'       => '/admin1/dashboard.php',
   'admin2'       => '/admin2/dashboard.php',
-  'dean'         => '/dean/dashboard.php'
+  'dean'         => '/dean/dashboard.php',
+  'superadmin'   => '/superadmin/dashboard.php'
 ];
 $userDashboardUrl = (defined('BASE_URL') ? BASE_URL : '') . ($roleDashboardMap[$user['role'] ?? ''] ?? '/faculty/dashboard.php');
 
@@ -87,7 +88,8 @@ $navs = [
       ['icon' => 'activity', 'label' => 'All Activities', 'href' => BASE_URL . '/admin1/activities.php'],
     ]],
     ['group' => 'Reports', 'links' => [
-      ['icon' => 'upload', 'label' => 'Post-Event Results', 'href' => BASE_URL . '/admin1/post-event.php'],
+      ['icon' => 'upload', 'label' => 'Upload Report', 'href' => BASE_URL . '/faculty/post-event.php'],
+      ['icon' => 'bar-chart', 'label' => 'Post-Event Results', 'href' => BASE_URL . '/admin1/post-event.php'],
       ['icon' => 'file-text', 'label' => 'Generate Report', 'href' => BASE_URL . '/admin1/generate-report.php'],
     ]],
   ],
@@ -104,18 +106,16 @@ $navs = [
       ['icon' => 'x-circle', 'label' => 'Rejected Proposals', 'href' => BASE_URL . '/admin2/rejected.php'],
     ]],
     ['group' => 'Monitoring', 'links' => [
-      ['icon' => 'check-circle', 'label' => 'My Tasks', 'href' => BASE_URL . '/admin2/tasks.php'],
+      ['icon' => 'check-circle', 'label' => 'Task Monitoring', 'href' => BASE_URL . '/admin2/task-monitoring.php'],
+      ['icon' => 'list', 'label' => 'My Tasks', 'href' => BASE_URL . '/admin2/tasks.php'],
       ['icon' => 'calendar', 'label' => 'Calendar', 'href' => BASE_URL . '/admin2/calendar.php'],
       ['icon' => 'activity', 'label' => 'All Activities', 'href' => BASE_URL . '/admin2/activities.php'],
     ]],
     ['group' => 'Reports', 'links' => [
-      ['icon' => 'upload', 'label' => 'Post-Event Results', 'href' => BASE_URL . '/admin2/post-event.php'],
+      ['icon' => 'upload', 'label' => 'Upload Report', 'href' => BASE_URL . '/faculty/post-event.php'],
+      ['icon' => 'bar-chart', 'label' => 'Post-Event Results', 'href' => BASE_URL . '/admin2/post-event.php'],
       ['icon' => 'bar-chart', 'label' => 'KPI Overview', 'href' => BASE_URL . '/admin2/kpi-overview.php'],
       ['icon' => 'file-text', 'label' => 'Generate Report', 'href' => BASE_URL . '/dean/generate-report.php'],
-    ]],
-    ['group' => 'Administration', 'links' => [
-      ['icon' => 'users', 'label' => 'User Management', 'href' => BASE_URL . '/admin2/users.php'],
-      ['icon' => 'file-text', 'label' => 'System Admin & Audit', 'href' => BASE_URL . '/dean/system-admin.php'],
     ]],
   ],
   'dean' => [
@@ -136,9 +136,22 @@ $navs = [
       ['icon' => 'bar-chart', 'label' => 'KPI Reports', 'href' => BASE_URL . '/dean/kpi-reports.php'],
       ['icon' => 'file-text', 'label' => 'Generate Report', 'href' => BASE_URL . '/dean/generate-report.php'],
     ]],
-    ['group' => 'Administration', 'links' => [
-      ['icon' => 'users', 'label' => 'User Management', 'href' => BASE_URL . '/dean/users.php'],
-      ['icon' => 'file-text', 'label' => 'System Admin & Audit', 'href' => BASE_URL . '/dean/system-admin.php'],
+  ],
+  'superadmin' => [
+    ['group' => 'Overview', 'links' => [
+      ['icon' => 'home', 'label' => 'Dashboard', 'href' => BASE_URL . '/superadmin/dashboard.php'],
+    ]],
+    ['group' => 'Access & Configuration', 'links' => [
+      ['icon' => 'users', 'label' => 'User Management', 'href' => BASE_URL . '/superadmin/users.php'],
+      ['icon' => 'settings', 'label' => 'Approval & Routing', 'href' => BASE_URL . '/superadmin/system-admin.php'],
+      ['icon' => 'calendar', 'label' => 'Academic Terms', 'href' => BASE_URL . '/superadmin/academic-terms.php'],
+      ['icon' => 'list', 'label' => 'Lookup Tables', 'href' => BASE_URL . '/superadmin/lookup-tables.php'],
+      ['icon' => 'user', 'label' => 'Teacher CMS', 'href' => BASE_URL . '/superadmin/cms-teachers.php'],
+    ]],
+    ['group' => 'Maintenance & Audit', 'links' => [
+      ['icon' => 'activity', 'label' => 'Cloud & AI Setup', 'href' => BASE_URL . '/superadmin/integrations.php'],
+      ['icon' => 'file-text', 'label' => 'System Logs', 'href' => BASE_URL . '/superadmin/system-logs.php'],
+      ['icon' => 'upload', 'label' => 'Backup & Archiving', 'href' => BASE_URL . '/superadmin/backup-archive.php'],
     ]],
   ],
 ];
@@ -189,7 +202,7 @@ if (!function_exists('sidebarIcon')) {
 </script>
 
 <style>
-  /* ── Light Mode Sidebar (Default & Explicit) ── */
+  /* Light Mode Sidebar (Default & Explicit) */
   html:not([data-theme="dark"]) .sidebar,
   [data-theme="light"] .sidebar {
     background: #FFFFFF !important;
@@ -350,7 +363,7 @@ if (!function_exists('sidebarIcon')) {
     color: #0A1628 !important;
   }
 
-  /* ── Dark Mode Sidebar ── */
+  /* Dark Mode Sidebar */
   [data-theme="dark"] .sidebar {
     background: #0B1524 !important;
     border-right: 1px solid #1E2D45 !important;
@@ -520,6 +533,8 @@ if (!function_exists('sidebarIcon')) {
     html.mobile-drawer-open.sidebar-collapsed .sidebar,
     body.mobile-drawer-open.sidebar-collapsed .sidebar {
       transform: translateX(0) !important;
+      visibility: visible !important;
+      pointer-events: auto !important;
     }
     /* Safeguard: On mobile drawer, ensure off-canvas positioning when closed and readable layout when open */
     .sidebar,
@@ -535,7 +550,9 @@ if (!function_exists('sidebarIcon')) {
       width: 280px !important;
       max-width: 85vw !important;
       transform: translateX(-100%) !important;
-      transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.28s ease !important;
+      visibility: hidden;
+      pointer-events: none;
+      transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1), visibility 0.28s ease, box-shadow 0.28s ease !important;
       z-index: 1050 !important;
       box-shadow: none !important;
       overflow-y: auto !important;
@@ -746,6 +763,17 @@ if (!function_exists('sidebarIcon')) {
       });
     }
 
+    // Fallback: tapping/clicking anywhere outside the open drawer closes it on mobile/tablet
+    document.addEventListener('click', (e) => {
+      if (window.innerWidth >= 1024) return;
+      if (!document.body.classList.contains('mobile-drawer-open') && !document.documentElement.classList.contains('mobile-drawer-open')) return;
+      const sidebarEl = document.getElementById('app-sidebar');
+      const mobileToggleEl = document.getElementById('mobile-nav-toggle');
+      if (sidebarEl && sidebarEl.contains(e.target)) return;
+      if (mobileToggleEl && (mobileToggleEl === e.target || mobileToggleEl.contains(e.target))) return;
+      closeMobileDrawer();
+    });
+
     // Escape key closes mobile drawer
     function handleEscape(e) {
       if ((e.key === 'Escape' || e.key === 'Esc' || e.keyCode === 27) && 
@@ -811,3 +839,45 @@ if (!function_exists('sidebarIcon')) {
   })();
 </script>
 <script src="<?= defined('BASE_URL') ? BASE_URL : '' ?>/assets/js/file-upload-validator.js?v=1.0.0"></script>
+<script src="<?= defined('BASE_URL') ? BASE_URL : '' ?>/assets/js/adaptive-select.js?v=1.0.0"></script>
+<?php
+try {
+  if (function_exists('getDB') && function_exists('getSystemConfigValue')) {
+    $annDb = getDB();
+    $sysAnn = $annDb ? getSystemConfigValue($annDb, 'system_announcement', ['enabled' => '0', 'type' => 'info', 'message' => '']) : null;
+    if (is_array($sysAnn) && ($sysAnn['enabled'] ?? '0') === '1' && trim((string)($sysAnn['message'] ?? '')) !== '') {
+      $annType = ($sysAnn['type'] ?? 'info') === 'warning' ? 'warning' : 'info';
+      $annText = trim((string)$sysAnn['message']);
+      $annHash = substr(md5($annType . '|' . $annText), 0, 10);
+      ?>
+      <script>
+        (function() {
+          try {
+            if (sessionStorage.getItem('sti_dismiss_ann_<?= $annHash ?>') === '1') return;
+          } catch (e) {}
+          function mountSysBanner() {
+            var content = document.querySelector('.main-wrap .content');
+            if (!content || document.getElementById('stiSystemAnnouncementBanner')) return;
+            var isWarn = <?= json_encode($annType === 'warning') ?>;
+            var el = document.createElement('div');
+            el.id = 'stiSystemAnnouncementBanner';
+            el.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 16px;margin-bottom:16px;border-radius:10px;font-size:0.86rem;line-height:1.4;border:1px solid '
+              + (isWarn ? '#fcd34d;background:#fffbeb;color:#92400e;' : '#bae6fd;background:#f0f9ff;color:#075985;');
+            el.innerHTML = '<div style="display:flex;align-items:center;gap:8px;min-width:0;overflow-wrap:anywhere;"><span>' + (isWarn ? '⚠️' : '📢') + '</span><span></span></div>'
+              + '<button type="button" aria-label="Dismiss notice" style="background:none;border:none;font-size:1.05rem;cursor:pointer;color:inherit;padding:2px 6px;flex-shrink:0;">✕</button>';
+            el.querySelector('div span:last-child').textContent = <?= json_encode($annText, JSON_UNESCAPED_UNICODE) ?>;
+            el.querySelector('button').addEventListener('click', function() {
+              el.remove();
+              try { sessionStorage.setItem('sti_dismiss_ann_<?= $annHash ?>', '1'); } catch (e) {}
+            });
+            content.insertAdjacentElement('afterbegin', el);
+          }
+          if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mountSysBanner);
+          else mountSysBanner();
+        })();
+      </script>
+      <?php
+    }
+  }
+} catch (\Throwable $annEx) {}
+?>

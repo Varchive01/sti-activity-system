@@ -1,7 +1,7 @@
 /**
  * Google Calendar-Style Floating Event Details Popup
  * STI-ARMES Activity Management System
- * 
+ *
  * Provides an untruncated, dark-themed floating event details popup with
  * smart viewport positioning, rounded corners, icons, and action handlers.
  */
@@ -185,11 +185,12 @@
 
   function positionPopup(anchorRect) {
     const popup = createPopupElement();
-    const pw = popup.offsetWidth || 340;
-    const ph = popup.offsetHeight || 280;
     const vw = window.innerWidth;
     const vh = window.innerHeight;
     const margin = 12;
+
+    popup.style.maxHeight = `${Math.max(200, vh - margin * 2)}px`;
+    popup.style.overflowY = 'auto';
 
     if (vw <= 640) {
       // Mobile responsive containment
@@ -199,22 +200,26 @@
       popup.style.right = 'auto';
       popup.style.transform = 'translateX(-50%)';
 
+      const ph = popup.offsetHeight || 280;
       // Keep within vertical screen boundaries
       let top = anchorRect.bottom + 8;
       if (top + ph > vh - margin) {
         top = Math.max(margin, anchorRect.top - ph - 8);
       }
-      if (top < margin || top + ph > vh) {
+      if (top < margin || top + ph > vh - margin) {
         top = Math.max(margin, (vh - ph) / 2);
       }
       popup.style.top = `${top}px`;
       return;
     }
 
-    // Desktop: floating next to anchor
-    popup.style.width = '340px';
+    // Desktop: set width first so offsetHeight reflects wrapped layout
+    popup.style.width = 'min(340px, calc(100vw - 24px))';
     popup.style.maxWidth = 'calc(100vw - 24px)';
     popup.style.transform = 'none';
+
+    const pw = popup.offsetWidth || 340;
+    const ph = popup.offsetHeight || 280;
 
     let left = anchorRect.right + 10;
     if (left + pw > vw - margin) {

@@ -256,6 +256,12 @@ $roleTitle = ($role === 'admin1') ? 'Admin 1 — Student Org Head' : (($role ===
       gap: 14px;
       margin-top: 14px;
     }
+    @media (min-width: 1025px) {
+      .content {
+        max-width: 100% !important;
+        width: 100% !important;
+      }
+    }
     .pe-photo-item {
       background: var(--bg-card);
       border: 1px solid var(--border);
@@ -491,7 +497,7 @@ $roleTitle = ($role === 'admin1') ? 'Admin 1 — Student Org Head' : (($role ===
       </div>
 
       <!-- Core Post-Event Documents (PDF Assessment Report & CSV Survey) -->
-      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(480px, 1fr)); gap:20px; margin-bottom:20px;">
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap:20px; margin-bottom:20px;">
         
         <!-- Assessment Report (PDF) -->
         <div class="card detail-section-card" style="margin-bottom:0;">
@@ -721,9 +727,14 @@ $roleTitle = ($role === 'admin1') ? 'Admin 1 — Student Org Head' : (($role ===
 
       <!-- Observations & Recommendations -->
       <?php include __DIR__ . '/phase3-post-event-details.php'; ?>
-      <?php if (!empty($postEvent['observations']) || !empty($postEvent['recommendations'])): ?>
+      <?php include __DIR__ . '/dean-post-event-governance-panel.php'; ?>
+      <?php
+        $showLegacyObs = !empty($postEvent['observations']) && trim((string)$postEvent['observations']) !== trim((string)($postEvent['comments_summary'] ?? ''));
+        $showLegacyRec = !empty($postEvent['recommendations']) && trim((string)$postEvent['recommendations']) !== trim((string)($postEvent['ai_recommendations'] ?? ''));
+      ?>
+      <?php if ($showLegacyObs || $showLegacyRec): ?>
         <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(360px, 1fr)); gap:20px; margin-bottom:20px;">
-          <?php if (!empty($postEvent['observations'])): ?>
+          <?php if ($showLegacyObs): ?>
             <div class="card detail-section-card" style="margin-bottom:0;">
               <div class="card-header">
                 <h2><span>🔍</span> Observations</h2>
@@ -736,7 +747,7 @@ $roleTitle = ($role === 'admin1') ? 'Admin 1 — Student Org Head' : (($role ===
             </div>
           <?php endif; ?>
 
-          <?php if (!empty($postEvent['recommendations'])): ?>
+          <?php if ($showLegacyRec): ?>
             <div class="card detail-section-card" style="margin-bottom:0;">
               <div class="card-header">
                 <h2><span>💡</span> Recommendations for Future Activities</h2>

@@ -156,10 +156,13 @@ const AIProposalGuidance = (function () {
     if (!timeStr) return '';
     const clean = String(timeStr).trim();
     if (!clean) return '';
-    const match = clean.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
-    if (!match) return clean;
+    // Match first valid time token even inside range strings like "08:00 AM - 08:30 AM" or "08:30:00"
+    const match = clean.match(/(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?/i);
+    if (!match) return '';
     let hours = parseInt(match[1], 10);
-    const minutes = match[2];
+    const minInt = parseInt(match[2], 10);
+    if (isNaN(hours) || isNaN(minInt) || hours < 0 || hours > 23 || minInt < 0 || minInt > 59) return '';
+    const minutes = String(minInt).padStart(2, '0');
     const ampm = match[3] ? match[3].toUpperCase() : null;
     if (ampm === 'PM' && hours < 12) hours += 12;
     if (ampm === 'AM' && hours === 12) hours = 0;
@@ -209,17 +212,27 @@ const AIProposalGuidance = (function () {
       }
     }
 
-    return list.map((item) => {
+    const baseStart24 = convertTo24h(document.getElementById('f1_start_time')?.value || '') || '08:30';
+    const [bH, bM] = baseStart24.split(':').map(Number);
+    const baseStartMins = ((isNaN(bH) ? 8 : bH) * 60) + (isNaN(bM) ? 30 : bM);
+
+    return list.map((item, idx) => {
       if (!item || typeof item !== 'object') return null;
       const segment = (item.segment || item.activity || item.title || item.name || item.session || item.topic || item.event || '').trim();
       const desc = (item.desc || item.description || item.details || item.overview || item.notes || '').trim();
       const pic = (item.pic || item.person || item.person_ic || item.person_in_charge || item.in_charge || item.speaker || item.lead || item.facilitator || item.assigned_to || 'Organizing Committee').trim();
-      const time = (item.time || item.time_slot || item.start_time || item.schedule || '08:30 AM').trim();
+      const rawTime = String(item.time || item.time_slot || item.start_time || item.schedule || '').trim();
+      let time24 = convertTo24h(rawTime);
+      if (!time24) {
+        const slotMins = Math.min(23 * 60 + 30, baseStartMins + (idx * 30));
+        time24 = `${String(Math.floor(slotMins / 60)).padStart(2, '0')}:${String(slotMins % 60).padStart(2, '0')}`;
+      }
+      const time = formatStandardTime(time24) || time24;
 
       if (!segment && !desc) return null;
 
       return {
-        time: time || '08:30 AM',
+        time: time || '8:30 AM',
         segment: segment || 'Program Segment',
         desc: desc || '',
         pic: pic || 'Organizing Committee'
@@ -266,7 +279,7 @@ const AIProposalGuidance = (function () {
           }
         }
 
-        /* ── Modal & Theme Variables ── */
+        /* Modal & Theme Variables */
         #aiProposalGuidanceModal {
           --aig-bg-backdrop:    rgba(10, 22, 40, 0.65);
           --aig-bg-modal:       #FFFFFF;
@@ -293,7 +306,7 @@ const AIProposalGuidance = (function () {
           --aig-pill-color:     #475569;
         }
 
-        /* ── Modal Dialog: Compact standard width by default, expands ONLY with results ── */
+        /* Modal Dialog: Compact standard width by default, expands ONLY with results */
         #aiProposalGuidanceModal .modal-dialog,
         .modal.fade#aiProposalGuidanceModal .modal-dialog,
         div#aiProposalGuidanceModal .modal-dialog {
@@ -373,7 +386,7 @@ const AIProposalGuidance = (function () {
             min-width: 0 !important;
           }
 
-          /* ── Materials Preview Mobile Cards ── */
+          /* Materials Preview Mobile Cards */
           #aiProposalGuidanceModal #ai_preview_table_materials thead {
             display: none !important;
           }
@@ -484,7 +497,7 @@ const AIProposalGuidance = (function () {
             font-weight: 600 !important;
           }
 
-          /* ── Schedule Edit Mobile Cards ── */
+          /* Schedule Edit Mobile Cards */
           #aiProposalGuidanceModal #edit_table_schedule thead {
             display: none !important;
           }
@@ -582,7 +595,7 @@ const AIProposalGuidance = (function () {
             margin-bottom: 2px !important;
           }
 
-          /* ── Materials Edit Mobile Cards ── */
+          /* Materials Edit Mobile Cards */
           #aiProposalGuidanceModal #edit_table_materials thead {
             display: none !important;
           }
@@ -716,7 +729,7 @@ const AIProposalGuidance = (function () {
             margin-bottom: 2px !important;
           }
 
-          /* ── People Edit Mobile Cards ── */
+          /* People Edit Mobile Cards */
           #aiProposalGuidanceModal #edit_table_people thead {
             display: none !important;
           }
@@ -802,7 +815,7 @@ const AIProposalGuidance = (function () {
             margin-bottom: 2px !important;
           }
 
-          /* ── Faculty Tasks Edit Mobile Cards ── */
+          /* Faculty Tasks Edit Mobile Cards */
           #aiProposalGuidanceModal #edit_table_faculty_tasks thead {
             display: none !important;
           }
@@ -900,7 +913,7 @@ const AIProposalGuidance = (function () {
             margin-bottom: 2px !important;
           }
 
-          /* ── Evaluation KPI Edit Mobile Cards ── */
+          /* Evaluation KPI Edit Mobile Cards */
           #aiProposalGuidanceModal #edit_table_evaluation_kpi thead {
             display: none !important;
           }
@@ -1436,7 +1449,7 @@ const AIProposalGuidance = (function () {
             <div class="modal-body" style="padding: 16px; max-height: calc(90vh - 120px); overflow-y: auto; overflow-x: hidden !important; box-sizing: border-box; width: 100%; max-width: 100%;">
               <div class="ai-guidance-layout">
 
-                <!-- ── LEFT PANEL: Generate Proposal Content ── -->
+                <!-- LEFT PANEL: Generate Proposal Content -->
                 <div class="ai-guidance-left-panel">
                   <div>
                     <h6 class="ai-text-main" style="font-size: 0.95rem; font-weight: 800; margin: 0 0 12px 0; display: flex; align-items: center; gap: 6px;">
@@ -1483,7 +1496,7 @@ const AIProposalGuidance = (function () {
                   </div>
                 </div>
 
-                <!-- ── RIGHT PANEL: AI Suggestions for Your Proposal ── -->
+                <!-- RIGHT PANEL: AI Suggestions for Your Proposal -->
                 <div class="ai-guidance-right-panel">
                   
                   <!-- Right Panel Toolbar -->
@@ -1635,7 +1648,7 @@ const AIProposalGuidance = (function () {
     const requiredFields = [
       { id: 'f1_title', name: 'title', label: 'Event Name / Title', getValue: () => getActivityTitle() },
       { id: 'f1_event_date', name: 'event_date', label: 'Date of Event' },
-      { id: 'f1_source', name: 'source', label: 'Source' },
+      { id: 'f1_source', name: 'source', label: 'Headed by' },
       { id: 'f1_start_time', name: 'start_time', label: 'Start Time' },
       { id: 'f1_end_time', name: 'end_time', label: 'End Time' },
       { id: 'f1_theme', name: 'theme', label: 'Theme' },
@@ -2618,7 +2631,7 @@ const AIProposalGuidance = (function () {
 
   /**
    * Checks whether the target proposal form fields currently contain non-empty user content.
-   */
+ */
   function checkExistingContent(secKey) {
     const form = getFormElement();
     if (!form) return false;
@@ -2675,7 +2688,7 @@ const AIProposalGuidance = (function () {
 
   /**
    * Applies a single section to the proposal wizard form fields without submitting.
-   */
+ */
   async function applySection(secKey, skipConfirm = false) {
     const data = _currentSuggestions[secKey];
     if (!data) return false;
@@ -2766,9 +2779,11 @@ const AIProposalGuidance = (function () {
               data.forEach((p) => {
                 const rawType = String(p.type || 'student').toLowerCase().trim();
                 const normType = (rawType === 'faculty' || rawType === 'staff' || rawType === 'student') ? rawType : 'faculty';
+                const memberCount = Math.max(0, parseInt(p.member_count ?? p.count ?? '1', 10) || 1);
                 const tr = document.createElement('tr');
                 tr.innerHTML = `
                   <td>
+                    <input type="hidden" name="mp_uid[]" value="">
                     <select name="mp_role[]" class="form-control" onchange="updateManpowerSummary()">
                       <option value="${escapeHtml(p.role)}" selected>${escapeHtml(p.role)}</option>
                       <option value="Medic">Medic</option>
@@ -2780,7 +2795,7 @@ const AIProposalGuidance = (function () {
                       <option value="Sound & AVP Support">Sound & AVP Support</option>
                     </select>
                   </td>
-                  <td><input type="text" name="mp_person[]" class="form-control mp-person-field" placeholder="Full name" value="${escapeHtml(p.person || '')}" oninput="updateManpowerSummary()"></td>
+                  <td><input type="text" name="mp_person[]" class="form-control mp-person-field" placeholder="Full name" value="${escapeHtml(p.person || '')}" oninput="updateManpowerSummary(); refreshEncodedOrganizerDropdowns();"></td>
                   <td>
                     <select name="mp_type[]" class="form-control" onchange="updateManpowerSummary()">
                       <option value="faculty" ${normType === 'faculty' ? 'selected' : ''}>Faculty</option>
@@ -2788,11 +2803,13 @@ const AIProposalGuidance = (function () {
                       <option value="student" ${normType === 'student' ? 'selected' : ''}>Student</option>
                     </select>
                   </td>
+                  <td><input type="number" name="mp_member_count[]" class="form-control mp-count-field" value="${memberCount}" min="0" step="1" placeholder="1" oninput="updateManpowerSummary()"></td>
                   <td><button type="button" class="btn btn-outline btn-sm" onclick="removeRow(this); updateManpowerSummary();">✕</button></td>
                 `;
                 tbody.appendChild(tr);
               });
               if (typeof window.updateManpowerSummary === 'function') window.updateManpowerSummary();
+              if (typeof window.refreshEncodedOrganizerDropdowns === 'function') window.refreshEncodedOrganizerDropdowns();
             }
           }
           break;
@@ -2839,11 +2856,19 @@ const AIProposalGuidance = (function () {
                 const evOrgVal = schDataToApply[0]?.pic || 'Organizing Committee';
                 const sDateInp = schedBody.querySelector('input[name="sched_date[]"]');
                 const sVenueInp = schedBody.querySelector('input[name="sched_venue[]"]');
-                const sOrgInp = schedBody.querySelector('input[name="sched_organizer[]"]');
+                const sOrgInp = schedBody.querySelector('select[name="sched_organizer[]"], input[name="sched_organizer[]"]');
                 if (sDateInp && !sDateInp.value && evDateVal) sDateInp.value = evDateVal;
                 firstSchedEvent.value = evTitleVal;
                 if (sVenueInp && !sVenueInp.value) sVenueInp.value = evVenueVal;
-                if (sOrgInp && !sOrgInp.value) sOrgInp.value = evOrgVal;
+                if (sOrgInp && !sOrgInp.value) {
+                  if (sOrgInp.tagName === 'SELECT' && !Array.from(sOrgInp.options).some(o => o.value === evOrgVal)) {
+                    const opt = document.createElement('option');
+                    opt.value = evOrgVal;
+                    opt.textContent = evOrgVal;
+                    sOrgInp.appendChild(opt);
+                  }
+                  sOrgInp.value = evOrgVal;
+                }
               }
             }
 
@@ -2875,11 +2900,7 @@ const AIProposalGuidance = (function () {
 
           // Hydrate dynamic criteria list rows from the generated criteria text
           if (typeof hydrateCombinedCriteriaListFromTextareas === 'function') {
-            const container = document.getElementById('combined-criteria-list-body');
-            if (container) {
-              container.innerHTML = '';
-            }
-            hydrateCombinedCriteriaListFromTextareas();
+            hydrateCombinedCriteriaListFromTextareas(true);
           } else if (data.criteria) {
             // Self-contained resilient hydration fallback
             const container = document.getElementById('combined-criteria-list-body');
@@ -2887,24 +2908,25 @@ const AIProposalGuidance = (function () {
               container.innerHTML = '';
               const critLines = data.criteria.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
               critLines.forEach((line) => {
-                const cleaned = line.replace(/^\d+[\.\)]\s*/, '');
-                const m = cleaned.match(/^(.*?)\s*[:–—\-]\s*(\d+(?:\.\d+)?%?(?:\s*(?:pts|points|%))?)$/i) || cleaned.match(/^(.*?)\s*\(([^)]+)\)\s*$/);
-                const critName = m ? m[1].trim() : cleaned;
-                const critScore = m ? m[2].trim() : '';
+                let critName = line.replace(/^\d+[\.\)]\s*/, '').trim();
+                let critScore = '';
+                if (typeof window.parseCriterionLineAndWeight === 'function') {
+                  const parsed = window.parseCriterionLineAndWeight(line, '');
+                  critName = parsed.name;
+                  critScore = parsed.weight;
+                } else {
+                  const parenM = critName.match(/\(\s*(\d+(?:\.\d+)?\s*(?:%|pts?|points?))\s*\)/i);
+                  if (parenM) {
+                    critScore = parenM[1].trim();
+                    critName = critName.replace(parenM[0], ' ').replace(/\s{2,}/g, ' ').trim();
+                  }
+                }
                 if (typeof addCriteriaListRow === 'function') {
                   addCriteriaListRow(critName, critScore, true);
-                } else {
-                  const tr = document.createElement('tr');
-                  tr.innerHTML = `
-                    <td style="width:44px; text-align:center; font-weight:700; color:var(--text-muted, #64748b);" class="crit-row-num">#</td>
-                    <td><input type="text" class="form-control crit-item-name" placeholder="e.g. Creativity & Technical Execution" value="${critName.replace(/"/g, '&quot;')}"></td>
-                    <td style="width:160px;"><input type="text" class="form-control crit-item-score" placeholder="e.g. 40% or 40 pts" value="${critScore.replace(/"/g, '&quot;')}"></td>
-                    <td style="width:44px; text-align:center;"><button type="button" class="btn btn-outline btn-sm" onclick="this.closest('tr')?.remove()">✕</button></td>
-                  `;
-                  container.appendChild(tr);
                 }
               });
               if (typeof renumberCriteriaListRows === 'function') renumberCriteriaListRows();
+              if (typeof updateCombinedCriteriaTotalBadge === 'function') updateCombinedCriteriaTotalBadge();
             }
           }
           break;
@@ -2942,18 +2964,25 @@ const AIProposalGuidance = (function () {
             const tbody = document.getElementById('kpi-body');
             if (tbody) {
               tbody.innerHTML = '';
-              data.forEach((k) => {
-                const tr = document.createElement('tr');
-                tr.innerHTML = `
-                  <td style="padding: 10px 12px;"><input type="text" name="kpi_indicator[]" class="form-control kpi-field" placeholder="e.g. Attendance" value="${escapeHtml(k.indicator || '')}"></td>
-                  <td style="padding: 10px 12px;"><input type="text" name="kpi_target[]" class="form-control kpi-field" placeholder="Target" value="${escapeHtml(k.target || '')}"></td>
-                  <td style="padding: 10px 12px;"><input type="text" name="kpi_method[]" class="form-control kpi-field" placeholder="Method" value="${escapeHtml(k.method || '')}"></td>
-                  <td style="text-align: center; padding: 10px 12px; vertical-align: middle;">
-                    <button type="button" class="btn btn-outline btn-sm btn-delete-kpi" onclick="removeKpiRow(this)" style="padding: 4px 8px; color: #ef4444; border-color: #fca5a5;">✕</button>
-                  </td>
-                `;
-                tbody.appendChild(tr);
-              });
+              if (typeof window.addKpiRow === 'function') {
+                data.forEach((k) => {
+                  window.addKpiRow(k.indicator || '', k.target || '', k.method || '');
+                });
+              } else {
+                data.forEach((k, idx) => {
+                  const tr = document.createElement('tr');
+                  tr.innerHTML = `
+                    <td class="kpi-cell-num"><span class="kpi-mobile-num">KPI #${idx + 1}</span></td>
+                    <td class="kpi-cell-indicator" style="padding: 10px 12px;"><input type="hidden" name="kpi_uid[]" value=""><input type="text" name="kpi_indicator[]" class="form-control kpi-field" placeholder="e.g. Attendance" value="${escapeHtml(k.indicator || '')}"></td>
+                    <td class="kpi-cell-target" style="padding: 10px 12px;"><input type="text" name="kpi_target[]" class="form-control kpi-field" placeholder="Target" value="${escapeHtml(k.target || '')}"></td>
+                    <td class="kpi-cell-method" style="padding: 10px 12px;"><input type="text" name="kpi_method[]" class="form-control kpi-field" placeholder="Method" value="${escapeHtml(k.method || '')}"></td>
+                    <td class="kpi-cell-action" style="text-align: center; padding: 10px 12px; vertical-align: middle;">
+                      <button type="button" class="btn btn-outline btn-sm btn-delete-kpi" onclick="removeKpiRow(this)" style="padding: 4px 8px; color: #ef4444; border-color: #fca5a5;">✕</button>
+                    </td>
+                  `;
+                  tbody.appendChild(tr);
+                });
+              }
             }
           }
           break;

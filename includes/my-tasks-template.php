@@ -77,10 +77,43 @@ $currentView    = isset($_GET['view']) && in_array(strtolower(trim($_GET['view']
     : 'all';
 
 $isPH = (($user['role'] ?? '') === 'program_head');
+$notArchivedTaskSql  = function_exists('buildActivityNotArchivedSql') ? buildActivityNotArchivedSql($db, 'a') : '1=1';
+$facultyFilter       = $isPH ? max(0, (int)($_GET['faculty_id'] ?? ($_GET['assigned_user_id'] ?? 0))) : 0;
+$deptFacultyOptions  = [];
+$selectedFacultyInfo = null;
+
 if ($isPH) {
     $userDept = resolveUserDepartment($db, $user);
     $deptCondLeader = buildDepartmentSqlCondition('u.department', $userDept);
     $deptCondAssigned = buildDepartmentSqlCondition('au.department', $userDept);
+
+    try {
+        $deptCondFac = buildDepartmentSqlCondition('u.department', $userDept);
+        $facOptStmt = $db->prepare("SELECT u.id, u.name, u.email, u.department, u.role FROM users u WHERE (u.role IN ('faculty', 'program_head') AND {$deptCondFac}) OR u.id = ? ORDER BY u.name ASC");
+        $facOptStmt->execute([(int)$user['id']]);
+        $deptFacultyOptions = $facOptStmt->fetchAll(PDO::FETCH_ASSOC);
+    } catch (\Throwable $e) {
+        $deptFacultyOptions = [];
+    }
+
+    if ($facultyFilter > 0) {
+        foreach ($deptFacultyOptions as $opt) {
+            if ((int)$opt['id'] === $facultyFilter) {
+                $selectedFacultyInfo = $opt;
+                break;
+            }
+        }
+        if (!$selectedFacultyInfo) {
+            try {
+                $fLook = $db->prepare("SELECT id, name, email, department, role FROM users WHERE id = ? LIMIT 1");
+                $fLook->execute([$facultyFilter]);
+                if ($fRow = $fLook->fetch(PDO::FETCH_ASSOC)) {
+                    $selectedFacultyInfo = $fRow;
+                }
+            } catch (\Throwable $e) {}
+        }
+    }
+
     $sql = "
         SELECT ft.*,
                a.id as activity_id,
@@ -95,11 +128,18 @@ if ($isPH) {
         JOIN activities a ON ft.activity_id = a.id
         JOIN users u ON a.faculty_id = u.id
         LEFT JOIN users au ON ft.assigned_user_id = au.id
-        WHERE ({$deptCondLeader} OR a.faculty_id = ?)
-          AND ({$deptCondAssigned} OR ft.assigned_user_id = ? OR {$deptCondLeader})
+        WHERE (
+                (({$deptCondLeader} OR a.faculty_id = ?) AND ({$deptCondAssigned} OR ft.assigned_user_id = ? OR {$deptCondLeader}))
+                OR ({$deptCondAssigned} AND ft.assigned_user_id IS NOT NULL)
+              )
           AND (a.status != 'draft' OR a.faculty_id = ?)
+          AND {$notArchivedTaskSql}
     ";
     $params = [(int)$user['id'], (int)$user['id'], (int)$user['id']];
+    if ($facultyFilter > 0) {
+        $sql .= " AND ft.assigned_user_id = ?";
+        $params[] = $facultyFilter;
+    }
 } else {
     $sql = "
         SELECT ft.*,
@@ -117,6 +157,7 @@ if ($isPH) {
         LEFT JOIN users au ON ft.assigned_user_id = au.id
         WHERE ft.assigned_user_id = ?
           AND (a.status != 'draft' OR a.faculty_id = ?)
+          AND {$notArchivedTaskSql}
     ";
     $params = [(int)$user['id'], (int)$user['id']];
 }
@@ -205,31 +246,15 @@ foreach ($rawTasks as $r) {
 ksort($activitiesList);
 $tasks = $enrichedTasks;
 
-// Metrics calculation strictly for this authenticated user / department
-if ($isPH) {
-    $userDept = $user['dept'] ?? ($user['department'] ?? '');
-    $allTasksStmt = $db->prepare("
-        SELECT ft.status, ft.due_date 
-        FROM faculty_tasks ft
-        JOIN activities a ON ft.activity_id = a.id
-        JOIN users u ON a.faculty_id = u.id
-        LEFT JOIN users au ON ft.assigned_user_id = au.id
-        WHERE (u.department = ? OR au.department = ? OR ft.assigned_user_id = ? OR a.faculty_id = ?)
-    ");
-    $allTasksStmt->execute([$userDept, $userDept, (int)$user['id'], (int)$user['id']]);
-} else {
-    $allTasksStmt = $db->prepare("SELECT status, due_date FROM faculty_tasks WHERE assigned_user_id = ?");
-    $allTasksStmt->execute([(int)$user['id']]);
-}
-$allUserTasks = $allTasksStmt->fetchAll(PDO::FETCH_ASSOC);
-
-$totalCount      = count($allUserTasks);
+// Derive summary KPI cards directly from the unified, visibility-scoped $tasks dataset
+// so Total Assigned / status counts always match the Task Records Table and "X tasks listed".
+$totalCount      = count($tasks);
 $completedCount  = 0;
 $inProgressCount = 0;
 $delayedCount    = 0;
 $todayStr        = date('Y-m-d');
 
-foreach ($allUserTasks as $ut) {
+foreach ($tasks as $ut) {
     if ($ut['status'] === 'Completed') {
         $completedCount++;
     } elseif ($ut['status'] === 'In Progress') {
@@ -244,6 +269,11 @@ $pageTitle = $pageTitle ?? 'My Assigned Tasks';
 $themeClass = $themeClass ?? 'theme-arjay';
 $viewActivityBase = $viewActivityBase ?? (BASE_URL . '/' . $role . '/view-activity.php');
 $allActivitiesBase = $allActivitiesBase ?? (BASE_URL . '/' . $role . '/activities.php');
+
+$facultyProposalBreakdown = null;
+if ($isPH && $facultyFilter > 0 && function_exists('getFacultyCreatedProposalBreakdown')) {
+    $facultyProposalBreakdown = getFacultyCreatedProposalBreakdown($db, $facultyFilter);
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -296,6 +326,140 @@ $allActivitiesBase = $allActivitiesBase ?? (BASE_URL . '/' . $role . '/activitie
     font-weight: 800;
     color: var(--text-main);
     line-height: 1.1;
+  }
+  /* Contributor Submitted Proposal Breakdown Cards (Program Head filtered faculty view) */
+  .contrib-prop-section {
+    margin-bottom: 20px;
+  }
+  .contrib-prop-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .contrib-prop-title {
+    font-size: 0.78rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-muted);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .contrib-prop-note {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 3px 10px;
+  }
+  .contrib-prop-grid {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 10px;
+    align-items: stretch;
+  }
+  @media (max-width: 1199.98px) {
+    .contrib-prop-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+  @media (max-width: 767.98px) {
+    .contrib-prop-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  .contrib-prop-card {
+    position: relative;
+    background: var(--bg-card, #ffffff);
+    border: 1px solid var(--border, #E2E8F0);
+    border-radius: 12px;
+    box-shadow: 0 1px 3px rgba(10, 22, 40, 0.04);
+    padding: 12px 12px 13px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    overflow: hidden;
+    min-width: 0;
+  }
+  .contrib-prop-card::after {
+    content: '';
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: 3px;
+    pointer-events: none;
+  }
+  .contrib-prop-card.is-total::after {
+    background: linear-gradient(90deg, #F59E0B 0%, #F59E0B 33.3%, #10B981 33.3%, #10B981 66.6%, #0284C7 66.6%, #0284C7 100%);
+  }
+  .contrib-prop-card.is-pending::after   { background: #F59E0B; }
+  .contrib-prop-card.is-approved::after  { background: #10B981; }
+  .contrib-prop-card.is-returned::after  { background: #F59E0B; }
+  .contrib-prop-card.is-rejected::after  { background: #DC2626; }
+  .contrib-prop-card.is-completed::after { background: #0284C7; }
+  .contrib-prop-icon {
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 8px;
+    flex-shrink: 0;
+  }
+  .contrib-prop-icon svg {
+    width: 15px;
+    height: 15px;
+  }
+  .contrib-prop-card.is-total .contrib-prop-icon     { background: rgba(2, 132, 199, 0.12); color: #0284C7; }
+  .contrib-prop-card.is-pending .contrib-prop-icon   { background: rgba(245, 158, 11, 0.14); color: #D97706; }
+  .contrib-prop-card.is-approved .contrib-prop-icon  { background: rgba(16, 185, 129, 0.14); color: #059669; }
+  .contrib-prop-card.is-returned .contrib-prop-icon  { background: rgba(245, 158, 11, 0.14); color: #D97706; }
+  .contrib-prop-card.is-rejected .contrib-prop-icon  { background: rgba(220, 38, 38, 0.12); color: #DC2626; }
+  .contrib-prop-card.is-completed .contrib-prop-icon { background: rgba(2, 132, 199, 0.12); color: #0284C7; }
+  [data-theme="dark"] .contrib-prop-card {
+    background: #0F172A;
+    border-color: rgba(255, 255, 255, 0.08);
+  }
+  [data-theme="dark"] .contrib-prop-card.is-total .contrib-prop-icon     { background: rgba(56, 189, 248, 0.15); color: #38BDF8; }
+  [data-theme="dark"] .contrib-prop-card.is-pending .contrib-prop-icon   { background: rgba(251, 191, 36, 0.18); color: #FBBF24; }
+  [data-theme="dark"] .contrib-prop-card.is-approved .contrib-prop-icon  { background: rgba(52, 211, 153, 0.15); color: #34D399; }
+  [data-theme="dark"] .contrib-prop-card.is-returned .contrib-prop-icon  { background: rgba(251, 191, 36, 0.18); color: #FBBF24; }
+  [data-theme="dark"] .contrib-prop-card.is-rejected .contrib-prop-icon  { background: rgba(239, 68, 68, 0.18); color: #F87171; }
+  [data-theme="dark"] .contrib-prop-card.is-completed .contrib-prop-icon { background: rgba(56, 189, 248, 0.15); color: #38BDF8; }
+  .contrib-prop-meta {
+    font-size: 0.65rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-bottom: 3px;
+    line-height: 1.2;
+  }
+  .contrib-prop-val {
+    font-size: 1.55rem;
+    font-weight: 800;
+    line-height: 1.1;
+    color: var(--text-main);
+    letter-spacing: -0.02em;
+    margin-bottom: 2px;
+  }
+  .contrib-prop-label {
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    line-height: 1.25;
+    width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .tasks-table-card {
     background: var(--bg-card);
@@ -376,7 +540,7 @@ $allActivitiesBase = $allActivitiesBase ?? (BASE_URL . '/' . $role . '/activitie
     justify-content: flex-end;
     gap: 6px;
   }
-  /* ── Filter Bar Styling ── */
+  /* Filter Bar Styling */
   .filter-card {
     background: var(--bg-card);
     border: 1px solid var(--border);
@@ -464,6 +628,113 @@ $allActivitiesBase = $allActivitiesBase ?? (BASE_URL . '/' . $role . '/activitie
   </header>
   <div class="content">
 
+    <?php if ($isPH && $facultyFilter > 0):
+      $filteredFacLabel = $selectedFacultyInfo ? $selectedFacultyInfo['name'] : ('Faculty #' . $facultyFilter);
+      $filteredFacDept  = !empty($selectedFacultyInfo['department']) ? (' (' . $selectedFacultyInfo['department'] . ')') : '';
+      $clearFacultyHref = 'tasks.php' . ($currentView !== 'all' ? '?view=' . urlencode($currentView) : '');
+    ?>
+      <div id="activeFacultyTaskFilterBanner" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; padding:12px 16px; margin-bottom:18px; border-radius:10px; background:rgba(2, 132, 199, 0.08); border:1px solid rgba(2, 132, 199, 0.35);">
+        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+          <span style="font-size:1.15rem;">👤</span>
+          <div>
+            <div style="font-size:0.74rem; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:#0284c7;">
+              Filtered Faculty Assignments
+            </div>
+            <div style="font-size:0.95rem; font-weight:700; color:var(--text-main);">
+              Showing tasks assigned to: <span><?= htmlspecialchars($filteredFacLabel . $filteredFacDept) ?></span>
+            </div>
+          </div>
+        </div>
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+          <a href="<?= BASE_URL ?>/program_head/contributors.php" class="btn btn-outline btn-sm" style="text-decoration:none; font-weight:600;">
+            &larr; Faculty Contributors
+          </a>
+          <a href="<?= htmlspecialchars($clearFacultyHref) ?>" id="clearFacultyFilterBtn" class="btn btn-primary btn-sm" style="text-decoration:none; font-weight:600;">
+            ✕ Show All Faculty Tasks
+          </a>
+        </div>
+      </div>
+    <?php endif; ?>
+
+    <?php if ($isPH && $facultyFilter > 0 && is_array($facultyProposalBreakdown)):
+      $propCards = [
+          [
+              'cls'   => 'is-total',
+              'meta'  => 'ALL TIME',
+              'val'   => (int)$facultyProposalBreakdown['total'],
+              'label' => 'Created Proposals',
+              'icon'  => '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>',
+          ],
+          [
+              'cls'   => 'is-pending',
+              'meta'  => 'IN REVIEW',
+              'val'   => (int)$facultyProposalBreakdown['pending'],
+              'label' => 'Pending Review',
+              'icon'  => '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>',
+          ],
+          [
+              'cls'   => 'is-approved',
+              'meta'  => 'READY',
+              'val'   => (int)$facultyProposalBreakdown['approved'],
+              'label' => 'Approved',
+              'icon'  => '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>',
+          ],
+          [
+              'cls'   => 'is-returned',
+              'meta'  => 'RETURNED',
+              'val'   => (int)$facultyProposalBreakdown['returned'],
+              'label' => 'Returned for Revision',
+              'icon'  => '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>',
+          ],
+          [
+              'cls'   => 'is-rejected',
+              'meta'  => 'REJECTED',
+              'val'   => (int)$facultyProposalBreakdown['rejected'],
+              'label' => 'Rejected Proposals',
+              'icon'  => '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z"/>',
+          ],
+          [
+              'cls'   => 'is-completed',
+              'meta'  => 'FINISHED',
+              'val'   => (int)$facultyProposalBreakdown['completed'],
+              'label' => 'Completed',
+              'icon'  => '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z"/>',
+          ],
+      ];
+      $collabExtra = (int)($facultyProposalBreakdown['collaborated'] ?? 0);
+    ?>
+      <div class="contrib-prop-section" id="contributorProposalBreakdown">
+        <div class="contrib-prop-header">
+          <div class="contrib-prop-title">
+            <span>📋</span>
+            <span>Created Proposals Breakdown</span>
+          </div>
+          <span class="contrib-prop-note">
+            Excludes private drafts<?= $collabExtra > 0 ? ' · +' . $collabExtra . ' Collab' : '' ?>
+          </span>
+        </div>
+        <div class="contrib-prop-grid">
+          <?php foreach ($propCards as $pc): ?>
+            <div class="contrib-prop-card <?= htmlspecialchars($pc['cls']) ?>">
+              <div class="contrib-prop-icon">
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><?= $pc['icon'] ?></svg>
+              </div>
+              <div class="contrib-prop-meta"><?= htmlspecialchars($pc['meta']) ?></div>
+              <div class="contrib-prop-val"><?= $pc['val'] ?></div>
+              <div class="contrib-prop-label" title="<?= htmlspecialchars($pc['label']) ?>"><?= htmlspecialchars($pc['label']) ?></div>
+            </div>
+          <?php endforeach; ?>
+        </div>
+      </div>
+
+      <div class="contrib-prop-header" style="margin-bottom:10px;">
+        <div class="contrib-prop-title">
+          <span>🧩</span>
+          <span>Assigned Tasks Summary</span>
+        </div>
+      </div>
+    <?php endif; ?>
+
     <!-- Metric Cards -->
     <div class="task-metric-grid">
       <div class="task-metric-card">
@@ -485,15 +756,26 @@ $allActivitiesBase = $allActivitiesBase ?? (BASE_URL . '/' . $role . '/activitie
     </div>
 
     <!-- View Switcher Tabs & Count -->
+    <?php
+      $buildTaskTabHref = static function (string $viewMode) use ($facultyFilter, $activityFilter, $statusFilter, $timingFilter, $searchFilter): string {
+          $qp = ['view' => $viewMode];
+          if ($facultyFilter > 0) $qp['faculty_id'] = $facultyFilter;
+          if ($activityFilter > 0) $qp['activity_id'] = $activityFilter;
+          if ($statusFilter !== '') $qp['status'] = $statusFilter;
+          if ($timingFilter !== '') $qp['timing'] = $timingFilter;
+          if ($searchFilter !== '') $qp['q'] = $searchFilter;
+          return '?' . htmlspecialchars(http_build_query($qp), ENT_QUOTES);
+      };
+    ?>
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:10px;">
       <div class="task-view-switcher" role="tablist" aria-label="Task View Modes" style="display:inline-flex;align-items:center;gap:6px;background:var(--bg-card);border:1px solid var(--border);padding:4px;border-radius:8px;">
-        <a href="?view=gantt" id="btnViewGantt" class="btn <?= $currentView === 'gantt' ? 'btn-primary' : 'btn-outline' ?> btn-sm" role="tab" aria-selected="<?= $currentView === 'gantt' ? 'true' : 'false' ?>" style="display:inline-flex;align-items:center;gap:4px;border-radius:6px;text-decoration:none;font-size:0.82rem;font-weight:600;">
+        <a href="<?= $buildTaskTabHref('gantt') ?>" id="btnViewGantt" class="btn <?= $currentView === 'gantt' ? 'btn-primary' : 'btn-outline' ?> btn-sm" role="tab" aria-selected="<?= $currentView === 'gantt' ? 'true' : 'false' ?>" style="display:inline-flex;align-items:center;gap:4px;border-radius:6px;text-decoration:none;font-size:0.82rem;font-weight:600;">
           <span>📊</span> Gantt Timeline
         </a>
-        <a href="?view=table" id="btnViewTable" class="btn <?= $currentView === 'table' ? 'btn-primary' : 'btn-outline' ?> btn-sm" role="tab" aria-selected="<?= $currentView === 'table' ? 'true' : 'false' ?>" style="display:inline-flex;align-items:center;gap:4px;border-radius:6px;text-decoration:none;font-size:0.82rem;font-weight:600;">
+        <a href="<?= $buildTaskTabHref('table') ?>" id="btnViewTable" class="btn <?= $currentView === 'table' ? 'btn-primary' : 'btn-outline' ?> btn-sm" role="tab" aria-selected="<?= $currentView === 'table' ? 'true' : 'false' ?>" style="display:inline-flex;align-items:center;gap:4px;border-radius:6px;text-decoration:none;font-size:0.82rem;font-weight:600;">
           <span>📋</span> Task Records Table
         </a>
-        <a href="?view=all" id="btnViewAll" class="btn <?= $currentView === 'all' ? 'btn-primary' : 'btn-outline' ?> btn-sm" role="tab" aria-selected="<?= $currentView === 'all' ? 'true' : 'false' ?>" style="display:inline-flex;align-items:center;gap:4px;border-radius:6px;text-decoration:none;font-size:0.82rem;font-weight:600;">
+        <a href="<?= $buildTaskTabHref('all') ?>" id="btnViewAll" class="btn <?= $currentView === 'all' ? 'btn-primary' : 'btn-outline' ?> btn-sm" role="tab" aria-selected="<?= $currentView === 'all' ? 'true' : 'false' ?>" style="display:inline-flex;align-items:center;gap:4px;border-radius:6px;text-decoration:none;font-size:0.82rem;font-weight:600;">
           <span>🔀</span> All Views
         </a>
       </div>
@@ -506,6 +788,20 @@ $allActivitiesBase = $allActivitiesBase ?? (BASE_URL . '/' . $role . '/activitie
     <div class="filter-card">
       <form method="GET" class="filter-grid" id="myTasksFilterForm">
         <input type="hidden" name="view" id="filterViewMode" value="<?= htmlspecialchars($currentView) ?>">
+
+        <?php if ($isPH && !empty($deptFacultyOptions)): ?>
+          <div class="filter-group">
+            <label for="filterFaculty">Faculty Member</label>
+            <select name="faculty_id" id="filterFaculty" onchange="this.form.submit()">
+              <option value="">All Faculty Members (<?= count($deptFacultyOptions) ?>)</option>
+              <?php foreach ($deptFacultyOptions as $fOpt): ?>
+                <option value="<?= (int)$fOpt['id'] ?>" <?= $facultyFilter === (int)$fOpt['id'] ? 'selected' : '' ?>>
+                  <?= htmlspecialchars($fOpt['name']) ?>
+                </option>
+              <?php endforeach; ?>
+            </select>
+          </div>
+        <?php endif; ?>
 
         <?php if (!empty($activitiesList)): ?>
           <div class="filter-group">
@@ -548,7 +844,7 @@ $allActivitiesBase = $allActivitiesBase ?? (BASE_URL . '/' . $role . '/activitie
           <div style="display:flex;gap:8px;align-items:center;">
             <input type="text" name="q" id="filterSearch" placeholder="Type keyword to filter..." value="<?= htmlspecialchars($searchFilter) ?>" style="flex:1;">
             <button type="submit" class="btn btn-primary btn-sm" style="white-space:nowrap;padding:0 18px;height:38px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;font-weight:600;">Filter</button>
-            <?php if ($searchFilter !== '' || $statusFilter !== '' || $timingFilter !== '' || $activityFilter > 0): ?>
+            <?php if ($searchFilter !== '' || $statusFilter !== '' || $timingFilter !== '' || $activityFilter > 0 || $facultyFilter > 0): ?>
               <a href="tasks.php<?= $currentView !== 'all' ? '?view=' . urlencode($currentView) : '' ?>" class="btn btn-outline btn-sm" style="white-space:nowrap;padding:0 14px;height:38px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;font-weight:600;">Reset</a>
             <?php endif; ?>
           </div>
@@ -556,14 +852,19 @@ $allActivitiesBase = $allActivitiesBase ?? (BASE_URL . '/' . $role . '/activitie
       </form>
     </div>
 
-    <!-- ── Task Timeline (Gantt Visualization) ── -->
+    <!-- Task Timeline (Gantt Visualization) -->
     <?php
     $ganttTasks = $tasks;
+    $ganttSubtitle = $isPH
+        ? (($facultyFilter > 0 && $selectedFacultyInfo)
+            ? ('Assigned Tasks — ' . $selectedFacultyInfo['name'])
+            : ('Department Activity Timeline — ' . ($userDept ?: 'Department')))
+        : 'Personal Assigned Tasks Timeline';
     $ganttOptions = [
         'title'                 => 'Task Timeline (Gantt Visualization)',
-        'subtitle'              => $isPH ? ('Department Activity Timeline — ' . ($userDept ?: 'Department')) : 'Personal Assigned Tasks Timeline',
+        'subtitle'              => $ganttSubtitle,
         'viewActivityBase'      => $viewActivityBase,
-        'emptyMessage'          => ($searchFilter !== '' || $statusFilter !== '' || $timingFilter !== '' || $activityFilter > 0) ? 'No task assignments matching the current filter criteria.' : ($isPH ? 'No department task assignments found.' : 'You currently have no tasks assigned to you across any activity proposals.'),
+        'emptyMessage'          => ($searchFilter !== '' || $statusFilter !== '' || $timingFilter !== '' || $activityFilter > 0 || $facultyFilter > 0) ? 'No task assignments matching the current filter criteria.' : ($isPH ? 'No department task assignments found.' : 'You currently have no tasks assigned to you across any activity proposals.'),
         'showNotice'            => true,
         'canManageDeliverables' => true,
         'currentView'           => $currentView
@@ -578,7 +879,7 @@ $allActivitiesBase = $allActivitiesBase ?? (BASE_URL . '/' . $role . '/activitie
           <div style="font-size: 2.6rem; margin-bottom: 10px;">📋</div>
           <h3 style="font-size: 1.15rem; margin-bottom: 6px; color: var(--text-main);">No Assigned Tasks Found</h3>
           <p style="color: var(--text-muted); font-size: 0.88rem; max-width: 440px; margin: 0 auto 16px;">
-            <?= ($searchFilter !== '' || $statusFilter !== '') ? 'No assigned tasks match your current filter criteria.' : 'You currently have no tasks assigned to you across any activity proposals.' ?>
+            <?= ($searchFilter !== '' || $statusFilter !== '' || $timingFilter !== '' || $activityFilter > 0 || $facultyFilter > 0) ? 'No assigned tasks match your current filter criteria.' : 'You currently have no tasks assigned to you across any activity proposals.' ?>
           </p>
           <a href="<?= htmlspecialchars($allActivitiesBase) ?>" class="btn btn-outline btn-sm">View Activities</a>
         </div>
@@ -597,9 +898,17 @@ $allActivitiesBase = $allActivitiesBase ?? (BASE_URL . '/' . $role . '/activitie
               </tr>
             </thead>
             <tbody>
-              <?php foreach ($tasks as $t): 
-                $tTitle = $t['task_title'] ?: ($t['assigned_task'] ?: 'Untitled Task');
-                $tDesc  = $t['task_description'] ?: ($t['contribution_desc'] ?: '');
+              <?php
+                // When filtering by a specific faculty member, show all their matching rows on one table
+                // so visible rows strictly match the top "Total Assigned" / "tasks listed" summary count.
+                $mtTotalTasks = count($tasks);
+                $mtPerPage = ($isPH && $facultyFilter > 0) ? max(10, $mtTotalTasks) : 10;
+                $mtTotalPages = max(1, (int)ceil($mtTotalTasks / $mtPerPage));
+                $mtPage = max(1, min((int)($_GET['page'] ?? 1), $mtTotalPages));
+                $paginatedMyTasks = array_slice($tasks, ($mtPage - 1) * $mtPerPage, $mtPerPage);
+                foreach ($paginatedMyTasks as $t): 
+                $tTitle = ($t['task_title'] ?? '') ?: ($t['assigned_task'] ?? 'Untitled Task');
+                $tDesc  = ($t['task_description'] ?? '') ?: ($t['contribution_desc'] ?? '');
                 $tDue   = !empty($t['due_date']) ? date('M j, Y', strtotime($t['due_date'])) : 'No deadline';
                 $timing = calculateTaskTiming($t['status'], $t['due_date'] ?? null);
                 $pct    = max(0, min(100, (int)($t['completion_pct'] ?? 0)));
@@ -679,13 +988,14 @@ $allActivitiesBase = $allActivitiesBase ?? (BASE_URL . '/' . $role . '/activitie
             </tbody>
           </table>
         </div>
+        <?= function_exists('renderTaskPaginationBar') ? renderTaskPaginationBar($mtTotalTasks, $mtPage, $mtPerPage, $_GET) : '' ?>
       <?php endif; ?>
     </div>
 
   </div>
 </div>
 
-<!-- ── Deliverables & Progress Modal ── -->
+<!-- Deliverables & Progress Modal -->
 <div id="deliverablesModal" style="display:none;position:fixed;top:0;left:0;width:100vw;height:100vh;background:rgba(15,23,42,0.6);z-index:9999;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;">
   <div style="background:var(--bg-card);border-radius:14px;border:1px solid var(--border);box-shadow:var(--shadow-lg);width:100%;max-width:560px;max-height:90vh;display:flex;flex-direction:column;overflow:hidden;">
     <div style="display:flex;align-items:center;justify-content:space-between;padding:16px 20px;border-bottom:1px solid var(--border);">
@@ -871,7 +1181,7 @@ $allActivitiesBase = $allActivitiesBase ?? (BASE_URL . '/' . $role . '/activitie
     if (e.target.id === 'deliverablesModal') closeDeliverablesModal();
   });
 
-  // ── Switch Task View Modes (Gantt, Table, All) ──
+  // Switch Task View Modes (Gantt, Table, All)
   function switchTaskView(viewMode, ev, shouldScroll = false) {
     if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
 

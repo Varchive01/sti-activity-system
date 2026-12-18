@@ -1,9 +1,9 @@
-    // ════════════════════════════════════════════════════════
-    //  FLOOR PLAN DRAWING ENGINE (Max 3 Floors: Ground, 2nd, 3rd)
-    // ════════════════════════════════════════════════════════
+    // FLOOR PLAN DRAWING ENGINE (Max 3 Floors: Ground, 2nd, 3rd)
     (function() {
-      const CANVAS_W = 720;
-      const CANVAS_H = 480;
+      const BASE_CANVAS_W = 720;
+      const BASE_CANVAS_H = 480;
+      let CANVAS_W = BASE_CANVAS_W;
+      let CANVAS_H = BASE_CANVAS_H;
       const GRID = 20;
 
       // Strict 3-floor definition: Ground Floor, 2nd Floor, 3rd Floor
@@ -22,6 +22,7 @@
 
       let history = [];
       let redoStack = [];
+      let isApplyingRemoteFloorPlan = false;
       let isDrawing = false;
       let drawStart = {
         x: 0,
@@ -41,7 +42,7 @@
       };
       let activeFloor = 'ground';
 
-      // ── Konva init ───────────────────────────────────────
+      // Konva init
       const stage = new Konva.Stage({
         container: 'fpStageDiv',
         width: CANVAS_W,
@@ -62,32 +63,59 @@
       });
       trLayer.add(tr);
 
-      // ── Grid overlay ─────────────────────────────────────
+      // Grid overlay
       const gridCanvas = document.getElementById('fpGridCanvas');
       const gCtx = gridCanvas ? gridCanvas.getContext('2d') : null;
 
+      function getContentBounds() {
+        const children = mainLayer ? mainLayer.getChildren() : [];
+        if (!children || children.length === 0) {
+          return { minX: 0, minY: 0, maxX: BASE_CANVAS_W, maxY: BASE_CANVAS_H, empty: true };
+        }
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        children.forEach(node => {
+          try {
+            const r = node.getClientRect({ relativeTo: mainLayer });
+            if (r && (r.width > 0 || r.height > 0)) {
+              minX = Math.min(minX, r.x);
+              minY = Math.min(minY, r.y);
+              maxX = Math.max(maxX, r.x + r.width);
+              maxY = Math.max(maxY, r.y + r.height);
+            }
+          } catch (e) {}
+        });
+        if (!isFinite(maxX) || maxX <= 0) {
+          return { minX: 0, minY: 0, maxX: BASE_CANVAS_W, maxY: BASE_CANVAS_H, empty: true };
+        }
+        return { minX, minY, maxX, maxY, empty: false };
+      }
+
       function drawGrid() {
         if (!gridCanvas || !gCtx) return;
-        const sc = stage.scaleX();
-        const stageX = stage.x();
-        const stageY = stage.y();
-        const W = CANVAS_W * sc,
-          H = CANVAS_H * sc;
+        const sc = stage.scaleX() || 1;
+        const stageX = stage.x() || 0;
+        const stageY = stage.y() || 0;
+        const W = Math.max(1, Math.round(stage.width() || CANVAS_W * sc));
+        const H = Math.max(1, Math.round(stage.height() || CANVAS_H * sc));
         gridCanvas.width = W;
         gridCanvas.height = H;
-        gridCanvas.style.transform = `translate(${stageX}px, ${stageY}px)`;
+        gridCanvas.style.width = W + 'px';
+        gridCanvas.style.height = H + 'px';
+        gridCanvas.style.transform = 'none';
         gCtx.clearRect(0, 0, W, H);
         if (!gridOn) return;
         gCtx.strokeStyle = '#e5e7eb';
         gCtx.lineWidth = 0.5;
-        const step = GRID * sc;
-        for (let x = 0; x <= W; x += step) {
+        const step = Math.max(4, GRID * sc);
+        const startX = ((stageX % step) + step) % step;
+        const startY = ((stageY % step) + step) % step;
+        for (let x = startX; x <= W; x += step) {
           gCtx.beginPath();
           gCtx.moveTo(x, 0);
           gCtx.lineTo(x, H);
           gCtx.stroke();
         }
-        for (let y = 0; y <= H; y += step) {
+        for (let y = startY; y <= H; y += step) {
           gCtx.beginPath();
           gCtx.moveTo(0, y);
           gCtx.lineTo(W, y);
@@ -95,7 +123,7 @@
         }
       }
 
-      // ── Coordinate Mapping (Transforms screen pointer to virtual canvas coordinates) ──
+      // Coordinate Mapping (Transforms screen pointer to virtual canvas coordinates)
       function getStageVirtualPointerPosition() {
         const pos = stage.getPointerPosition();
         if (!pos) return null;
@@ -104,7 +132,7 @@
         return transform.point(pos);
       }
 
-      // ── Fit-to-screen scale & Zoom helper ──
+      // Fit-to-screen scale & Zoom helper
       function updateZoomLabel() {
         const btnReset = document.getElementById('fpZoomReset');
         if (btnReset) {
@@ -117,37 +145,24 @@
         const stageContainer = document.getElementById('fpStageContainer');
         if (!stageContainer) return 1;
 
-        // Container client width (or parent card body client width)
-        const containerW = stageContainer.clientWidth || (stageContainer.parentElement ? stageContainer.parentElement.clientWidth : 0) || window.innerWidth;
-        if (!containerW) return 1;
+        const containerW = Math.floor(stageContainer.clientWidth || (stageContainer.parentElement ? stageContainer.parentElement.clientWidth : 0) || 0);
+        if (containerW < 100) return stage.scaleX() || 1;
 
-        const isMobile = window.innerWidth <= 768;
+        const bounds = getContentBounds();
+        const neededW = Math.max(BASE_CANVAS_W, bounds.empty ? BASE_CANVAS_W : Math.ceil(bounds.maxX + 20));
+        const neededH = Math.max(BASE_CANVAS_H, bounds.empty ? BASE_CANVAS_H : Math.ceil(bounds.maxY + 20));
+        const isMobile = window.innerWidth <= 900;
 
-        if (isMobile || force || containerW < CANVAS_W) {
-          // Calculate fit-to-screen scale: containerWidth / canvasWidth
-          // Maintain a 4px safety padding to prevent edge border clipping
-          const targetW = Math.max(containerW - 8, 260);
-          const fitScale = Math.min(1, targetW / CANVAS_W);
-
-          stage.scale({ x: fitScale, y: fitScale });
-          stage.position({ x: 0, y: 0 });
-          stage.batchDraw();
-
-          const scaledH = Math.round(CANVAS_H * fitScale);
-          stageContainer.style.height = scaledH + 'px';
-          const stageDiv = document.getElementById('fpStageDiv');
-          if (stageDiv) {
-            stageDiv.style.width = Math.round(CANVAS_W * fitScale) + 'px';
-            stageDiv.style.height = scaledH + 'px';
-          }
-
-          drawGrid();
-          updateZoomLabel();
-          return fitScale;
-        } else {
+        if (!isMobile && containerW >= neededW) {
+          // Desktop / wide view: expand stage & grid edge-to-edge cleanly without distortion
+          CANVAS_W = containerW;
+          CANVAS_H = neededH;
+          stage.width(CANVAS_W);
+          stage.height(CANVAS_H);
           stage.scale({ x: 1, y: 1 });
           stage.position({ x: 0, y: 0 });
           stage.batchDraw();
+
           stageContainer.style.height = CANVAS_H + 'px';
           const stageDiv = document.getElementById('fpStageDiv');
           if (stageDiv) {
@@ -157,6 +172,30 @@
           drawGrid();
           updateZoomLabel();
           return 1;
+        } else {
+          // Mobile / tablet / narrow container: scale uniformly without horizontal overflow or distortion
+          CANVAS_W = neededW;
+          CANVAS_H = neededH;
+          const targetW = Math.max(containerW, 240);
+          const fitScale = Math.min(1, targetW / CANVAS_W);
+          const scaledW = Math.round(CANVAS_W * fitScale);
+          const scaledH = Math.round(CANVAS_H * fitScale);
+
+          stage.width(scaledW);
+          stage.height(scaledH);
+          stage.scale({ x: fitScale, y: fitScale });
+          stage.position({ x: 0, y: 0 });
+          stage.batchDraw();
+
+          stageContainer.style.height = scaledH + 'px';
+          const stageDiv = document.getElementById('fpStageDiv');
+          if (stageDiv) {
+            stageDiv.style.width = scaledW + 'px';
+            stageDiv.style.height = scaledH + 'px';
+          }
+          drawGrid();
+          updateZoomLabel();
+          return fitScale;
         }
       }
 
@@ -172,7 +211,7 @@
       }
       drawGrid();
 
-      // ── Snap ─────────────────────────────────────────────
+      // Snap
       function snap(v) {
         return Math.round(v / GRID) * GRID;
       }
@@ -187,7 +226,7 @@
         };
       }
 
-      // ── Tool palette ─────────────────────────────────────
+      // Tool palette
       document.querySelectorAll('.fp-tool-btn').forEach(btn => {
         btn.addEventListener('click', () => {
           const tool = btn.dataset.tool;
@@ -223,7 +262,7 @@
         } [t] || '';
       }
 
-      // ── Color / stroke toolbar ────────────────────────────
+      // Color / stroke toolbar
       document.querySelectorAll('.fp-color-btn').forEach(btn => {
         btn.addEventListener('click', () => {
           fillColor = btn.dataset.color;
@@ -259,7 +298,7 @@
         saveToHidden();
       }
 
-      // ── Drawing interactions ──────────────────────────────
+      // Drawing interactions
       stage.on('mousedown touchstart', async e => {
         if (activeTool === 'select') return;
         if (e.target !== stage && e.target.getLayer() !== ghostLayer) return;
@@ -402,7 +441,7 @@
         if (e.target === stage) deselect();
       });
 
-      // ── Ghost preview factory ─────────────────────────────
+      // Ghost preview factory
       function buildGhost(tool, pt) {
         const cfg = {
           fill: 'rgba(59,130,246,0.12)',
@@ -438,7 +477,7 @@
         return null;
       }
 
-      // ── Presets ───────────────────────────────────────────
+      // Presets
       const PRESETS = {
         stage: {
           label: 'Stage',
@@ -468,8 +507,8 @@
           label: 'Exit',
           fill: '#fce7f3',
           stroke: '#db2777',
-          w: 40,
-          h: 12,
+          w: 72,
+          h: 26,
           shape: 'rect'
         },
         restroom: {
@@ -519,10 +558,12 @@
         }
 
         const lbl = new Konva.Text({
-          x: 0,
-          y: p.h / 2 - 7,
-          width: p.w,
+          x: 3,
+          y: 0,
+          width: Math.max(12, p.w - 6),
+          height: p.h,
           align: 'center',
+          verticalAlign: 'middle',
           text: p.label,
           fontSize: 11,
           fontFamily: "'Plus Jakarta Sans', sans-serif",
@@ -532,11 +573,59 @@
 
         group.add(body);
         group.add(lbl);
+        fitGroupText(group, 11);
         addShape(group);
         setStatus(`${p.label} placed on ${floorData[activeFloor]?.name || 'active floor'}. Drag to position it.`);
       }
 
-      // ── Add shape & wire events ───────────────────────────
+      function fitGroupText(group, maxFont) {
+        if (!group || group.getClassName() !== 'Group') return;
+        const innerShape = group.findOne('Rect') || group.findOne('Ellipse');
+        const innerText = group.findOne('Text');
+        if (!innerShape || !innerText) return;
+
+        const boxW = innerShape.getClassName() === 'Ellipse' ? innerShape.radiusX() * 2 : innerShape.width();
+        const boxH = innerShape.getClassName() === 'Ellipse' ? innerShape.radiusY() * 2 : innerShape.height();
+        if (!boxW || !boxH) return;
+
+        const padX = Math.min(4, Math.max(2, Math.floor(boxW * 0.06)));
+        const availW = Math.max(10, boxW - padX * 2);
+        const availH = Math.max(10, boxH - 2);
+        const baseFs = maxFont || parseFloat(innerText.getAttr('fpBaseFontSize')) || innerText.fontSize() || 11;
+        innerText.setAttr('fpBaseFontSize', baseFs);
+
+        innerText.x(padX);
+        innerText.width(availW);
+        innerText.align('center');
+        innerText.verticalAlign('middle');
+        innerText.wrap('word');
+
+        let fs = Math.min(baseFs, Math.max(7.5, availH * 0.65));
+        innerText.height('auto');
+        while (fs > 7) {
+          innerText.fontSize(fs);
+          const textH = innerText.getTextHeight ? innerText.height() : innerText.height();
+          const lineFits = textH <= availH;
+          // Ensure individual longest word doesn't split awkwardly when horizontal space suffices
+          const words = (innerText.text() || '').split(/\s+/).filter(Boolean);
+          let longestWordW = 0;
+          words.forEach(w => {
+            if (typeof innerText.measureSize === 'function') {
+              const m = innerText.measureSize(w);
+              if (m && m.width > longestWordW) longestWordW = m.width;
+            }
+          });
+          if (lineFits && (longestWordW === 0 || longestWordW <= availW)) {
+            break;
+          }
+          fs -= 0.5;
+        }
+        innerText.fontSize(fs);
+        innerText.y(0);
+        innerText.height(boxH);
+      }
+
+      // Add shape & wire events
       function addShape(node) {
         mainLayer.add(node);
         mainLayer.batchDraw();
@@ -549,6 +638,9 @@
 
       function wireShape(node) {
         const cls = node.getClassName();
+        if (cls === 'Group') {
+          fitGroupText(node);
+        }
         if (cls === 'Line' || cls === 'Arrow') {
           const sw = node.strokeWidth() || 2;
           node.hitStrokeWidth(Math.max(sw + 14, 18));
@@ -580,6 +672,7 @@
                 : prompt('Edit label:', innerText.text());
               if (nv !== null) {
                 innerText.text(nv);
+                fitGroupText(node);
                 mainLayer.batchDraw();
                 saveHistory();
                 saveToHidden();
@@ -621,7 +714,7 @@
         setStatus(`Deleted shape from ${floorData[activeFloor]?.name}.`);
       }
 
-      // ── Props panel ───────────────────────────────────────
+      // Props panel
       function updateProps(node) {
         const cls = node.getClassName();
         const rotEl = document.getElementById('propRot');
@@ -684,6 +777,7 @@
             const innerText = selectedNode.findOne('Text');
             if (innerText) {
               innerText.text(e.target.value);
+              fitGroupText(selectedNode);
               mainLayer.batchDraw();
               saveHistory();
               saveToHidden();
@@ -698,7 +792,20 @@
           el.addEventListener('change', e => {
             if (!selectedNode) return;
             const v = parseInt(e.target.value);
-            if (id === 'propW') {
+            if (!v || v < 10) return;
+            if (selectedNode.getClassName() === 'Group') {
+              const innerShape = selectedNode.findOne('Rect') || selectedNode.findOne('Ellipse');
+              if (innerShape) {
+                if (id === 'propW') {
+                  if (typeof innerShape.width === 'function') innerShape.width(v);
+                  if (typeof innerShape.radiusX === 'function') { innerShape.radiusX(v / 2); innerShape.x(v / 2); }
+                } else {
+                  if (typeof innerShape.height === 'function') innerShape.height(v);
+                  if (typeof innerShape.radiusY === 'function') { innerShape.radiusY(v / 2); innerShape.y(v / 2); }
+                }
+                fitGroupText(selectedNode);
+              }
+            } else if (id === 'propW') {
               if (typeof selectedNode.width === 'function') selectedNode.width(v);
               if (typeof selectedNode.radiusX === 'function') selectedNode.radiusX(v / 2);
             } else {
@@ -738,7 +845,7 @@
         });
       }
 
-      // ── Toolbar buttons ───────────────────────────────────
+      // Toolbar buttons
       const btnClear = document.getElementById('fpClear');
       if (btnClear) {
         btnClear.addEventListener('click', async () => {
@@ -802,26 +909,11 @@
       const btnZoomReset = document.getElementById('fpZoomReset');
       if (btnZoomReset) {
         btnZoomReset.addEventListener('click', () => {
-          if (window.innerWidth <= 768) {
-            applyFitToScreen(true);
-          } else {
-            stage.scale({ x: 1, y: 1 });
-            stage.position({ x: 0, y: 0 });
-            stage.batchDraw();
-            const stageContainer = document.getElementById('fpStageContainer');
-            if (stageContainer) stageContainer.style.height = CANVAS_H + 'px';
-            const stageDiv = document.getElementById('fpStageDiv');
-            if (stageDiv) {
-              stageDiv.style.width = CANVAS_W + 'px';
-              stageDiv.style.height = CANVAS_H + 'px';
-            }
-            drawGrid();
-            updateZoomLabel();
-          }
+          applyFitToScreen(true);
         });
       }
 
-      // ── Touch Panning & Multi-Touch Gestures ─────────────
+      // Touch Panning & Multi-Touch Gestures
       let touchLastDist = 0;
       let touchLastCenter = null;
 
@@ -884,7 +976,7 @@
         touchLastCenter = null;
       });
 
-      // ── Keyboard shortcuts ───────────────────────────────
+      // Keyboard shortcuts
       document.addEventListener('keydown', e => {
         if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
         if ((e.key === 'Delete' || e.key === 'Backspace') && selectedNode) deleteSelected();
@@ -898,7 +990,7 @@
         }
       });
 
-      // ── History (per active floor) ─────────────────────────
+      // History (per active floor)
       function saveHistory() {
         history.push(mainLayer.toJSON());
         if (history.length > 50) history.shift();
@@ -957,7 +1049,7 @@
         saveToHidden();
       }
 
-      // ── Multi-Floor State Machine (1 to 3 Floors Max) ──────
+      // Multi-Floor State Machine (1 to 3 Floors Max)
       function serializeNode(n) {
         // Use native Konva JSON serialization to preserve all children of Groups (presets) & shapes
         try {
@@ -1019,6 +1111,7 @@
         mainLayer.batchDraw();
         trLayer.batchDraw();
         if (ghostLayer) ghostLayer.batchDraw();
+        applyFitToScreen(true);
 
         // 5. Restore history & redoStack
         history = (target && target.history && target.history.length > 0) ? [...target.history] : [mainLayer.toJSON()];
@@ -1227,61 +1320,66 @@
         }
       }
 
-      // ── Floor Snapshot & Rendering Utilities ──────────────
-      function captureFloorImage(floorKey) {
-        if (floorKey === activeFloor) {
-          const prevNodes = tr.nodes();
-          tr.nodes([]);
-          trLayer.batchDraw();
-
-          const prevScale = { x: stage.scaleX(), y: stage.scaleY() };
-          const prevPos = { x: stage.x(), y: stage.y() };
-
-          // Reset scale & position temporarily to capture full resolution 720x480 snapshot
-          stage.scale({ x: 1, y: 1 });
-          stage.position({ x: 0, y: 0 });
-          stage.batchDraw();
-
-          let dataUrl = '';
+      function getExportDimensionsForShapes(shapes) {
+        let maxX = BASE_CANVAS_W;
+        let maxY = BASE_CANVAS_H;
+        (shapes || []).forEach(s => {
           try {
-            dataUrl = stage.toDataURL({ x: 0, y: 0, width: CANVAS_W, height: CANVAS_H, pixelRatio: 1 });
-          } catch(e) {}
+            const attrs = s && s.attrs ? s.attrs : {};
+            const gx = parseFloat(attrs.x || 0);
+            const gy = parseFloat(attrs.y || 0);
+            let sw = parseFloat(attrs.width || 0);
+            let sh = parseFloat(attrs.height || 0);
+            if ((!sw || !sh) && Array.isArray(s.children)) {
+              s.children.forEach(ch => {
+                const ca = ch && ch.attrs ? ch.attrs : {};
+                if (ca.width) sw = Math.max(sw, parseFloat(ca.width));
+                if (ca.height) sh = Math.max(sh, parseFloat(ca.height));
+                if (ca.radiusX) sw = Math.max(sw, parseFloat(ca.radiusX) * 2);
+                if (ca.radiusY) sh = Math.max(sh, parseFloat(ca.radiusY) * 2);
+              });
+            }
+            if (Array.isArray(attrs.points)) {
+              for (let i = 0; i < attrs.points.length; i += 2) {
+                maxX = Math.max(maxX, gx + parseFloat(attrs.points[i] || 0) + 24);
+                maxY = Math.max(maxY, gy + parseFloat(attrs.points[i + 1] || 0) + 24);
+              }
+            }
+            maxX = Math.max(maxX, gx + sw + 24);
+            maxY = Math.max(maxY, gy + sh + 24);
+          } catch (e) {}
+        });
+        return {
+          w: Math.max(CANVAS_W, BASE_CANVAS_W, Math.ceil(maxX)),
+          h: Math.max(CANVAS_H, BASE_CANVAS_H, Math.ceil(maxY))
+        };
+      }
 
-          // Restore active viewport scale & position
-          stage.scale(prevScale);
-          stage.position(prevPos);
-          stage.batchDraw();
-
-          if (prevNodes.length) {
-            tr.nodes(prevNodes);
-            trLayer.batchDraw();
-          }
-          return dataUrl;
+      // Floor Snapshot & Rendering Utilities
+      function captureFloorImage(floorKey) {
+        const shapes = (floorKey === activeFloor)
+          ? mainLayer.getChildren().map(serializeNode)
+          : (floorData[floorKey]?.shapes || []);
+        if (!shapes || shapes.length === 0) {
+          return '';
         }
-        if (floorData[floorKey]?.image) {
-          return floorData[floorKey].image;
-        }
-        return renderShapesToDataUrl(floorData[floorKey]?.shapes || []);
+        // Always render via white-backed offscreen stage so hidden/collapsed Step 4 panels never export blank
+        return renderShapesToDataUrl(shapes);
       }
 
       function renderShapesToDataUrl(shapes) {
+        const exp = getExportDimensionsForShapes(shapes);
         if (!shapes || shapes.length === 0) {
-          const blank = document.createElement('canvas');
-          blank.width = CANVAS_W;
-          blank.height = CANVAS_H;
-          const bCtx = blank.getContext('2d');
-          bCtx.fillStyle = '#ffffff';
-          bCtx.fillRect(0, 0, CANVAS_W, CANVAS_H);
-          return blank.toDataURL('image/png');
+          return '';
         }
         const offContainer = document.createElement('div');
         const offStage = new Konva.Stage({
           container: offContainer,
-          width: CANVAS_W,
-          height: CANVAS_H
+          width: exp.w,
+          height: exp.h
         });
         const bgLayer = new Konva.Layer();
-        bgLayer.add(new Konva.Rect({ x: 0, y: 0, width: CANVAS_W, height: CANVAS_H, fill: '#ffffff' }));
+        bgLayer.add(new Konva.Rect({ x: 0, y: 0, width: exp.w, height: exp.h, fill: '#ffffff' }));
         offStage.add(bgLayer);
         const sLayer = new Konva.Layer();
         offStage.add(sLayer);
@@ -1299,34 +1397,24 @@
         return url;
       }
 
-      function getFloorCanvasSync(floorKey) {
-        if (floorKey === activeFloor) {
-          const prevNodes = tr.nodes();
-          tr.nodes([]);
-          trLayer.batchDraw();
-          let c = null;
-          try {
-            c = stage.toCanvas({ pixelRatio: 1 });
-          } catch(e) {}
-          if (prevNodes.length) {
-            tr.nodes(prevNodes);
-            trLayer.batchDraw();
-          }
-          return c;
-        }
+      function getFloorCanvasSync(floorKey, targetW, targetH) {
+        const expW = targetW || CANVAS_W;
+        const expH = targetH || CANVAS_H;
+        const shapes = (floorKey === activeFloor)
+          ? mainLayer.getChildren().map(serializeNode)
+          : (floorData[floorKey]?.shapes || []);
 
         const offContainer = document.createElement('div');
         const offStage = new Konva.Stage({
           container: offContainer,
-          width: CANVAS_W,
-          height: CANVAS_H
+          width: expW,
+          height: expH
         });
         const bgLayer = new Konva.Layer();
-        bgLayer.add(new Konva.Rect({ x: 0, y: 0, width: CANVAS_W, height: CANVAS_H, fill: '#ffffff' }));
+        bgLayer.add(new Konva.Rect({ x: 0, y: 0, width: expW, height: expH, fill: '#ffffff' }));
         offStage.add(bgLayer);
         const sLayer = new Konva.Layer();
         offStage.add(sLayer);
-        const shapes = floorData[floorKey]?.shapes || [];
         shapes.forEach(s => {
           try {
             sLayer.add(Konva.Node.create(s));
@@ -1341,12 +1429,22 @@
         return c;
       }
 
-      // ── Serialize to hidden inputs ────────────────────────
-      function saveToHidden() {
+      function syncFloorPreviewUi(src, visible) {
+        document.querySelectorAll('.fp-exported-preview-details, .fp-readonly-preview-wrap').forEach(wrap => {
+          wrap.style.display = visible ? '' : 'none';
+        });
+        if (visible && src) {
+          document.querySelectorAll('.floorplan-preview-img').forEach(img => {
+            img.src = src;
+          });
+        }
+      }
+
+      // Serialize to hidden inputs
+      function saveToHidden(notifySync = true) {
         // Capture active floor latest state
         if (floorData[activeFloor]) {
           floorData[activeFloor].shapes = mainLayer.getChildren().map(serializeNode);
-          floorData[activeFloor].image = captureFloorImage(activeFloor);
         }
 
         // Build clean floors structure
@@ -1357,16 +1455,33 @@
         Object.keys(floorData).forEach(key => {
           const f = floorData[key];
           const shapes = f.shapes || [];
+          if (shapes.length > 0) {
+            totalShapesAcrossFloors += shapes.length;
+            allShapes.push(...shapes);
+          }
           floorsPayload[key] = {
             name: f.name,
             shapes: shapes,
             image: f.image || ''
           };
-          if (shapes.length > 0) {
-            totalShapesAcrossFloors += shapes.length;
-            allShapes.push(...shapes);
-          }
         });
+
+        const imgInput = document.getElementById('fp-canvas-image');
+        if (totalShapesAcrossFloors > 0) {
+          if (floorData[activeFloor]) {
+            floorData[activeFloor].image = captureFloorImage(activeFloor);
+            if (floorsPayload[activeFloor]) {
+              floorsPayload[activeFloor].image = floorData[activeFloor].image;
+            }
+          }
+          updateCompositeImage();
+          if (imgInput && imgInput.value) {
+            syncFloorPreviewUi(imgInput.value, true);
+          }
+        } else {
+          if (floorData[activeFloor]) floorData[activeFloor].image = '';
+          if (imgInput) imgInput.value = '';
+        }
 
         const activeShapes = floorData[activeFloor]?.shapes || [];
         const payload = {
@@ -1379,6 +1494,9 @@
         const dataInput = document.getElementById('fp-canvas-data');
         if (dataInput) {
           dataInput.value = JSON.stringify(payload);
+          if (notifySync && !isApplyingRemoteFloorPlan) {
+            dataInput.dispatchEvent(new Event('input', { bubbles: true }));
+          }
         }
 
         // Remove invalid outline when user places a shape on any floor
@@ -1386,9 +1504,107 @@
         if (invalidWrap && totalShapesAcrossFloors > 0) {
           invalidWrap.classList.remove('fp-canvas-invalid');
         }
+      }
 
-        // Update composite image for server storage & preview synchronously
-        updateCompositeImage();
+      function applyFloorJsonState(rawJson, previewUrl = '') {
+        if (!rawJson) return false;
+        isApplyingRemoteFloorPlan = true;
+        try {
+          let parsed = rawJson;
+          if (typeof parsed === 'string') {
+            try { parsed = JSON.parse(parsed); } catch (e) {}
+          }
+          if (typeof parsed === 'string') {
+            try { parsed = JSON.parse(parsed); } catch (e) {}
+          }
+          if (!parsed || typeof parsed !== 'object') return false;
+
+          // Replace floorData entries safely
+          Object.keys(floorData).forEach(k => delete floorData[k]);
+          if (parsed.floors && typeof parsed.floors === 'object') {
+            Object.keys(parsed.floors).forEach(k => {
+              const def = ALLOWED_FLOORS.find(af => af.key === k);
+              if (def) {
+                const f = parsed.floors[k];
+                floorData[k] = {
+                  name: f.name || def.label,
+                  shapes: f.shapes || [],
+                  history: [],
+                  redoStack: [],
+                  image: f.image || ''
+                };
+              }
+            });
+            activeFloor = (parsed.activeFloor && floorData[parsed.activeFloor])
+              ? parsed.activeFloor
+              : (Object.keys(floorData)[0] || 'ground');
+          } else if (parsed.shapes && Array.isArray(parsed.shapes)) {
+            floorData['ground'] = {
+              name: 'Ground Floor',
+              shapes: parsed.shapes,
+              history: [],
+              redoStack: [],
+              image: ''
+            };
+            activeFloor = 'ground';
+          } else if (Array.isArray(parsed)) {
+            floorData['ground'] = {
+              name: 'Ground Floor',
+              shapes: parsed,
+              history: [],
+              redoStack: [],
+              image: ''
+            };
+            activeFloor = 'ground';
+          }
+
+          if (!floorData['ground']) {
+            floorData['ground'] = { name: 'Ground Floor', shapes: [], history: [], redoStack: [], image: '' };
+          }
+          if (!floorData[activeFloor]) {
+            activeFloor = 'ground';
+          }
+
+          // Rebuild Konva layer cleanly
+          tr.nodes([]);
+          trLayer.batchDraw();
+          mainLayer.destroyChildren();
+          const curShapes = floorData[activeFloor]?.shapes || [];
+          curShapes.forEach(shapeData => {
+            try {
+              const node = Konva.Node.create(shapeData);
+              node.draggable(true);
+              node.name('shape');
+              mainLayer.add(node);
+              wireShape(node);
+            } catch (e) {}
+          });
+          mainLayer.batchDraw();
+          renderFloorTabs();
+          applyFitToScreen(true);
+
+          const dataInput = document.getElementById('fp-canvas-data');
+          if (dataInput) {
+            dataInput.value = (typeof rawJson === 'string') ? rawJson : JSON.stringify(parsed);
+          }
+          // Generate fresh white-backed PNG preview on this collaborator client too
+          const imgInput = document.getElementById('fp-canvas-image');
+          const hasAnyShapes = Object.values(floorData).some(f => Array.isArray(f.shapes) && f.shapes.length > 0);
+          if (hasAnyShapes) {
+            updateCompositeImage();
+            const resolvedSrc = previewUrl || (imgInput && imgInput.value ? imgInput.value : '');
+            if (resolvedSrc) {
+              syncFloorPreviewUi(resolvedSrc, true);
+            }
+          }
+          setStatus(`Synced updated floor plan on ${floorData[activeFloor]?.name || 'Ground Floor'}.`);
+          return true;
+        } catch (err) {
+          console.error('Failed to apply remote floor plan JSON', err);
+          return false;
+        } finally {
+          isApplyingRemoteFloorPlan = false;
+        }
       }
 
       function updateCompositeImage() {
@@ -1409,9 +1625,19 @@
         }
 
         // Multi-floor composite canvas: renders each floor (2 or 3) with header banner synchronously
+        let maxExpW = Math.max(CANVAS_W, BASE_CANVAS_W);
+        let maxExpH = Math.max(CANVAS_H, BASE_CANVAS_H);
+        floorKeys.forEach(k => {
+          const sh = (k === activeFloor)
+            ? mainLayer.getChildren().map(serializeNode)
+            : (floorData[k]?.shapes || []);
+          const exp = getExportDimensionsForShapes(sh);
+          maxExpW = Math.max(maxExpW, exp.w);
+          maxExpH = Math.max(maxExpH, exp.h);
+        });
         const bannerH = 40;
-        const floorH = CANVAS_H;
-        const totalW = CANVAS_W;
+        const floorH = maxExpH;
+        const totalW = maxExpW;
         const totalH = floorKeys.length * (bannerH + floorH);
 
         const offscreen = document.createElement('canvas');
@@ -1435,7 +1661,7 @@
           ctx.fillText(`🏢 ${f.name.toUpperCase()} LAYOUT`, 16, yOffset + bannerH / 2);
 
           // Render floor canvas synchronously
-          const floorCanvas = getFloorCanvasSync(key);
+          const floorCanvas = getFloorCanvasSync(key, totalW, floorH);
           if (floorCanvas) {
             ctx.drawImage(floorCanvas, 0, yOffset + bannerH, totalW, floorH);
             ctx.strokeStyle = '#cbd5e1';
@@ -1452,13 +1678,13 @@
         }
       }
 
-      // ── Status ────────────────────────────────────────────
+      // Status
       function setStatus(msg) {
         const el = document.getElementById('fpStatus');
         if (el) el.textContent = msg;
       }
 
-      // ── Bootloader ─────────────────────────────────────────
+      // Bootloader
       if (window.FP_INITIAL_JSON) {
         try {
           let parsed = window.FP_INITIAL_JSON;
@@ -1547,15 +1773,15 @@
       history = [mainLayer.toJSON()];
       initialFloor.history = [...history];
 
-      // ── STI College Marikina Pre-configured Room Layout Templates ──
+      // STI College Marikina Pre-configured Room Layout Templates
       const STI_MARIKINA_TEMPLATES = {
         classroom: {
           name: 'Standard Classroom (Room 201/203)',
           items: [
             { x: 30, y: 20, w: 660, h: 440, label: 'Room 201/203 Classroom Perimeter', fill: '#f8fafc', stroke: '#475569', strokeWidth: 2, cornerRadius: 4, textColor: '#64748b', fontSize: 10 },
-            { x: 220, y: 35, w: 280, h: 18, label: 'Whiteboard / Projection Screen', fill: '#ffffff', stroke: '#0284c7', strokeWidth: 2, fontSize: 10 },
-            { x: 90, y: 65, w: 110, h: 45, label: 'Teacher Desk / Podium', fill: '#fef9c3', stroke: '#ca8a04', strokeWidth: 2 },
-            { x: 620, y: 45, w: 50, h: 16, label: 'Entrance Door', fill: '#fce7f3', stroke: '#db2777', strokeWidth: 2, fontSize: 9 },
+            { x: 220, y: 35, w: 280, h: 22, label: 'Whiteboard / Projection Screen', fill: '#ffffff', stroke: '#0284c7', strokeWidth: 2, fontSize: 10 },
+            { x: 90, y: 65, w: 120, h: 45, label: 'Teacher Desk / Podium', fill: '#fef9c3', stroke: '#ca8a04', strokeWidth: 2 },
+            { x: 568, y: 38, w: 110, h: 24, label: 'Entrance Door', fill: '#fce7f3', stroke: '#db2777', strokeWidth: 2, fontSize: 10 },
             { x: 80, y: 140, w: 140, h: 40, label: 'Student Desks (Row 1)', fill: '#dbeafe', stroke: '#2563eb' },
             { x: 80, y: 210, w: 140, h: 40, label: 'Student Desks (Row 2)', fill: '#dbeafe', stroke: '#2563eb' },
             { x: 80, y: 280, w: 140, h: 40, label: 'Student Desks (Row 3)', fill: '#dbeafe', stroke: '#2563eb' },
@@ -1568,42 +1794,42 @@
             { x: 440, y: 210, w: 140, h: 40, label: 'Student Desks (Row 2)', fill: '#dbeafe', stroke: '#2563eb' },
             { x: 440, y: 280, w: 140, h: 40, label: 'Student Desks (Row 3)', fill: '#dbeafe', stroke: '#2563eb' },
             { x: 440, y: 350, w: 140, h: 40, label: 'Student Desks (Row 4)', fill: '#dbeafe', stroke: '#2563eb' },
-            { x: 620, y: 400, w: 50, h: 16, label: 'Emergency Exit', fill: '#fce7f3', stroke: '#db2777', strokeWidth: 2, fontSize: 9 },
-            { x: 610, y: 210, w: 60, h: 60, label: 'Storage Cabinet', fill: '#f1f5f9', stroke: '#64748b', fontSize: 9 }
+            { x: 564, y: 405, w: 114, h: 24, label: 'Emergency Exit', fill: '#fce7f3', stroke: '#db2777', strokeWidth: 2, fontSize: 10 },
+            { x: 604, y: 210, w: 72, h: 60, label: 'Storage Cabinet', fill: '#f1f5f9', stroke: '#64748b', fontSize: 9 }
           ]
         },
         computer_lab: {
           name: 'Computer Laboratory (ComLab 1/2)',
           items: [
             { x: 30, y: 20, w: 660, h: 440, label: 'STI ComLab Room Boundary', fill: '#f8fafc', stroke: '#475569', strokeWidth: 2, cornerRadius: 4, textColor: '#64748b', fontSize: 10 },
-            { x: 50, y: 40, w: 70, h: 50, label: 'Server Rack', fill: '#1e293b', stroke: '#0f172a', strokeWidth: 2 },
-            { x: 150, y: 45, w: 160, h: 45, label: 'Instructor Master PC', fill: '#fef9c3', stroke: '#ca8a04', strokeWidth: 2 },
-            { x: 350, y: 35, w: 220, h: 18, label: 'Smart TV / Projection Display', fill: '#ffffff', stroke: '#0284c7', strokeWidth: 2, fontSize: 10 },
-            { x: 620, y: 45, w: 50, h: 16, label: 'Lab Entrance', fill: '#fce7f3', stroke: '#db2777', strokeWidth: 2, fontSize: 9 },
+            { x: 50, y: 40, w: 74, h: 50, label: 'Server Rack', fill: '#1e293b', stroke: '#0f172a', strokeWidth: 2 },
+            { x: 145, y: 45, w: 170, h: 45, label: 'Instructor Master PC', fill: '#fef9c3', stroke: '#ca8a04', strokeWidth: 2 },
+            { x: 335, y: 38, w: 220, h: 22, label: 'Smart TV / Projection Display', fill: '#ffffff', stroke: '#0284c7', strokeWidth: 2, fontSize: 10 },
+            { x: 572, y: 38, w: 106, h: 24, label: 'Lab Entrance', fill: '#fce7f3', stroke: '#db2777', strokeWidth: 2, fontSize: 10 },
             { x: 70, y: 130, w: 520, h: 44, label: 'PC Stations Row 1 (Workstations 1–10)', fill: '#e0f2fe', stroke: '#0284c7' },
             { x: 70, y: 200, w: 520, h: 44, label: 'PC Stations Row 2 (Workstations 11–20)', fill: '#e0f2fe', stroke: '#0284c7' },
             { x: 70, y: 270, w: 520, h: 44, label: 'PC Stations Row 3 (Workstations 21–30)', fill: '#e0f2fe', stroke: '#0284c7' },
             { x: 70, y: 340, w: 520, h: 44, label: 'PC Stations Row 4 (Workstations 31–40)', fill: '#e0f2fe', stroke: '#0284c7' },
-            { x: 50, y: 405, w: 90, h: 40, label: 'Network Printer Station', fill: '#f1f5f9', stroke: '#64748b', fontSize: 9 },
-            { x: 620, y: 405, w: 50, h: 16, label: 'Emergency Exit', fill: '#fce7f3', stroke: '#db2777', strokeWidth: 2, fontSize: 9 }
+            { x: 50, y: 405, w: 105, h: 40, label: 'Network Printer Station', fill: '#f1f5f9', stroke: '#64748b', fontSize: 9 },
+            { x: 564, y: 405, w: 114, h: 24, label: 'Emergency Exit', fill: '#fce7f3', stroke: '#db2777', strokeWidth: 2, fontSize: 10 }
           ]
         },
         avr: {
           name: 'AVR / Function Room',
           items: [
             { x: 30, y: 20, w: 660, h: 440, label: 'STI AVR / Audio-Visual Room', fill: '#f8fafc', stroke: '#475569', strokeWidth: 2, cornerRadius: 4, textColor: '#64748b', fontSize: 10 },
-            { x: 150, y: 35, w: 420, h: 65, label: 'Main Elevated Stage', fill: '#1e2a3a', stroke: '#0f172a', strokeWidth: 2 },
-            { x: 170, y: 45, w: 60, h: 42, label: 'Podium', fill: '#ca8a04', stroke: '#854d0e', strokeWidth: 2 },
-            { x: 290, y: 25, w: 200, h: 14, label: 'AV Projection Screen', fill: '#ffffff', stroke: '#0284c7', strokeWidth: 2, fontSize: 9 },
-            { x: 50, y: 35, w: 80, h: 65, label: 'Backstage', fill: '#f1f5f9', stroke: '#64748b' },
-            { x: 90, y: 130, w: 540, h: 36, label: 'VIP / Faculty Seating (Row A)', fill: '#fef9c3', stroke: '#ca8a04' },
-            { x: 90, y: 180, w: 540, h: 36, label: 'Audience Seating (Row B)', fill: '#dbeafe', stroke: '#2563eb' },
-            { x: 90, y: 230, w: 540, h: 36, label: 'Audience Seating (Row C)', fill: '#dbeafe', stroke: '#2563eb' },
-            { x: 90, y: 280, w: 540, h: 36, label: 'Audience Seating (Row D)', fill: '#dbeafe', stroke: '#2563eb' },
-            { x: 90, y: 330, w: 540, h: 36, label: 'Audience Seating (Row E)', fill: '#dbeafe', stroke: '#2563eb' },
-            { x: 470, y: 385, w: 160, h: 55, label: 'AV Sound & Lighting Booth', fill: '#1e293b', stroke: '#0f172a' },
-            { x: 50, y: 400, w: 70, h: 18, label: 'Main Entrance', fill: '#fce7f3', stroke: '#db2777', strokeWidth: 2, fontSize: 9 },
-            { x: 620, y: 180, w: 16, h: 60, label: 'Exit', fill: '#fce7f3', stroke: '#db2777', strokeWidth: 2, fontSize: 9 }
+            { x: 150, y: 38, w: 420, h: 65, label: 'Main Elevated Stage', fill: '#1e2a3a', stroke: '#0f172a', strokeWidth: 2 },
+            { x: 170, y: 48, w: 64, h: 42, label: 'Podium', fill: '#ca8a04', stroke: '#854d0e', strokeWidth: 2 },
+            { x: 290, y: 24, w: 200, h: 20, label: 'AV Projection Screen', fill: '#ffffff', stroke: '#0284c7', strokeWidth: 2, fontSize: 9 },
+            { x: 50, y: 38, w: 84, h: 65, label: 'Backstage', fill: '#f1f5f9', stroke: '#64748b' },
+            { x: 90, y: 130, w: 510, h: 36, label: 'VIP / Faculty Seating (Row A)', fill: '#fef9c3', stroke: '#ca8a04' },
+            { x: 90, y: 180, w: 510, h: 36, label: 'Audience Seating (Row B)', fill: '#dbeafe', stroke: '#2563eb' },
+            { x: 90, y: 230, w: 510, h: 36, label: 'Audience Seating (Row C)', fill: '#dbeafe', stroke: '#2563eb' },
+            { x: 90, y: 280, w: 510, h: 36, label: 'Audience Seating (Row D)', fill: '#dbeafe', stroke: '#2563eb' },
+            { x: 90, y: 330, w: 510, h: 36, label: 'Audience Seating (Row E)', fill: '#dbeafe', stroke: '#2563eb' },
+            { x: 460, y: 385, w: 170, h: 55, label: 'AV Sound & Lighting Booth', fill: '#1e293b', stroke: '#0f172a' },
+            { x: 48, y: 398, w: 112, h: 24, label: 'Main Entrance', fill: '#fce7f3', stroke: '#db2777', strokeWidth: 2, fontSize: 10 },
+            { x: 616, y: 185, w: 58, h: 24, label: 'Exit', fill: '#fce7f3', stroke: '#db2777', strokeWidth: 2, fontSize: 10 }
           ]
         },
         lobby_court: {
@@ -1611,19 +1837,19 @@
           items: [
             { x: 30, y: 20, w: 660, h: 440, label: 'STI Marikina Multipurpose Ground Lobby / Court', fill: '#f8fafc', stroke: '#475569', strokeWidth: 2, cornerRadius: 6, textColor: '#64748b', fontSize: 10 },
             { x: 190, y: 35, w: 340, h: 65, label: 'Event Stage & Photo Backdrop', fill: '#1e2a3a', stroke: '#0f172a', strokeWidth: 2 },
-            { x: 50, y: 350, w: 100, h: 50, label: 'Registration Booth 1', fill: '#fef9c3', stroke: '#ca8a04', strokeWidth: 2 },
-            { x: 165, y: 350, w: 100, h: 50, label: 'Registration Booth 2', fill: '#fef9c3', stroke: '#ca8a04', strokeWidth: 2 },
-            { x: 110, y: 424, w: 90, h: 16, label: 'Main Entrance Gate', fill: '#fce7f3', stroke: '#db2777', strokeWidth: 2, fontSize: 9 },
+            { x: 50, y: 350, w: 105, h: 50, label: 'Registration Booth 1', fill: '#fef9c3', stroke: '#ca8a04', strokeWidth: 2 },
+            { x: 168, y: 350, w: 105, h: 50, label: 'Registration Booth 2', fill: '#fef9c3', stroke: '#ca8a04', strokeWidth: 2 },
+            { x: 100, y: 420, w: 132, h: 24, label: 'Main Entrance Gate', fill: '#fce7f3', stroke: '#db2777', strokeWidth: 2, fontSize: 10 },
             { x: 80, y: 130, w: 60, h: 60, label: 'Table 1', fill: '#dcfce7', stroke: '#16a34a', shapeType: 'ellipse' },
             { x: 160, y: 130, w: 60, h: 60, label: 'Table 2', fill: '#dcfce7', stroke: '#16a34a', shapeType: 'ellipse' },
             { x: 80, y: 220, w: 60, h: 60, label: 'Table 3', fill: '#dcfce7', stroke: '#16a34a', shapeType: 'ellipse' },
             { x: 160, y: 220, w: 60, h: 60, label: 'Table 4', fill: '#dcfce7', stroke: '#16a34a', shapeType: 'ellipse' },
-            { x: 260, y: 125, w: 200, h: 185, label: 'Open Activity / Presentation Area', fill: '#eff6ff', stroke: '#3b82f6', cornerRadius: 4 },
-            { x: 520, y: 125, w: 110, h: 55, label: 'Org Display Booth A', fill: '#fef9c3', stroke: '#ca8a04', strokeWidth: 2 },
-            { x: 520, y: 205, w: 110, h: 55, label: 'Org Display Booth B', fill: '#fef9c3', stroke: '#ca8a04', strokeWidth: 2 },
-            { x: 520, y: 340, w: 120, h: 50, label: 'First Aid / Marshals Station', fill: '#f0fdf4', stroke: '#16a34a', strokeWidth: 2 },
-            { x: 640, y: 55, w: 16, h: 60, label: 'Exit 1', fill: '#fce7f3', stroke: '#db2777', strokeWidth: 2, fontSize: 9 },
-            { x: 640, y: 350, w: 16, h: 60, label: 'Exit 2', fill: '#fce7f3', stroke: '#db2777', strokeWidth: 2, fontSize: 9 }
+            { x: 260, y: 125, w: 205, h: 185, label: 'Open Activity / Presentation Area', fill: '#eff6ff', stroke: '#3b82f6', cornerRadius: 4 },
+            { x: 492, y: 125, w: 112, h: 55, label: 'Org Display Booth A', fill: '#fef9c3', stroke: '#ca8a04', strokeWidth: 2 },
+            { x: 492, y: 205, w: 112, h: 55, label: 'Org Display Booth B', fill: '#fef9c3', stroke: '#ca8a04', strokeWidth: 2 },
+            { x: 492, y: 340, w: 126, h: 50, label: 'First Aid / Marshals Station', fill: '#f0fdf4', stroke: '#16a34a', strokeWidth: 2 },
+            { x: 616, y: 55, w: 58, h: 24, label: 'Exit 1', fill: '#fce7f3', stroke: '#db2777', strokeWidth: 2, fontSize: 10 },
+            { x: 616, y: 350, w: 58, h: 24, label: 'Exit 2', fill: '#fce7f3', stroke: '#db2777', strokeWidth: 2, fontSize: 10 }
           ]
         }
       };
@@ -1675,10 +1901,12 @@
         const txtColor = isDark ? '#ffffff' : (item.textColor || '#0f172a');
 
         const textNode = new Konva.Text({
-          x: 2,
-          y: Math.max(0, item.h / 2 - 6),
-          width: Math.max(10, item.w - 4),
+          x: 3,
+          y: 0,
+          width: Math.max(12, item.w - 6),
+          height: item.h,
           align: 'center',
+          verticalAlign: 'middle',
           text: item.label || '',
           fontSize: item.fontSize || 11,
           fontFamily: "'Plus Jakarta Sans', sans-serif",
@@ -1688,6 +1916,7 @@
 
         group.add(body);
         group.add(textNode);
+        fitGroupText(group, item.fontSize || 11);
         return group;
       }
 
@@ -1714,14 +1943,42 @@
           }
         }
 
-        // 1. Deselect transformer and clear active layer
+        // 1. Deselect transformer, clear active layer, and measure live container width
         deselect();
         mainLayer.destroyChildren();
+        applyFitToScreen(true);
 
-        // 2. Instantiate and add template shapes
+        // 2. Center template layout within the current canvas dimensions without distorting shapes
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        tmpl.items.forEach(it => {
+          if (it.type === 'arrow' && Array.isArray(it.points)) {
+            for (let i = 0; i < it.points.length; i += 2) {
+              minX = Math.min(minX, it.points[i]);
+              minY = Math.min(minY, it.points[i + 1]);
+              maxX = Math.max(maxX, it.points[i]);
+              maxY = Math.max(maxY, it.points[i + 1]);
+            }
+          } else {
+            minX = Math.min(minX, it.x || 0);
+            minY = Math.min(minY, it.y || 0);
+            maxX = Math.max(maxX, (it.x || 0) + (it.w || 0));
+            maxY = Math.max(maxY, (it.y || 0) + (it.h || 0));
+          }
+        });
+        const tmplW = isFinite(maxX) ? (maxX - minX) : BASE_CANVAS_W;
+        const tmplH = isFinite(maxY) ? (maxY - minY) : BASE_CANVAS_H;
+        const targetStartX = Math.max(20, Math.round(((CANVAS_W - tmplW) / 2) / 10) * 10);
+        const targetStartY = Math.max(20, Math.round(((CANVAS_H - tmplH) / 2) / 10) * 10);
+        const shiftX = isFinite(minX) ? (targetStartX - minX) : 0;
+        const shiftY = isFinite(minY) ? (targetStartY - minY) : 0;
+
+        // 3. Instantiate centered template shapes
         tmpl.items.forEach(item => {
           try {
-            const node = buildTemplateNode(item);
+            const centeredItem = item.type === 'arrow' && Array.isArray(item.points)
+              ? { ...item, points: item.points.map((v, idx) => v + (idx % 2 === 0 ? shiftX : shiftY)) }
+              : { ...item, x: (item.x || 0) + shiftX, y: (item.y || 0) + shiftY };
+            const node = buildTemplateNode(centeredItem);
             mainLayer.add(node);
             wireShape(node);
           } catch(err) {
@@ -1729,55 +1986,63 @@
           }
         });
 
-        // 3. Batch redraw
+        // 4. Batch redraw and refit cleanly across desktop & mobile
         mainLayer.batchDraw();
         trLayer.batchDraw();
+        applyFitToScreen(true);
 
-        // 3b. Automatically calculate and apply fit-to-screen zoom on mobile screens
-        if (window.innerWidth <= 768) {
-          applyFitToScreen();
-        }
-
-        // 4. Save to history and update hidden inputs
+        // 5. Save to history and update hidden inputs
         saveHistory();
         saveToHidden();
         renderFloorTabs();
 
-        // 5. Update status message
-        setStatus(`Loaded "${tmpl.name}" on ${floorData[activeFloor]?.name || 'current floor'}. Shapes can now be customized.`);
+        // 6. Update status message
+        setStatus(`Loaded "${tmpl.name}" centered on ${floorData[activeFloor]?.name || 'current floor'}. Shapes can now be customized.`);
 
-        // 6. Reset dropdown selector to placeholder
+        // 7. Reset dropdown selector to placeholder
         const selectEl = document.getElementById('fpTemplateSelect');
         if (selectEl) selectEl.value = '';
 
         return true;
       }
 
-      // Initial render & sync
+      // Initial render & sync (do not emit sync event on initial page boot)
       renderFloorTabs();
-      saveToHidden();
+      saveToHidden(false);
       setStatus(`Editing ${floorData[activeFloor]?.name || 'Ground Floor'}. Select a tool to start drawing.`);
 
-      // Automatically apply fit-to-screen zoom on mobile initialization
+      // Dynamically fit canvas on initial paint, Step 4 reveal, resize, and orientation change
       setTimeout(() => {
-        if (window.innerWidth <= 768) {
-          applyFitToScreen();
-        }
+        applyFitToScreen(true);
       }, 60);
 
-      // Handle window resize dynamically with debounce
       let resizeTimer = null;
-      window.addEventListener('resize', () => {
+      const scheduleResponsiveFit = () => {
         clearTimeout(resizeTimer);
         resizeTimer = setTimeout(() => {
-          if (window.innerWidth <= 768) {
-            applyFitToScreen();
+          applyFitToScreen(true);
+        }, 100);
+      };
+      window.addEventListener('resize', scheduleResponsiveFit);
+      window.addEventListener('orientationchange', scheduleResponsiveFit);
+
+      if (typeof ResizeObserver === 'function' && stageContainer) {
+        let lastObservedW = 0;
+        const fpResizeObserver = new ResizeObserver(entries => {
+          for (const entry of entries) {
+            const w = Math.floor(entry.contentRect.width || 0);
+            if (w >= 100 && Math.abs(w - lastObservedW) >= 2) {
+              lastObservedW = w;
+              applyFitToScreen(true);
+            }
           }
-        }, 150);
-      });
+        });
+        fpResizeObserver.observe(stageContainer);
+      }
 
       // Global hooks for external callers, form submission & step advance
       window.fpSaveToHidden = saveToHidden;
+      window.fpApplyRemoteJson = applyFloorJsonState;
       window.fpAddFloor = addFloor;
       window.fpSwitchFloor = switchFloor;
       window.fpFloorData = floorData;
@@ -1823,7 +2088,7 @@
       const parentForm = document.getElementById('proposalForm');
       if (parentForm) {
         parentForm.addEventListener('submit', () => {
-          saveToHidden();
+          saveToHidden(false);
         });
       }
 

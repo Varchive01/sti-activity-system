@@ -186,6 +186,13 @@ $success = isset($_GET['saved']);
       gap: 24px;
     }
 
+    @media (min-width: 1025px) {
+      .post-event-hub-container {
+        max-width: 100%;
+        width: 100%;
+      }
+    }
+
     .activity-row-card {
       background: var(--bg-card, #ffffff);
       border: 1px solid var(--border, #e2e8f0);
@@ -507,8 +514,16 @@ $success = isset($_GET['saved']);
                           </span>
                         </td>
                         <td style="text-align:center; white-space:nowrap;">
-                          <strong style="color:#0284c7;"><?= isset($r['actual_attendance']) ? htmlspecialchars($r['actual_attendance']) : '0' ?></strong>
-                          <span style="color:var(--text-muted); font-size:0.82rem;">/ <?= isset($r['target_attendance']) ? htmlspecialchars($r['target_attendance']) : '0' ?></span>
+                          <?php
+                            $attActual = (int)($r['actual_attendance'] ?? 0);
+                            $attTarget = (int)($r['target_attendance'] ?? 0);
+                            $isOverTarget = ($attTarget > 0 && $attActual > $attTarget);
+                          ?>
+                          <strong style="color:<?= $isOverTarget ? '#b45309' : '#0284c7' ?>;"><?= $attActual ?></strong>
+                          <span style="color:var(--text-muted); font-size:0.82rem;">/ <?= $attTarget ?></span>
+                          <?php if ($isOverTarget): ?>
+                            <div style="margin-top:2px;"><span class="badge badge-warning" style="font-size:0.68rem; padding:2px 6px;">+<?= ($attActual - $attTarget) ?> Above Target</span></div>
+                          <?php endif; ?>
                           <?php if (!empty($r['manual_attendance'])): ?>
                             <div style="color:var(--text-muted); font-size:0.74rem; margin-top:2px;">(Paper: <?= (int)$r['manual_attendance'] ?>)</div>
                           <?php endif; ?>
@@ -557,8 +572,16 @@ $success = isset($_GET['saved']);
                       <div class="submitted-report-stat-item">
                         <span class="stat-lbl">Attendance</span>
                         <span class="stat-val">
-                          <strong style="color:#0284c7;"><?= isset($r['actual_attendance']) ? htmlspecialchars($r['actual_attendance']) : '0' ?></strong>
-                          <span style="color:var(--text-muted); font-size:0.78rem;">/ <?= isset($r['target_attendance']) ? htmlspecialchars($r['target_attendance']) : '0' ?></span>
+                          <?php
+                            $mActual = (int)($r['actual_attendance'] ?? 0);
+                            $mTarget = (int)($r['target_attendance'] ?? 0);
+                            $mOver   = ($mTarget > 0 && $mActual > $mTarget);
+                          ?>
+                          <strong style="color:<?= $mOver ? '#b45309' : '#0284c7' ?>;"><?= $mActual ?></strong>
+                          <span style="color:var(--text-muted); font-size:0.78rem;">/ <?= $mTarget ?></span>
+                          <?php if ($mOver): ?>
+                            <span class="badge badge-warning" style="font-size:0.65rem; padding:1px 5px; margin-left:3px;">+<?= ($mActual - $mTarget) ?> Above Target</span>
+                          <?php endif; ?>
                           <?php if (!empty($r['manual_attendance'])): ?>
                             <span style="color:var(--text-muted); font-size:0.72rem;">(Paper: <?= (int)$r['manual_attendance'] ?>)</span>
                           <?php endif; ?>

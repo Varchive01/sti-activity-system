@@ -13,8 +13,8 @@ require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/functions.php';
 
-// 1. Authoritative Guard: Only Dean and Admin2 may access
-requireRole('dean', 'admin2');
+// 1. Authoritative Guard: Authenticated users only (self-service credential updates only)
+requireLogin();
 
 // 2. CSRF Token Protection
 requireCsrfToken();
@@ -27,13 +27,15 @@ $isJsonRequest = (isset($_SERVER['HTTP_ACCEPT']) && str_contains($_SERVER['HTTP_
                   (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest');
 
 // Determine base redirect path based on authenticated user's role
-$defaultRedirect = ($currentUser['role'] === 'dean')
-    ? BASE_URL . '/dean/users.php'
-    : BASE_URL . '/admin2/users.php';
+$defaultRedirect = match ($currentUser['role']) {
+    'superadmin' => BASE_URL . '/superadmin/users.php',
+    'dean'       => BASE_URL . '/dean/users.php',
+    default      => BASE_URL . '/admin2/users.php',
+};
 
 $redirectUrl = $defaultRedirect;
 if (!empty($_POST['redirect'])) {
-    $allowedPrefixes = [BASE_URL . '/dean/users.php', BASE_URL . '/admin2/users.php'];
+    $allowedPrefixes = [BASE_URL . '/superadmin/users.php', BASE_URL . '/dean/users.php', BASE_URL . '/admin2/users.php'];
     foreach ($allowedPrefixes as $prefix) {
         if (str_starts_with($_POST['redirect'], $prefix)) {
             $redirectUrl = $_POST['redirect'];
@@ -76,19 +78,15 @@ if (!$targetUser) {
     respondResetError('user_not_found', 'The specified user was not found.', $isJsonRequest, $redirectUrl, 404);
 }
 
-// 4. Role Hierarchy & Permission Validation
-if ($currentUser['role'] === 'admin2') {
-    // Admin 2 can ONLY set passwords for faculty accounts
-    if ($targetUser['role'] !== 'faculty') {
-        respondResetError('forbidden_target', 'Events Committee Head is not authorized to set passwords for administrative accounts.', $isJsonRequest, $redirectUrl, 403);
-    }
-} elseif ($currentUser['role'] === 'dean') {
-    // Dean can set passwords for faculty, admin1, and admin2. Cannot set password for other Dean accounts.
-    if ($targetUser['role'] === 'dean' && $targetUser['id'] !== (int)$currentUser['id']) {
-        respondResetError('forbidden_target', 'Cannot reset password for other Dean accounts.', $isJsonRequest, $redirectUrl, 403);
-    }
-} else {
-    respondResetError('unauthorized', 'You are not authorized to set passwords.', $isJsonRequest, $redirectUrl, 403);
+// 4. Self-Service Only: Only the individual user themselves may modify their own password/credentials
+if ((int)$targetUser['id'] !== (int)$currentUser['id']) {
+    respondResetError(
+        'forbidden_self_service_only',
+        'Passwords and personal credentials can only be modified by the individual user themselves.',
+        $isJsonRequest,
+        $redirectUrl,
+        403
+    );
 }
 
 // 5. Validate New Default Password

@@ -545,6 +545,10 @@ $errorCode = $_GET['error'] ?? null;
           <div class="alert alert-danger" style="margin-bottom: 0;">
             <span>⚠️ <strong>Invalid Attendance:</strong> Please enter a valid, non-negative participant count number.</span>
           </div>
+        <?php elseif ($errorCode === 'insufficient_photos'): ?>
+          <div class="alert alert-danger" style="margin-bottom: 0;">
+            <span>⚠️ <strong>Minimum 5 Event Photos Required:</strong> Please upload at least 5 event photos, along with your expense breakdown and equipment return status, before completing the post-event report.</span>
+          </div>
         <?php elseif ($errorCode): ?>
           <div class="alert alert-danger" style="margin-bottom: 0;">
             <span>⚠️ An error occurred while saving the post-event report. Please verify your inputs and try again.</span>
@@ -595,6 +599,7 @@ $errorCode = $_GET['error'] ?? null;
         <form method="POST" action="<?= BASE_URL ?>/api/post-event-save.php?activity_id=<?= (int)$selectedActivity['id'] ?>" enctype="multipart/form-data" id="postEventMainForm" style="display:flex; flex-direction:column; gap:18px;">
           <input type="hidden" name="activity_id" value="<?= (int)$selectedActivity['id'] ?>">
           <input type="hidden" name="target_attendance" value="<?= (int)$selectedActivity['target_participants'] ?>">
+          <input type="hidden" name="enforce_evidence_threshold" value="1">
 
           <!-- 1. Participant Attendance Count & Method Selection (Balanced 2-Column Grid) -->
           <div class="info-box">
@@ -624,11 +629,14 @@ $errorCode = $_GET['error'] ?? null;
                 </label>
                 <div class="attendance-input-wrap" style="display:flex; align-items:center; gap:10px;">
                   <input type="number" id="manual_attendance" name="manual_attendance" class="form-control" style="flex:1;" min="0" step="1"
-                         placeholder="e.g. <?= (int)$selectedActivity['target_participants'] ?>" value="<?= htmlspecialchars((string)($existingPostEvent['manual_attendance'] ?? ($existingPostEvent['actual_attendance'] ?? ''))) ?>">
-                  <span class="badge" style="background:#f1f5f9; color:#475569; border:1px solid #cbd5e1; font-size:0.82rem; padding:8px 12px; white-space:nowrap;">
+                         data-target-participants="<?= (int)$selectedActivity['target_participants'] ?>"
+                         placeholder="e.g. <?= (int)$selectedActivity['target_participants'] ?>" value="<?= htmlspecialchars((string)($existingPostEvent['manual_attendance'] ?? ($existingPostEvent['actual_attendance'] ?? ''))) ?>"
+                         oninput="checkAttendanceOverTarget()">
+                  <span class="badge" style="background:var(--bg-base, #f1f5f9); color:var(--text-main, #475569); border:1px solid var(--border, #cbd5e1); font-size:0.82rem; padding:8px 12px; white-space:nowrap;">
                     Target: <strong><?= (int)$selectedActivity['target_participants'] ?></strong>
                   </span>
                 </div>
+                <div id="attendanceOverTargetWarning" style="display:none; margin-top:6px; padding:8px 10px; border-radius:6px; font-size:0.78rem; line-height:1.4; background:rgba(245, 158, 11, 0.12); border:1px solid rgba(245, 158, 11, 0.45); color:#b45309; font-weight:600;"></div>
                 <small class="text-muted" style="font-size:0.75rem; margin-top:4px; display:block;">
                   Enter the verified total headcount from your physical attendance sheet or sign-in log.
                 </small>
@@ -653,6 +661,7 @@ $errorCode = $_GET['error'] ?? null;
               <p class="text-sm text-muted" style="line-height:1.45; margin:0 0 12px 0;">
                 The official assessment report is auto-generated once metrics are uploaded. You may also upload a custom signed PDF report.
               </p>
+              <input type="hidden" name="clear_assessment_report" id="clear_assessment_report" value="0">
               <?php if (!empty($existingPostEvent['assessment_report_path'])):
                 $friendlyPdfName = function_exists('getFriendlyDocumentFilename')
                   ? getFriendlyDocumentFilename($db, (int)$selectedActivity['id'], $existingPostEvent['assessment_report_path'])
@@ -661,13 +670,14 @@ $errorCode = $_GET['error'] ?? null;
                   ? resolveUploadedFileUrl($existingPostEvent['assessment_report_path'])
                   : (BASE_URL . '/uploads/' . ltrim($existingPostEvent['assessment_report_path'], '/\\'));
               ?>
-                <div class="stored-file-row">
+                <div class="stored-file-row" id="storedRow_assessment_report">
                   <span class="file-pill-badge file-pill-pdf" style="flex:1; min-width:0;">
-                    <span>✓ 📄</span> <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"><?= htmlspecialchars($friendlyPdfName) ?></span>
+                    <span>✓ 📄</span> <span class="stored-file-label" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" data-original-label="<?= htmlspecialchars($friendlyPdfName) ?>"><?= htmlspecialchars($friendlyPdfName) ?></span>
                   </span>
                   <a href="<?= htmlspecialchars($pdfHref) ?>" target="_blank" class="btn btn-outline btn-xs" style="padding:3px 8px; flex-shrink:0;">
                     View PDF
                   </a>
+                  <button type="button" class="btn btn-outline btn-xs" onclick="toggleStoredPostEventFileClear('assessment_report')" id="clearStoredBtn_assessment_report" title="Remove stored PDF" style="padding:3px 8px; color:#dc2626; border-color:#fca5a5; flex-shrink:0;">✕</button>
                 </div>
               <?php endif; ?>
               <div class="form-group" style="margin-bottom:0;">
@@ -675,7 +685,10 @@ $errorCode = $_GET['error'] ?? null;
                   <strong><?= empty($existingPostEvent['assessment_report_path']) ? 'Upload PDF Assessment Report' : 'Replace PDF Assessment Report' ?></strong>
                   <span class="text-muted" style="font-weight:normal;">(Auto-generates if omitted)</span>
                 </label>
-                <input type="file" id="assessment_report_file" name="assessment_report_file" class="form-control" accept=".pdf,application/pdf" style="font-size:0.82rem;">
+                <div class="pe-file-input-row" style="display:flex; align-items:center; gap:8px;">
+                  <input type="file" id="assessment_report_file" name="assessment_report_file" class="form-control" accept=".pdf,application/pdf" style="font-size:0.82rem; flex:1; min-width:0;" onchange="updateFileClearButtonState('assessment_report_file')">
+                  <button type="button" id="clearFileBtn_assessment_report_file" class="btn btn-outline btn-xs" onclick="clearPostEventFileInput('assessment_report_file')" title="Remove selected file" aria-label="Remove selected file" style="display:none; padding:6px 10px; color:#dc2626; border-color:#fca5a5; flex-shrink:0; font-weight:700;">✕</button>
+                </div>
               </div>
             </div>
 
@@ -685,6 +698,7 @@ $errorCode = $_GET['error'] ?? null;
               <p class="text-sm text-muted" style="line-height:1.45; margin:0 0 12px 0;">
                 Upload evaluation responses exported from <strong>Google Forms</strong>, <strong>Microsoft Forms</strong>, or standard survey templates (.csv).
               </p>
+              <input type="hidden" name="clear_survey_csv" id="clear_survey_csv" value="0">
               <?php if (!empty($existingPostEvent['survey_csv_path'])):
                 $friendlyCsvName = function_exists('getFriendlyDocumentFilename')
                   ? getFriendlyDocumentFilename($db, (int)$selectedActivity['id'], $existingPostEvent['survey_csv_path'])
@@ -693,13 +707,14 @@ $errorCode = $_GET['error'] ?? null;
                   ? resolveUploadedFileUrl($existingPostEvent['survey_csv_path'])
                   : (BASE_URL . '/uploads/' . ltrim($existingPostEvent['survey_csv_path'], '/\\'));
               ?>
-                <div class="stored-file-row">
+                <div class="stored-file-row" id="storedRow_survey_csv">
                   <span class="file-pill-badge file-pill-csv" style="flex:1; min-width:0;">
-                    <span>✓ 📊</span> <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"><?= htmlspecialchars($friendlyCsvName) ?></span>
+                    <span>✓ 📊</span> <span class="stored-file-label" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" data-original-label="<?= htmlspecialchars($friendlyCsvName) ?>"><?= htmlspecialchars($friendlyCsvName) ?></span>
                   </span>
                   <a href="<?= htmlspecialchars($csvHref) ?>" target="_blank" class="btn btn-outline btn-xs" style="padding:3px 8px; flex-shrink:0;">
                     Download CSV
                   </a>
+                  <button type="button" class="btn btn-outline btn-xs" onclick="toggleStoredPostEventFileClear('survey_csv')" id="clearStoredBtn_survey_csv" title="Remove stored CSV" style="padding:3px 8px; color:#dc2626; border-color:#fca5a5; flex-shrink:0;">✕</button>
                 </div>
               <?php endif; ?>
               <div class="form-group" style="margin-bottom:0;">
@@ -707,7 +722,10 @@ $errorCode = $_GET['error'] ?? null;
                   <strong><?= empty($existingPostEvent['survey_csv_path']) ? 'Upload Survey Results (CSV)' : 'Replace Survey Results (CSV)' ?></strong>
                   <span class="text-muted" style="font-weight:normal;">(Accepts .csv only)</span>
                 </label>
-                <input type="file" id="survey_results_csv" name="survey_results_csv" class="form-control" accept=".csv,text/csv" onchange="triggerAutoAiAssessmentCheck()" style="font-size:0.82rem;">
+                <div class="pe-file-input-row" style="display:flex; align-items:center; gap:8px;">
+                  <input type="file" id="survey_results_csv" name="survey_results_csv" class="form-control" accept=".csv,text/csv" onchange="updateFileClearButtonState('survey_results_csv'); triggerAutoAiAssessmentCheck();" style="font-size:0.82rem; flex:1; min-width:0;">
+                  <button type="button" id="clearFileBtn_survey_results_csv" class="btn btn-outline btn-xs" onclick="clearPostEventFileInput('survey_results_csv')" title="Remove selected file" aria-label="Remove selected file" style="display:none; padding:6px 10px; color:#dc2626; border-color:#fca5a5; flex-shrink:0; font-weight:700;">✕</button>
+                </div>
               </div>
             </div>
 
@@ -758,20 +776,26 @@ $errorCode = $_GET['error'] ?? null;
                 <label class="form-label" for="expense_breakdown_file">
                   <strong>Breakdown / Liquidation File</strong>
                 </label>
-                <input type="file" id="expense_breakdown_file" name="expense_breakdown_file" class="form-control"
-                       accept=".pdf,.xls,.xlsx,.csv,.doc,.docx,.jpg,.jpeg,.png" onchange="triggerAutoAiAssessmentCheck()">
+                <input type="hidden" name="clear_expense_breakdown" id="clear_expense_breakdown" value="0">
+                <div class="pe-file-input-row" style="display:flex; align-items:center; gap:8px;">
+                  <input type="file" id="expense_breakdown_file" name="expense_breakdown_file" class="form-control"
+                         style="flex:1; min-width:0;"
+                         accept=".pdf,.xls,.xlsx,.csv,.doc,.docx,.jpg,.jpeg,.png" onchange="updateFileClearButtonState('expense_breakdown_file'); triggerAutoAiAssessmentCheck();">
+                  <button type="button" id="clearFileBtn_expense_breakdown_file" class="btn btn-outline btn-xs" onclick="clearPostEventFileInput('expense_breakdown_file')" title="Remove selected file" aria-label="Remove selected file" style="display:none; padding:6px 10px; color:#dc2626; border-color:#fca5a5; flex-shrink:0; font-weight:700;">✕</button>
+                </div>
                 <small class="text-muted" style="font-size:0.72rem;">PDF, Excel, CSV, Word, or Receipt Images</small>
               </div>
             </div>
 
             <?php if (!empty($existingPostEvent['expense_breakdown_path'])): ?>
-              <div class="stored-file-row" style="margin-bottom:0;">
+              <div class="stored-file-row" id="storedRow_expense_breakdown" style="margin-bottom:0;">
                 <span class="file-pill-badge file-pill-csv" style="flex:1; min-width:0;">
-                  <span>✓ 💰</span> <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Uploaded Breakdown: <?= htmlspecialchars(basename($existingPostEvent['expense_breakdown_path'])) ?></span>
+                  <span>✓ 💰</span> <span class="stored-file-label" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" data-original-label="Uploaded Breakdown: <?= htmlspecialchars(basename($existingPostEvent['expense_breakdown_path'])) ?>">Uploaded Breakdown: <?= htmlspecialchars(basename($existingPostEvent['expense_breakdown_path'])) ?></span>
                 </span>
                 <a href="<?= BASE_URL ?>/api/document-download.php?activity_id=<?= (int)$selectedActivity['id'] ?>&type=expense_breakdown" target="_blank" class="btn btn-outline btn-xs" style="padding:3px 8px; flex-shrink:0;">
                   View Breakdown
                 </a>
+                <button type="button" class="btn btn-outline btn-xs" onclick="toggleStoredPostEventFileClear('expense_breakdown')" id="clearStoredBtn_expense_breakdown" title="Remove saved breakdown file" style="padding:3px 8px; color:#dc2626; border-color:#fca5a5; flex-shrink:0;">✕</button>
               </div>
             <?php endif; ?>
           </div>
@@ -816,7 +840,7 @@ $errorCode = $_GET['error'] ?? null;
                   <tr style="background:var(--bg-base); border-bottom:1px solid var(--border);">
                     <th style="padding:8px 10px; text-align:left;">Equipment / Material Item</th>
                     <th style="padding:8px 10px; width:75px; text-align:center;">Qty</th>
-                    <th style="padding:8px 10px; width:195px; text-align:left;">Return / Condition Status</th>
+                    <th style="padding:8px 10px; min-width:14rem; text-align:left;">Return / Condition Status</th>
                     <th style="padding:8px 10px; text-align:left;">Condition Remarks / Action Needed</th>
                     <th style="padding:8px 10px; width:44px;"></th>
                   </tr>
@@ -853,14 +877,20 @@ $errorCode = $_GET['error'] ?? null;
           </div>
 
           <!-- 6. Committee Head Task Verification & Personnel Performance Measurement -->
-          <?php if (!empty($activityTasks)): ?>
+          <?php if (!empty($activityTasks)):
+            $canVerifyTasksInForm = (($user['role'] ?? '') === 'admin2');
+          ?>
           <div class="info-box" id="personnelPerformanceSection">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
               <h3 style="margin:0;">✅ Committee Head Task Verification &amp; Personnel Performance</h3>
               <span class="badge badge-primary" style="font-size:0.74rem;"><?= count($activityTasks) ?> Assigned Personnel / Tasks</span>
             </div>
             <p class="text-sm text-muted" style="line-height:1.45; margin:0 0 10px 0;">
-              Verify that each assigned task was completed correctly and rate personnel performance on a 1–5 scale.
+              <?php if ($canVerifyTasksInForm): ?>
+                Verify that each assigned task was completed correctly and rate personnel performance on a 1–5 scale.
+              <?php else: ?>
+                Read-only summary. Only the <strong>Events Committee Head</strong> can verify task completion and rate personnel performance.
+              <?php endif; ?>
             </p>
             <div class="table-wrap" style="border:1px solid var(--border); border-radius:8px; overflow-x:auto; background:var(--bg-card);">
               <table style="width:100%; border-collapse:collapse; font-size:0.8rem;">
@@ -878,32 +908,58 @@ $errorCode = $_GET['error'] ?? null;
                     $ftPerson = $ftRow['assigned_user_name'] ?: ($ftRow['faculty_name'] ?: 'Assigned Member');
                     $ftTitle = $ftRow['task_title'] ?: ($ftRow['assigned_task'] ?: 'Assigned Task');
                     $ftVer = $ftRow['verification_status'] ?? (($ftRow['status'] ?? '') === 'Completed' ? 'verified_correct' : 'pending');
-                    $ftRating = isset($ftRow['performance_rating']) && $ftRow['performance_rating'] !== null ? (int)$ftRow['performance_rating'] : 5;
+                    $ftRating = isset($ftRow['performance_rating']) && $ftRow['performance_rating'] !== null ? (int)$ftRow['performance_rating'] : ($canVerifyTasksInForm ? 5 : null);
+                    $ftRemarks = $ftRow['performance_remarks'] ?? ($canVerifyTasksInForm ? 'Fulfilled assigned responsibilities accurately' : '');
                   ?>
                     <tr style="border-bottom:1px solid var(--border);">
                       <td style="padding:8px 10px;">
-                        <input type="hidden" name="task_verify_id[]" value="<?= $ftId ?>">
+                        <?php if ($canVerifyTasksInForm): ?>
+                          <input type="hidden" name="task_verify_id[]" value="<?= $ftId ?>">
+                        <?php endif; ?>
                         <strong><?= htmlspecialchars($ftPerson) ?></strong>
                         <div style="font-size:0.75rem; color:var(--text-muted);"><?= htmlspecialchars($ftTitle) ?> (<?= htmlspecialchars($ftRow['role_in_event'] ?: 'Committee Member') ?>)</div>
                       </td>
                       <td style="padding:8px 10px;">
-                        <select name="task_verify_status[]" class="form-control" style="font-size:0.78rem; font-weight:600;">
-                          <option value="verified_correct" <?= $ftVer === 'verified_correct' ? 'selected' : '' ?>>✅ Verified &amp; Done Correctly</option>
-                          <option value="needs_correction" <?= $ftVer === 'needs_correction' ? 'selected' : '' ?>>⚠️ Incomplete / Needs Correction</option>
-                          <option value="pending" <?= $ftVer === 'pending' ? 'selected' : '' ?>>⏳ Pending Verification</option>
-                        </select>
+                        <?php if ($canVerifyTasksInForm): ?>
+                          <select name="task_verify_status[]" class="form-control" style="font-size:0.78rem; font-weight:600;">
+                            <option value="verified_correct" <?= $ftVer === 'verified_correct' ? 'selected' : '' ?>>✅ Verified &amp; Done Correctly</option>
+                            <option value="needs_correction" <?= $ftVer === 'needs_correction' ? 'selected' : '' ?>>⚠️ Incomplete / Needs Correction</option>
+                            <option value="pending" <?= $ftVer === 'pending' ? 'selected' : '' ?>>⏳ Pending Verification</option>
+                          </select>
+                        <?php else: ?>
+                          <?php if ($ftVer === 'verified_correct'): ?>
+                            <span class="badge badge-success" style="font-size:0.74rem;">✓ Verified &amp; Done Correctly</span>
+                          <?php elseif ($ftVer === 'needs_correction'): ?>
+                            <span class="badge badge-danger" style="font-size:0.74rem;">⚠️ Needs Correction</span>
+                          <?php else: ?>
+                            <span class="badge badge-warning" style="font-size:0.74rem;">⏳ Pending Head Verification</span>
+                          <?php endif; ?>
+                        <?php endif; ?>
                       </td>
                       <td style="padding:8px 10px;">
-                        <select name="task_perf_rating[]" class="form-control" style="font-size:0.78rem; font-weight:600;">
-                          <option value="5" <?= $ftRating === 5 ? 'selected' : '' ?>>★★★★★ (5 - Outstanding)</option>
-                          <option value="4" <?= $ftRating === 4 ? 'selected' : '' ?>>★★★★☆ (4 - Exceeded)</option>
-                          <option value="3" <?= $ftRating === 3 ? 'selected' : '' ?>>★★★☆☆ (3 - Fulfilled)</option>
-                          <option value="2" <?= $ftRating === 2 ? 'selected' : '' ?>>★★☆☆☆ (2 - Partial)</option>
-                          <option value="1" <?= $ftRating === 1 ? 'selected' : '' ?>>★☆☆☆☆ (1 - Unfulfilled)</option>
-                        </select>
+                        <?php if ($canVerifyTasksInForm): ?>
+                          <select name="task_perf_rating[]" class="form-control" style="font-size:0.78rem; font-weight:600;">
+                            <option value="5" <?= $ftRating === 5 ? 'selected' : '' ?>>★★★★★ (5 - Outstanding)</option>
+                            <option value="4" <?= $ftRating === 4 ? 'selected' : '' ?>>★★★★☆ (4 - Exceeded)</option>
+                            <option value="3" <?= $ftRating === 3 ? 'selected' : '' ?>>★★★☆☆ (3 - Fulfilled)</option>
+                            <option value="2" <?= $ftRating === 2 ? 'selected' : '' ?>>★★☆☆☆ (2 - Partial)</option>
+                            <option value="1" <?= $ftRating === 1 ? 'selected' : '' ?>>★☆☆☆☆ (1 - Unfulfilled)</option>
+                          </select>
+                        <?php else: ?>
+                          <?php if ($ftRating !== null): ?>
+                            <span style="color:#f59e0b; font-weight:700;"><?= str_repeat('★', $ftRating) . str_repeat('☆', max(0, 5 - $ftRating)) ?></span>
+                            <strong><?= $ftRating ?>/5</strong>
+                          <?php else: ?>
+                            <span class="text-muted">Not yet rated</span>
+                          <?php endif; ?>
+                        <?php endif; ?>
                       </td>
                       <td style="padding:8px 10px;">
-                        <input type="text" name="task_perf_remarks[]" class="form-control" style="font-size:0.78rem;" value="<?= htmlspecialchars($ftRow['performance_remarks'] ?? 'Fulfilled assigned responsibilities accurately') ?>" placeholder="Performance measurement notes">
+                        <?php if ($canVerifyTasksInForm): ?>
+                          <input type="text" name="task_perf_remarks[]" class="form-control" style="font-size:0.78rem;" value="<?= htmlspecialchars($ftRemarks) ?>" placeholder="Performance measurement notes">
+                        <?php else: ?>
+                          <span class="text-muted"><?= htmlspecialchars($ftRemarks ?: '—') ?></span>
+                        <?php endif; ?>
                       </td>
                     </tr>
                   <?php endforeach; ?>
@@ -980,9 +1036,9 @@ $errorCode = $_GET['error'] ?? null;
           <div class="info-box" id="aiAssessmentAndRecommendationsSection" style="border:1.5px solid rgba(2,132,199,0.35);">
             <div class="ai-section-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
               <h3 style="margin:0;">🤖 Comments Summary &amp; AI-Assisted Assessment / Recommendations</h3>
-              <button type="button" id="btnGeneratePostEventAi" class="btn btn-primary btn-xs" onclick="generatePostEventAiAssessment(true)" style="padding:5px 12px; font-size:0.78rem;">
-                ✨ Auto-Generate AI Assessment &amp; Recommendations
-              </button>
+              <span id="postEventAiAutoBadge" class="badge badge-info" style="padding:5px 10px; font-size:0.74rem; font-weight:700;">
+                ✨ Auto-Generated by AI
+              </span>
             </div>
             <p class="text-sm text-muted" style="line-height:1.45; margin:0 0 12px 0;">
               Summarize participant comments to identify areas of success and opportunities for future improvement.
@@ -1013,20 +1069,28 @@ $errorCode = $_GET['error'] ?? null;
                 <strong>📋 Assessment Report Narrative</strong>
               </label>
               <textarea id="ai_assessment_summary" name="ai_assessment_summary" class="form-control" rows="4"
-                        placeholder="Auto-generated once final documents are uploaded or when you click Auto-Generate above..."><?= htmlspecialchars($existingPostEvent['ai_assessment_summary'] ?? '') ?></textarea>
+                        placeholder="Automatically generated by AI from activity metrics, feedback, and uploaded documents..."><?= htmlspecialchars($existingPostEvent['ai_assessment_summary'] ?? '') ?></textarea>
             </div>
           </div>
-
-          <!-- Bottom Action Buttons -->
-          <div class="post-event-action-bar" style="display:flex; justify-content:space-between; align-items:center; gap:14px; margin-top:10px; padding-bottom:30px; flex-wrap:wrap;">
-            <a href="<?= BASE_URL ?>/faculty/post-event.php" class="btn btn-outline" style="min-width:140px; justify-content:center;">
-              Cancel &amp; Return
-            </a>
-            <button type="submit" class="btn btn-primary" style="min-width:280px; justify-content:center; padding:12px 24px; font-size:0.95rem; font-weight:700;">
-              <?= $existingPostEvent ? '💾 Save Changes & Update Post-Event Report' : '✅ Confirm Event Conducted & Upload Report' ?>
-            </button>
-          </div>
         </form>
+
+        <?php
+          $activity = $selectedActivity;
+          $postEvent = $existingPostEvent;
+          if (!empty($postEvent)) {
+              include __DIR__ . '/../includes/dean-post-event-governance-panel.php';
+          }
+        ?>
+
+        <!-- Bottom Action Buttons (Always at the very bottom) -->
+        <div class="post-event-action-bar" style="display:flex; justify-content:space-between; align-items:center; gap:14px; margin-top:10px; padding-bottom:30px; flex-wrap:wrap;">
+          <a href="<?= BASE_URL ?>/faculty/post-event.php" class="btn btn-outline" style="min-width:140px; justify-content:center;">
+            Cancel &amp; Return
+          </a>
+          <button type="submit" form="postEventMainForm" class="btn btn-primary" style="min-width:280px; justify-content:center; padding:12px 24px; font-size:0.95rem; font-weight:700;">
+            <?= $existingPostEvent ? '💾 Save Changes & Update Post-Event Report' : '✅ Confirm Event Conducted & Upload Report' ?>
+          </button>
+        </div>
 
         <script>
           function updateAttendanceMethodUI(method) {
@@ -1144,24 +1208,42 @@ $errorCode = $_GET['error'] ?? null;
           }
 
           function triggerAutoAiAssessmentCheck() {
-            const assessEl = document.getElementById('ai_assessment_summary');
+            const commentsEl = document.getElementById('comments_summary');
             const recsEl = document.getElementById('ai_recommendations');
-            if (assessEl && !assessEl.value.trim()) {
+            const assessEl = document.getElementById('ai_assessment_summary');
+            if ((commentsEl && !commentsEl.value.trim()) || (recsEl && !recsEl.value.trim()) || (assessEl && !assessEl.value.trim())) {
               generatePostEventAiAssessment(false);
             }
           }
 
-          async function generatePostEventAiAssessment(forced = true) {
-            const btn = document.getElementById('btnGeneratePostEventAi');
+          let aiAutoGenTimer = null;
+          function scheduleAutoAiAssessment(delayMs = 700) {
+            clearTimeout(aiAutoGenTimer);
+            aiAutoGenTimer = setTimeout(() => {
+              const commentsEl = document.getElementById('comments_summary');
+              const recsEl = document.getElementById('ai_recommendations');
+              const assessEl = document.getElementById('ai_assessment_summary');
+              const hasAnyEmpty = (commentsEl && !commentsEl.value.trim()) || (recsEl && !recsEl.value.trim()) || (assessEl && !assessEl.value.trim());
+              const canRefreshUnedited = (assessEl && assessEl.dataset.userEdited !== 'true') || (recsEl && recsEl.dataset.userEdited !== 'true');
+              if (hasAnyEmpty || canRefreshUnedited) {
+                generatePostEventAiAssessment(true, true);
+              }
+            }, delayMs);
+          }
+
+          async function generatePostEventAiAssessment(forced = true, preserveUserEdited = false) {
+            const badge = document.getElementById('postEventAiAutoBadge');
             const banner = document.getElementById('postEventAiStatusBanner');
             const commentsEl = document.getElementById('comments_summary');
             const recsEl = document.getElementById('ai_recommendations');
             const assessEl = document.getElementById('ai_assessment_summary');
-            const origText = btn ? btn.innerHTML : '✨ Auto-Generate AI Assessment & Recommendations';
 
-            if (btn) {
-              btn.disabled = true;
-              btn.innerHTML = '⏳ Generating AI Assessment Report...';
+            if (badge) {
+              badge.textContent = '⏳ Auto-Generating AI Assessment...';
+            }
+            if (banner && (!banner.textContent || banner.style.display === 'none')) {
+              banner.style.display = 'block';
+              banner.textContent = '⏳ Automatically generating AI Assessment & Recommendations from event metrics and feedback...';
             }
 
             const eqItems = [];
@@ -1190,13 +1272,13 @@ $errorCode = $_GET['error'] ?? null;
               });
               const data = await res.json();
               if (data && data.success) {
-                if (commentsEl && (forced || !commentsEl.value.trim()) && data.comments_summary) {
+                if (commentsEl && (!preserveUserEdited || commentsEl.dataset.userEdited !== 'true') && (forced || !commentsEl.value.trim()) && data.comments_summary) {
                   commentsEl.value = data.comments_summary;
                 }
-                if (recsEl && (forced || !recsEl.value.trim()) && data.ai_recommendations) {
+                if (recsEl && (!preserveUserEdited || recsEl.dataset.userEdited !== 'true') && (forced || !recsEl.value.trim()) && data.ai_recommendations) {
                   recsEl.value = data.ai_recommendations;
                 }
-                if (assessEl && (forced || !assessEl.value.trim()) && data.ai_assessment_summary) {
+                if (assessEl && (!preserveUserEdited || assessEl.dataset.userEdited !== 'true') && (forced || !assessEl.value.trim()) && data.ai_assessment_summary) {
                   assessEl.value = data.ai_assessment_summary;
                 }
                 if (banner) {
@@ -1207,12 +1289,32 @@ $errorCode = $_GET['error'] ?? null;
             } catch (e) {
               console.warn('AI post-event assessment generation error:', e);
             } finally {
-              if (btn) {
-                btn.disabled = false;
-                btn.innerHTML = origText;
+              if (badge) {
+                badge.textContent = '✨ Auto-Generated by AI';
               }
             }
           }
+
+          document.addEventListener('DOMContentLoaded', function () {
+            ['comments_summary', 'ai_recommendations', 'ai_assessment_summary'].forEach(function (id) {
+              const el = document.getElementById(id);
+              if (el) {
+                if (el.value.trim()) el.dataset.userEdited = 'true';
+                el.addEventListener('input', function () { el.dataset.userEdited = 'true'; });
+              }
+            });
+            ['manual_attendance', 'approved_budget_input', 'actual_expenses_input', 'survey_results_csv'].forEach(function (id) {
+              const el = document.getElementById(id);
+              if (el) {
+                el.addEventListener('change', function () { scheduleAutoAiAssessment(400); });
+              }
+            });
+            const eqBody = document.getElementById('equipmentReportTableBody');
+            if (eqBody) {
+              eqBody.addEventListener('change', function () { scheduleAutoAiAssessment(600); });
+            }
+            triggerAutoAiAssessmentCheck();
+          });
 
           document.getElementById('postEventMainForm')?.addEventListener('submit', function (e) {
             const assessInput = document.getElementById('assessment_report_file');
@@ -1248,7 +1350,98 @@ $errorCode = $_GET['error'] ?? null;
                 attInput.focus();
                 return false;
               }
+              if (attInput) {
+                const targetCap = parseInt(attInput.getAttribute('data-target-participants') || '0', 10) || 0;
+                const valNum = parseInt(attInput.value, 10) || 0;
+                if (targetCap > 0 && valNum > targetCap) {
+                  const okOver = confirm(`⚠️ Encoded attendance (${valNum}) exceeds the approved target participants (${targetCap}) by ${valNum - targetCap}.\n\nPlease verify this is not a typo. Do you want to submit this attendance count anyway?`);
+                  if (!okOver) {
+                    e.preventDefault();
+                    attInput.focus();
+                    return false;
+                  }
+                }
+              }
             }
+
+            const photoBadge = document.getElementById('photoRequirementBadge');
+            const photoInput = document.getElementById('post_event_files_input');
+            const existingPhotos = photoBadge ? (parseInt(photoBadge.getAttribute('data-existing-photos') || '0', 10) || 0) : 0;
+            let selectedPhotoCount = 0;
+            if (photoInput && photoInput.files) {
+              Array.from(photoInput.files).forEach(f => {
+                const ext = (f.name.split('.').pop() || '').toLowerCase();
+                if (['jpg', 'jpeg', 'png', 'gif', 'webp'].includes(ext)) selectedPhotoCount++;
+              });
+            }
+            if ((existingPhotos + selectedPhotoCount) < 5) {
+              e.preventDefault();
+              alert('⚠️ Please upload at least 5 event photos, along with your expense breakdown and equipment return status, before completing the post-event report.');
+              photoInput?.focus();
+              return false;
+            }
+          });
+
+          function checkAttendanceOverTarget() {
+            const attInput = document.getElementById('manual_attendance');
+            const warnEl = document.getElementById('attendanceOverTargetWarning');
+            if (!attInput || !warnEl) return;
+            const targetCap = parseInt(attInput.getAttribute('data-target-participants') || '0', 10) || 0;
+            const rawVal = attInput.value.trim();
+            const valNum = rawVal === '' ? 0 : (parseInt(rawVal, 10) || 0);
+            if (targetCap > 0 && valNum > targetCap) {
+              const diff = valNum - targetCap;
+              warnEl.innerHTML = `⚠️ Encoded attendance (<strong>${valNum}</strong>) exceeds approved target participants (<strong>${targetCap}</strong>) by <strong>+${diff}</strong>. Please double-check your headcount or note walk-in attendees in Observations.`;
+              warnEl.style.display = 'block';
+              attInput.style.borderColor = '#d97706';
+            } else {
+              warnEl.style.display = 'none';
+              warnEl.textContent = '';
+              attInput.style.borderColor = '';
+            }
+          }
+
+          function updateFileClearButtonState(inputId) {
+            const inp = document.getElementById(inputId);
+            const btn = document.getElementById('clearFileBtn_' + inputId);
+            if (!inp || !btn) return;
+            btn.style.display = (inp.files && inp.files.length > 0) ? 'inline-flex' : 'none';
+          }
+
+          function clearPostEventFileInput(inputId) {
+            const inp = document.getElementById(inputId);
+            if (!inp) return;
+            inp.value = '';
+            updateFileClearButtonState(inputId);
+            inp.dispatchEvent(new Event('change', { bubbles: true }));
+          }
+
+          function toggleStoredPostEventFileClear(key) {
+            const hidden = document.getElementById('clear_' + key);
+            const row = document.getElementById('storedRow_' + key);
+            const btn = document.getElementById('clearStoredBtn_' + key);
+            if (!hidden || !row || !btn) return;
+            const labelEl = row.querySelector('.stored-file-label');
+            const willClear = hidden.value !== '1';
+            hidden.value = willClear ? '1' : '0';
+            if (willClear) {
+              row.style.opacity = '0.65';
+              if (labelEl) labelEl.textContent = 'Marked for removal on Save';
+              btn.textContent = 'Undo';
+              btn.title = 'Keep saved file';
+            } else {
+              row.style.opacity = '1';
+              if (labelEl && labelEl.getAttribute('data-original-label')) {
+                labelEl.textContent = labelEl.getAttribute('data-original-label');
+              }
+              btn.textContent = '✕';
+              btn.title = 'Remove saved file';
+            }
+          }
+
+          document.addEventListener('DOMContentLoaded', () => {
+            checkAttendanceOverTarget();
+            ['assessment_report_file', 'survey_results_csv', 'expense_breakdown_file'].forEach(updateFileClearButtonState);
           });
         </script>
 

@@ -12,8 +12,8 @@ require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/functions.php';
 
-// 1. Authoritative Guard: Only Dean and Admin2 may access
-requireRole('dean', 'admin2');
+// 1. Authoritative Guard: Only System Administrator (superadmin) may access user management updates
+requireRole('superadmin');
 
 // 2. CSRF Token Protection
 requireCsrfToken();
@@ -26,13 +26,11 @@ $isJsonRequest = (isset($_SERVER['HTTP_ACCEPT']) && str_contains($_SERVER['HTTP_
                   (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest');
 
 // Determine base redirect path based on authenticated user's role
-$defaultRedirect = ($currentUser['role'] === 'dean')
-    ? BASE_URL . '/dean/users.php'
-    : BASE_URL . '/admin2/users.php';
+$defaultRedirect = BASE_URL . '/superadmin/users.php';
 
 $redirectUrl = $defaultRedirect;
 if (!empty($_POST['redirect'])) {
-    $allowedPrefixes = [BASE_URL . '/dean/users.php', BASE_URL . '/admin2/users.php'];
+    $allowedPrefixes = [BASE_URL . '/superadmin/users.php'];
     foreach ($allowedPrefixes as $prefix) {
         if (str_starts_with($_POST['redirect'], $prefix)) {
             $redirectUrl = $_POST['redirect'];
@@ -89,10 +87,31 @@ if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
     respondUpdateError('invalid_email', 'A valid email address is required.', $isJsonRequest, $redirectUrl);
 }
 
+// 4b. Credential Editing (Self-Service Only): Admins cannot change another user's email address
+if ((int)$targetUser['id'] !== (int)$currentUser['id']) {
+    if (strcasecmp($email, trim((string)$targetUser['email'])) !== 0) {
+        respondUpdateError(
+            'forbidden_identity_change',
+            'Email address and password are personal credentials and can only be modified by the account owner themselves.',
+            $isJsonRequest,
+            $redirectUrl,
+            403
+        );
+    }
+}
+
 // 5. Authoritative Permission & Hierarchy Validation
 $assignedRole = $targetUser['role'];
 
-if ($currentUser['role'] === 'admin2') {
+if ($currentUser['role'] === 'superadmin') {
+    if ($targetUser['id'] === (int)$currentUser['id']) {
+        $assignedRole = 'superadmin';
+    } elseif (in_array($requestedRole, ['faculty', 'admin1', 'admin2', 'program_head', 'dean', 'superadmin'], true)) {
+        $assignedRole = $requestedRole;
+    } else {
+        respondUpdateError('invalid_role', 'The requested role is invalid.', $isJsonRequest, $redirectUrl, 400);
+    }
+} elseif ($currentUser['role'] === 'admin2') {
     // Admin2 can edit faculty and program_head accounts
     if (!in_array($targetUser['role'], ['faculty', 'program_head'], true)) {
         respondUpdateError('forbidden_target', 'Events Committee Head is not authorized to edit administrative accounts.', $isJsonRequest, $redirectUrl, 403);

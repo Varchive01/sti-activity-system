@@ -86,7 +86,7 @@ $baseUrl    = defined('BASE_URL') ? BASE_URL : '/sti-activity-system';
 
 <?php if (!defined('TOPBAR_PROFILE_STYLES_LOADED')): define('TOPBAR_PROFILE_STYLES_LOADED', true); ?>
 <style>
-/* ── Topbar Profile Wrapper & Trigger ── */
+/* Topbar Profile Wrapper & Trigger */
 .topbar-profile-wrapper {
   position: relative;
   display: inline-flex;
@@ -215,7 +215,7 @@ $baseUrl    = defined('BASE_URL') ? BASE_URL : '/sti-activity-system';
   font-weight: 700;
   color: var(--text-main, #0A1628);
   white-space: nowrap;
-  max-width: 160px;
+  max-width: min(14.5rem, 24vw);
   overflow: hidden;
   text-overflow: ellipsis;
   letter-spacing: -0.01em;
@@ -265,7 +265,7 @@ $baseUrl    = defined('BASE_URL') ? BASE_URL : '/sti-activity-system';
   }
 }
 
-/* ── Profile Popover Dropdown Menu ── */
+/* Profile Popover Dropdown Menu */
 .topbar-profile-popover {
   display: none;
   position: absolute;
@@ -399,7 +399,7 @@ $baseUrl    = defined('BASE_URL') ? BASE_URL : '/sti-activity-system';
   flex-shrink: 0;
 }
 
-/* ── Profile Modal Backdrop & Container ── */
+/* Profile Modal Backdrop & Container */
 .profile-modal-backdrop {
   display: none;
   position: fixed;
@@ -493,16 +493,19 @@ $baseUrl    = defined('BASE_URL') ? BASE_URL : '/sti-activity-system';
     width: 100% !important;
     max-width: calc(100vw - 20px) !important;
     margin: 10px auto !important;
-    max-height: 94dvh !important;
+    max-height: calc(100dvh - 20px) !important;
     border-radius: var(--radius, 14px) !important;
   }
   .profile-modal-header {
     padding: 14px 16px !important;
+    flex-shrink: 0 !important;
   }
   .profile-modal-body {
     padding: 14px !important;
     gap: 14px !important;
-    max-height: calc(92dvh - 125px) !important;
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
     overflow-y: auto !important;
     -webkit-overflow-scrolling: touch !important;
   }
@@ -531,6 +534,7 @@ $baseUrl    = defined('BASE_URL') ? BASE_URL : '/sti-activity-system';
     padding: 12px 14px !important;
     flex-wrap: wrap !important;
     gap: 8px !important;
+    flex-shrink: 0 !important;
   }
   .profile-modal-footer .btn-profile-footer {
     flex: 1 1 calc(50% - 4px) !important;
@@ -541,7 +545,7 @@ $baseUrl    = defined('BASE_URL') ? BASE_URL : '/sti-activity-system';
   }
 }
 
-/* ── Avatar Edit Card ── */
+/* Avatar Edit Card */
 .profile-avatar-section {
   display: flex;
   align-items: center;
@@ -636,7 +640,7 @@ $baseUrl    = defined('BASE_URL') ? BASE_URL : '/sti-activity-system';
   line-height: 1.3;
 }
 
-/* ── Form Controls ── */
+/* Form Controls */
 .profile-form-group {
   display: flex;
   flex-direction: column;
@@ -675,7 +679,7 @@ $baseUrl    = defined('BASE_URL') ? BASE_URL : '/sti-activity-system';
   line-height: 1.3;
 }
 
-/* ── Institutional Account Details Box (Read-Only) ── */
+/* Institutional Account Details Box (Read-Only) */
 .profile-account-card {
   background: var(--bg-base, #F8FAFD);
   border: 1px solid var(--border, #E2E8F4);
@@ -746,7 +750,7 @@ $baseUrl    = defined('BASE_URL') ? BASE_URL : '/sti-activity-system';
   margin-top: 2px;
 }
 
-/* ── Alert Messages ── */
+/* Alert Messages */
 .profile-alert {
   padding: 10px 14px;
   border-radius: var(--radius-sm, 8px);
@@ -770,7 +774,7 @@ $baseUrl    = defined('BASE_URL') ? BASE_URL : '/sti-activity-system';
   border: 1px solid rgba(22, 163, 74, 0.25);
 }
 
-/* ── Modal Footer ── */
+/* Modal Footer */
 .profile-modal-footer {
   padding: 14px 22px;
   border-top: 1px solid var(--border, #E2E8F4);
@@ -819,7 +823,7 @@ $baseUrl    = defined('BASE_URL') ? BASE_URL : '/sti-activity-system';
   cursor: not-allowed;
 }
 
-/* ── Dark Mode Overrides (Explicit Token Continuity) ── */
+/* Dark Mode Overrides (Explicit Token Continuity) */
 [data-theme="dark"] .topbar-profile:focus-visible {
   outline-color: var(--sti-blue, #0284C7);
 }
@@ -903,7 +907,7 @@ $baseUrl    = defined('BASE_URL') ? BASE_URL : '/sti-activity-system';
 </style>
 <?php endif; ?>
 
-<!-- ── Topbar User Profile Component ── -->
+<!-- Topbar User Profile Component -->
 <div class="topbar-profile-wrapper" id="topbarProfileWrapper">
   <!-- Profile Trigger -->
   <div class="topbar-profile" id="topbarProfile" role="button" tabindex="0" aria-haspopup="true" aria-expanded="false" title="Account settings for <?= htmlspecialchars($uName) ?>" style="cursor:pointer; touch-action:manipulation;">
@@ -958,7 +962,7 @@ $baseUrl    = defined('BASE_URL') ? BASE_URL : '/sti-activity-system';
   </div>
 </div>
 
-<!-- ── User Profile Modal ── -->
+<!-- User Profile Modal -->
 <div class="profile-modal-backdrop" id="profileModalBackdrop" role="dialog" aria-modal="true" aria-labelledby="profileModalTitle">
   <div class="profile-modal">
     <div class="profile-modal-header">
@@ -1065,7 +1069,7 @@ $baseUrl    = defined('BASE_URL') ? BASE_URL : '/sti-activity-system';
   </div>
 </div>
 
-<!-- ── Profile Component Script ── -->
+<!-- Profile Component Script -->
 <script>
 (function() {
   // Elements
@@ -1389,7 +1393,7 @@ $baseUrl    = defined('BASE_URL') ? BASE_URL : '/sti-activity-system';
 
 <?php if (!defined('STI_SYSTEM_MODAL_LOADED')): define('STI_SYSTEM_MODAL_LOADED', true); ?>
 <style>
-/* ── STI-ARMES Global System Dialog (Alert / Confirm / Prompt) ── */
+/* STI-ARMES Global System Dialog (Alert / Confirm / Prompt) */
 .sti-sys-modal-backdrop {
   position: fixed;
   inset: 0;

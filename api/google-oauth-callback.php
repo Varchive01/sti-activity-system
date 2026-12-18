@@ -12,7 +12,7 @@ $liveSiteUrl = 'https://sti-armes.freedev.app';
 
 // 1. Resolve State / Origin / Return URL (supports OAuth state roundtrip)
 $origin = '';
-$returnTo = 'faculty/proposal-create.php';
+$returnTo = 'superadmin/system-admin.php';
 
 if (!empty($_GET['state'])) {
     $decodedState = json_decode(base64_decode((string)$_GET['state']), true);
@@ -42,13 +42,11 @@ if (empty($origin) && !empty($_SERVER['HTTP_REFERER'])) {
     }
 }
 
-// Security check: require authenticated user with faculty/admin/program_head role,
-// or an incoming Google OAuth authorization code from an ongoing flow.
+// Security check: only System Administrator (superadmin) may initiate Google OAuth reauthorization;
+// incoming Google OAuth callback (?code=...) completes the token exchange.
 startSession();
-if (empty($_SESSION['user_id']) && empty($_GET['code'])) {
-    $targetLoginBase = !empty($origin) && !str_contains($origin, 'localhost') ? rtrim($origin, '/') : BASE_URL;
-    header('Location: ' . $targetLoginBase . '/auth/login.php');
-    exit;
+if (empty($_GET['code'])) {
+    requireRole('superadmin');
 }
 
 $config = getGoogleConfig();

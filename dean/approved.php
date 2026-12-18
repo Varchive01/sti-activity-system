@@ -11,6 +11,8 @@ $db   = getDB();
 $where = "WHERE " . buildDeanCategoryWhereSql('approved', (int)$user['id'], $db, 'a');
 
 $activities = $db->query("SELECT a.*,u.name as faculty_name FROM activities a JOIN users u ON a.faculty_id=u.id $where ORDER BY a.updated_at DESC")->fetchAll();
+$pg = paginateProposalItems($activities, 10);
+$activities = $pg['items'];
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -73,6 +75,7 @@ $activities = $db->query("SELECT a.*,u.name as faculty_name FROM activities a JO
         </div>
       </div>
     </div>
+    <?= renderProposalListPagination($pg['page'], $pg['totalPages']) ?>
   </div>
 </div>
 </body>

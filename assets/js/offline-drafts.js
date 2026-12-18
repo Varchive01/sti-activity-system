@@ -24,6 +24,23 @@
   let activeLocalDraftId = null;
   let isSyncInProgress = false;
   let syncHeartbeatTimer = null;
+  const fallbackBaseFields = {};
+
+  function captureFallbackBaseFields(formEl) {
+    if (!formEl) return;
+    const mergeableNames = [
+      'title', 'theme', 'venue', 'venue_address', 'description', 'rationale',
+      'general_objectives', 'specific_objectives', 'involved_subjects',
+      'kpi_targets', 'evaluation_method', 'floor_plan_notes'
+    ];
+    mergeableNames.forEach(name => {
+      if (Object.prototype.hasOwnProperty.call(fallbackBaseFields, name)) return;
+      const el = formEl.querySelector(`[name="${name}"]`);
+      if (el) {
+        fallbackBaseFields[name] = String(el.value ?? '');
+      }
+    });
+  }
 
   // Retrieve current user metadata and BASE_URL from window / document
   const baseUrl = (window.BASE_URL || (document.querySelector('meta[name="base-url"]') ? document.querySelector('meta[name="base-url"]').getAttribute('content') : '') || '').replace(/\/$/, '');
@@ -33,7 +50,7 @@
 
   /**
    * 1. IndexedDB Initialization
-   */
+ */
   function openDB() {
     return new Promise((resolve, reject) => {
       if (dbInstance) {
@@ -72,7 +89,7 @@
   /**
    * Helper: Deeply sanitize objects before IndexedDB storage to strip any DOM elements
    * (e.g. HTMLInputElement) or functions that fail the Structured Clone Algorithm.
-   */
+ */
   function sanitizeForStorage(obj) {
     if (!obj || typeof obj !== 'object') return obj;
     try {
@@ -98,7 +115,7 @@
 
   /**
    * 2. IndexedDB CRUD Operations
-   */
+ */
   async function putDraft(draftObj) {
     const db = await openDB();
     const storableObj = sanitizeForStorage(draftObj);
@@ -165,7 +182,7 @@
 
   /**
    * 3. Form Serialization & Restoration
-   */
+ */
   function serializeForm(formEl) {
     const data = {};
     const formData = new FormData(formEl);
@@ -194,7 +211,7 @@
     // Always ensure action is draft
     data['action'] = 'draft';
 
-    // Capture current wizard step progress (Issue 4)
+    // Capture current wizard step progress
     if (typeof window.currentStep !== 'undefined') {
       data['wizard_current_step'] = window.currentStep;
     }
@@ -213,7 +230,7 @@
   /**
    * Helper: Check whether draft data contains meaningful user entered content
    * (Prevents generating or syncing blank/empty dummy drafts)
-   */
+ */
   function hasMeaningfulDraftData(formData) {
     if (!formData || typeof formData !== 'object') return false;
     const title = (formData['title'] || formData['activity_title'] || '').trim();
@@ -391,7 +408,7 @@
       }
     }
 
-    // 4. Re-initialize Teacher Multi-Select badges for dynamic participant rows (Issue 4)
+    // 4. Re-initialize Teacher Multi-Select badges for dynamic participant rows
     try {
       setTimeout(() => {
         document.querySelectorAll('.teacher-multiselect').forEach(container => {
@@ -422,7 +439,7 @@
       console.warn('[OfflineDrafts] Floor plan restoration notice:', fpErr);
     }
 
-    // 6. Restore Wizard Step Progress (Issue 4)
+    // 6. Restore Wizard Step Progress
     try {
       if (draftData['wizard_max_step'] && typeof window.maxUnlockedStep !== 'undefined') {
         const targetMax = Math.max(window.maxUnlockedStep, parseInt(draftData['wizard_max_step'], 10));
@@ -455,7 +472,7 @@
 
   /**
    * 4. UI Status Badges & Alerts
-   */
+ */
   const STATUS_CONFIGS = {
     'saved_locally': {
       text: 'Saved Locally',
@@ -491,13 +508,6 @@
       bg: '#EF4444',
       icon: '❌',
       showRetry: true
-    },
-    'conflict_requires_review': {
-      text: 'Conflict Requires Review',
-      className: 'badge-warning',
-      bg: '#D97706',
-      icon: '⚠️',
-      showRetry: false
     }
   };
 
@@ -561,7 +571,7 @@
 
   /**
    * 5. Server Authentication and Connectivity Check
-   */
+ */
   async function checkServerConnection() {
     if (!navigator.onLine) {
       return { connected: false, authenticated: false };
@@ -588,13 +598,14 @@
   let autoSaveDebounceTimer = null;
   let autoSaveIntervalTimer = null;
   let isFormDirty = false;
+  let justSavedManually = false;
   let isSubmitting = false;
   let isNavigatingAway = false;
   let isPromptingUnsaved = false;
 
   /**
    * 6. Save Draft Synchronously & Locally (Synchronous LocalStorage + IndexedDB)
-   */
+ */
   function saveDraftSynchronously(formEl, options = {}) {
     if (!formEl) return null;
 
@@ -629,7 +640,8 @@
       created_at: new Date().toISOString(),
       last_saved_at: new Date().toISOString(),
       server_updated_at: formEl.dataset.serverUpdatedAt || null,
-      last_sync_attempt: null
+      last_sync_attempt: null,
+      saved_while_offline: options.saved_while_offline !== undefined ? Boolean(options.saved_while_offline) : !navigator.onLine
     };
 
     // 1. Synchronously commit full draft payload to localStorage (0ms delay, immune to sudden exit/tab close)
@@ -682,7 +694,7 @@
 
   /**
    * 7. Automatic Synchronization Engine
-   */
+ */
   async function syncDraft(draft) {
     if (!draft) return false;
 
@@ -713,7 +725,7 @@
       'X-Requested-With': 'XMLHttpRequest'
     };
 
-    // Multi-draft safety: only use live FormData if the open form matches THIS draft (Issue 4)
+    // Multi-draft safety: only use live FormData if the open form matches THIS draft
     const isFormForThisDraft = Boolean(formEl && (
       (draft.server_id && formEl.elements['activity_id'] && parseInt(formEl.elements['activity_id'].value, 10) === parseInt(draft.server_id, 10)) ||
       (!draft.server_id && (!formEl.elements['activity_id'] || !parseInt(formEl.elements['activity_id'].value, 10)) && activeLocalDraftId === draft.local_id)
@@ -721,7 +733,16 @@
 
     if (isFormForThisDraft) {
       updateStatusUI('syncing');
+      if (window.ProposalLiveSync && typeof window.ProposalLiveSync.syncMetadata === 'function') {
+        window.ProposalLiveSync.syncMetadata();
+      }
       const fd = new FormData(formEl);
+      const existingBaseJson = fd.get('base_fields_json');
+      if (!existingBaseJson || existingBaseJson === '{}') {
+        try {
+          fd.set('base_fields_json', JSON.stringify(fallbackBaseFields));
+        } catch (e) {}
+      }
       fd.set('action', 'draft');
       fd.set('is_ajax_sync', '1');
       if (draft.server_id && draft.server_id > 0) {
@@ -783,19 +804,29 @@
         return false;
       }
 
-      // 409 Conflict: Server has newer modifications
+      // Server version modified concurrently: seamlessly merge remote edits instead of showing a conflict pop-up
       if (resp.status === 409) {
         const confData = await resp.json().catch(() => ({}));
-        draft.sync_status = 'conflict_requires_review';
-        draft.sync_error = confData.error || 'Server copy was modified more recently.';
-        draft.server_updated_at = confData.server_updated_at || draft.server_updated_at;
-        await putDraft(draft);
-
-        if (isFormForThisDraft) {
-          updateStatusUI('conflict_requires_review');
-          showConflictModal(draft, confData);
+        if (confData.server_updated_at) {
+          const lk = document.getElementById('proposalLastKnownUpdatedAt');
+          if (lk) lk.value = confData.server_updated_at;
+          const formEl = document.getElementById('proposalForm');
+          if (formEl) formEl.setAttribute('data-server-updated-at', confData.server_updated_at);
         }
-        return false;
+        if (navigator.onLine && window.ProposalLiveSync && typeof window.ProposalLiveSync.isActive === 'function' && window.ProposalLiveSync.isActive()) {
+          if (typeof window.ProposalLiveSync.pullNow === 'function') {
+            await window.ProposalLiveSync.pullNow().catch(() => {});
+          }
+          if (typeof window.ProposalLiveSync.pushNow === 'function') {
+            await window.ProposalLiveSync.pushNow().catch(() => {});
+          }
+        }
+        await deleteDraft(draft.local_id).catch(() => {});
+        if (isFormForThisDraft) {
+          isFormDirty = false;
+          updateStatusUI('synchronized', 'Merged live updates seamlessly');
+        }
+        return true;
       }
 
       // Check if response was redirected to another page (e.g. login or edit page)
@@ -829,7 +860,7 @@
           const wasNewDraft = (!draft.server_id || draft.local_id === 'draft_new_active');
 
           if (wasNewDraft && newServerId > 0) {
-            // Clean up temporary draft_new_active key from storage to prevent zombie duplicates (Issue 4)
+            // Clean up temporary draft_new_active key from storage to prevent zombie duplicates
             await deleteDraft('draft_new_active');
             try {
               localStorage.removeItem('sti_active_draft_full_new');
@@ -845,28 +876,18 @@
           if (draft.form_data) {
             draft.form_data['activity_id'] = String(newServerId);
           }
-          draft.sync_status = 'synchronized';
-          draft.sync_error = null;
-          draft.server_updated_at = result.updated_at || new Date().toISOString();
-          draft.last_sync_attempt = new Date().toISOString();
-          delete draft.force_overwrite;
-          await putDraft(draft);
-
-          // Update localStorage
+          // Clear stale local draft caches once synchronized with the server so reloads load clean server state
+          await deleteDraft(draft.local_id).catch(() => {});
           try {
-            const fullDataKey = `sti_active_draft_full_srv_${newServerId}`;
-            const metaKey = `sti_draft_meta_srv_${newServerId}`;
-            localStorage.setItem(fullDataKey, JSON.stringify(draft));
-            localStorage.setItem(metaKey, JSON.stringify({
-              local_id: draft.local_id,
-              server_id: newServerId,
-              title: draft.title,
-              last_saved_at: draft.last_saved_at,
-              faculty_id: draft.faculty_id
-            }));
+            localStorage.removeItem(`sti_active_draft_full_srv_${newServerId}`);
+            localStorage.removeItem(`sti_draft_meta_srv_${newServerId}`);
+            localStorage.removeItem(`sti_emergency_srv_${newServerId}`);
+            localStorage.removeItem('sti_active_draft_full_new');
+            localStorage.removeItem('sti_emergency_new_active');
+            localStorage.removeItem('sti_draft_meta_new_active');
           } catch (e) {}
-
           if (isFormForThisDraft) {
+            isFormDirty = false;
             updateStatusUI('synchronized');
             showToast('✓ Proposal draft synchronized with server.', 'success');
           }
@@ -885,6 +906,17 @@
               formEl.action = baseUrl + '/api/proposal-update.php';
               if (window.history && window.history.replaceState) {
                 window.history.replaceState(null, '', baseUrl + '/faculty/proposal-edit.php?id=' + newServerId + '&synced=1');
+              }
+            }
+            if (wasNewDraft && newServerId > 0 && window.ProposalLiveSync && typeof window.ProposalLiveSync.onDraftSaved === 'function') {
+              window.ProposalLiveSync.onDraftSaved(newServerId);
+            }
+            if (result.merged_fields && typeof result.merged_fields === 'object') {
+              Object.keys(result.merged_fields).forEach(fk => {
+                fallbackBaseFields[fk] = String(result.merged_fields[fk] ?? '');
+              });
+              if (window.ProposalLiveSync && typeof window.ProposalLiveSync.applySavedMergedFields === 'function') {
+                window.ProposalLiveSync.applySavedMergedFields(result.merged_fields, result.sync_revision);
               }
             }
             if (result.source && formEl.elements['source']) {
@@ -1007,89 +1039,22 @@
   }
 
   /**
-   * 8. Conflict Review Modal
-   */
-  function showConflictModal(draft, conflictDetails) {
-    let modal = document.getElementById('conflictModal');
-    if (!modal) {
-      modal = document.createElement('div');
-      modal.id = 'conflictModal';
-      modal.style.position = 'fixed';
-      modal.style.top = '0';
-      modal.style.left = '0';
-      modal.style.width = '100%';
-      modal.style.height = '100%';
-      modal.style.background = 'rgba(0,0,0,0.55)';
-      modal.style.zIndex = '999999';
-      modal.style.display = 'flex';
-      modal.style.alignItems = 'center';
-      modal.style.justifyContent = 'center';
-
-      modal.innerHTML = `
-        <div style="background:var(--card-bg, #fff);color:var(--text-main, #333);max-width:540px;width:92%;border-radius:12px;box-shadow:0 12px 30px rgba(0,0,0,0.3);overflow:hidden;border:1px solid rgba(0,0,0,0.1);">
-          <div style="padding:16px 20px;background:#F59E0B;color:#fff;font-weight:700;font-size:1.05rem;display:flex;align-items:center;gap:10px;">
-            <span style="font-size:1.25rem;">⚠️</span> Conflict Requires Review
-          </div>
-          <div style="padding:22px;">
-            <p style="margin-bottom:14px;font-size:0.92rem;line-height:1.5;">
-              The server version of this proposal was modified by another session or user after your local draft was saved. Automatic sync was paused to prevent accidental data loss.
-            </p>
-            <div style="background:rgba(0,0,0,0.04);padding:14px;border-radius:8px;margin-bottom:18px;font-size:0.85rem;line-height:1.6;">
-              <div><strong>Server Modified:</strong> <span id="conflictServerTime">—</span></div>
-              <div><strong>Your Local Draft:</strong> <span id="conflictLocalTime">—</span></div>
-              <div><strong>Proposal Title:</strong> <span id="conflictProposalTitle">—</span></div>
-            </div>
-            <div style="display:flex;flex-direction:column;gap:10px;">
-              <button type="button" id="btnResolveKeepLocal" class="btn btn-warning" style="padding:10px 14px;text-align:left;">
-                <strong>Keep Local Draft (Overwrite Server)</strong><br>
-                <small style="opacity:0.9;">Upload your local offline edits and replace the current server version.</small>
-              </button>
-              <button type="button" id="btnResolveDiscardLocal" class="btn btn-outline" style="padding:10px 14px;text-align:left;">
-                <strong>Discard Local Draft (Load Server Version)</strong><br>
-                <small style="opacity:0.8;">Discard uncommitted local edits and reload the newest copy from the server.</small>
-              </button>
-              <button type="button" id="btnResolveDismiss" class="btn btn-sm" style="align-self:flex-end;margin-top:6px;color:#64748B;">
-                Close and Decide Later
-              </button>
-            </div>
-          </div>
-        </div>
-      `;
-      document.body.appendChild(modal);
+   * 8. Seamless Conflict Merge (Conflict Review Modal completely disabled)
+ */
+  async function showConflictModal(draft, conflictDetails) {
+    // Seamlessly resolve without blocking the user or pausing auto-sync
+    if (draft && draft.local_id) {
+      await deleteDraft(draft.local_id).catch(() => {});
     }
-
-    const sTimeEl = document.getElementById('conflictServerTime');
-    const lTimeEl = document.getElementById('conflictLocalTime');
-    const tEl = document.getElementById('conflictProposalTitle');
-    if (sTimeEl) sTimeEl.innerText = conflictDetails.server_updated_at || 'Recently';
-    if (lTimeEl) lTimeEl.innerText = new Date(draft.last_saved_at).toLocaleString();
-    if (tEl) tEl.innerText = draft.title || 'Untitled Proposal';
-
-    modal.style.display = 'flex';
-
-    document.getElementById('btnResolveKeepLocal').onclick = async () => {
-      modal.style.display = 'none';
-      draft.force_overwrite = true;
-      draft.sync_status = 'pending_sync';
-      await putDraft(draft);
-      await syncDraft(draft);
-    };
-
-    document.getElementById('btnResolveDiscardLocal').onclick = async () => {
-      modal.style.display = 'none';
-      await deleteDraft(draft.local_id);
-      showToast('Local draft discarded. Reloading server version...', 'info');
-      setTimeout(() => window.location.reload(), 1000);
-    };
-
-    document.getElementById('btnResolveDismiss').onclick = () => {
-      modal.style.display = 'none';
-    };
+    if (navigator.onLine && window.ProposalLiveSync && typeof window.ProposalLiveSync.pullNow === 'function') {
+      await window.ProposalLiveSync.pullNow().catch(() => {});
+    }
+    updateStatusUI(navigator.onLine ? 'synchronized' : 'saved_locally');
   }
 
   /**
    * 9. Render Local Drafts Widget (Disabled in favor of 100% automatic background synchronization)
-   */
+ */
   async function renderLocalDraftsWidget(containerId = 'localDraftsContainer') {
     const container = document.getElementById(containerId);
     if (container) {
@@ -1114,18 +1079,30 @@
 
   /**
    * 10. Form Page Initialization (proposal-create & proposal-edit)
-   */
+ */
   async function initProposalForm() {
     const formEl = document.getElementById('proposalForm');
     if (!formEl) return;
+
+    captureFallbackBaseFields(formEl);
 
     // Determine if editing existing server activity
     const actInput = formEl.elements['activity_id'];
     const serverId = actInput && parseInt(actInput.value, 10) > 0 ? parseInt(actInput.value, 10) : null;
 
-    // Check URL parameters for explicit local_id
+    // Check URL parameters for explicit local_id or submission error recovery
     const urlParams = new URLSearchParams(window.location.search);
     const paramLocalId = urlParams.get('local_id');
+    const isSubmissionError = urlParams.has('error');
+
+    const clearStaleNewDraftCache = async () => {
+      await deleteDraft('draft_new_active').catch(() => {});
+      try {
+        localStorage.removeItem('sti_active_draft_full_new');
+        localStorage.removeItem('sti_draft_meta_new_active');
+        localStorage.removeItem('sti_emergency_new_active');
+      } catch (e) {}
+    };
 
     let matchingDraft = null;
     if (paramLocalId) {
@@ -1140,8 +1117,9 @@
           if (raw) matchingDraft = JSON.parse(raw);
         } catch (e) {}
       }
-    } else {
-      // On new proposal creation without parameters, look for active local draft in IndexedDB
+    } else if (isSubmissionError || !navigator.onLine) {
+      // Only restore an unsaved new-proposal draft if offline or recovering from a failed submit;
+      // opening "Create Proposal" cleanly while online must always initialize with a blank state.
       matchingDraft = await getDraft('draft_new_active');
 
       // Check localStorage for the newest active draft
@@ -1154,7 +1132,6 @@
             const idbTime = matchingDraft ? new Date(matchingDraft.last_saved_at || 0).getTime() : 0;
             if (!matchingDraft || lsTime >= idbTime) {
               matchingDraft = lsDraft;
-              // Sync back into IndexedDB so it's consistent
               await putDraft(lsDraft);
             }
           }
@@ -1162,8 +1139,42 @@
       } catch (e) {}
 
       if (matchingDraft && matchingDraft.faculty_id && currentUserId > 0 && matchingDraft.faculty_id !== currentUserId) {
-        // Belong to another user session
         matchingDraft = null;
+      }
+      // Never bleed an already-saved/submitted proposal (server_id > 0) into a brand-new proposal form
+      if (matchingDraft && matchingDraft.server_id && parseInt(matchingDraft.server_id, 10) > 0) {
+        await clearStaleNewDraftCache();
+        matchingDraft = null;
+      }
+    } else {
+      // Clean start on Create Proposal: purge any leftover local draft cache so previous proposals never bleed over
+      await clearStaleNewDraftCache();
+    }
+
+    if (matchingDraft && matchingDraft.form_data) {
+      // On reload of an active server proposal while online: prune any stale non-offline cache so fresh server data always wins
+      const isGenuineOfflinePending = Boolean(
+        matchingDraft.saved_while_offline === true &&
+        ['pending_sync', 'saved_locally'].includes(matchingDraft.sync_status)
+      );
+      if (!serverId && matchingDraft.server_id && parseInt(matchingDraft.server_id, 10) > 0) {
+        await clearStaleNewDraftCache();
+        matchingDraft = null;
+        activeLocalDraftId = null;
+        isFormDirty = false;
+        updateStatusUI('synchronized');
+      } else if (serverId && navigator.onLine && !isGenuineOfflinePending) {
+        await deleteDraft(matchingDraft.local_id).catch(() => {});
+        await deleteDraft('draft_srv_' + serverId).catch(() => {});
+        try {
+          localStorage.removeItem(`sti_active_draft_full_srv_${serverId}`);
+          localStorage.removeItem(`sti_draft_meta_srv_${serverId}`);
+          localStorage.removeItem(`sti_emergency_srv_${serverId}`);
+        } catch (e) {}
+        matchingDraft = null;
+        activeLocalDraftId = null;
+        isFormDirty = false;
+        updateStatusUI('synchronized');
       }
     }
 
@@ -1183,14 +1194,13 @@
       }
 
       const hasContent = hasMeaningfulDraftData(matchingDraft.form_data);
-      const isSubmissionError = urlParams.has('error');
 
       if (hasContent) {
         // Automatically restore entered information and wizard step progress without manual button clicks
         restoreForm(formEl, matchingDraft.form_data);
-        if (matchingDraft.server_id && parseInt(matchingDraft.server_id, 10) > 0) {
-          const actInput = formEl.elements['activity_id'] || document.getElementById('proposalActivityId');
-          if (actInput) actInput.value = matchingDraft.server_id;
+        if (serverId && matchingDraft.server_id && parseInt(matchingDraft.server_id, 10) > 0) {
+          const actInputEl = formEl.elements['activity_id'] || document.getElementById('proposalActivityId');
+          if (actInputEl) actInputEl.value = matchingDraft.server_id;
           formEl.action = baseUrl + '/api/proposal-update.php';
         }
         isFormDirty = false;
@@ -1201,8 +1211,10 @@
           showToast('✓ Auto-saved proposal progress automatically restored.', 'info');
         }
 
-        // Automatically synchronize with server in the background if online and there are genuinely pending un-synced edits
-        if (navigator.onLine && ['pending_sync'].includes(matchingDraft.sync_status)) {
+        // Automatically synchronize genuine offline edits in the background without triggering overwrite conflicts
+        if (navigator.onLine && matchingDraft.saved_while_offline && window.ProposalLiveSync && typeof window.ProposalLiveSync.pushNow === 'function') {
+          window.ProposalLiveSync.pushNow().catch(() => {});
+        } else if (navigator.onLine && ['pending_sync'].includes(matchingDraft.sync_status)) {
           syncDraft(matchingDraft).catch(() => {});
         }
       } else {
@@ -1231,27 +1243,40 @@
     function triggerAutoSave() {
       if (isSubmitting) return;
       isFormDirty = true;
+      justSavedManually = false;
 
-      // 1. Immediately snapshot to localStorage synchronously (0ms delay, rock-solid persistence)
-      saveDraftSynchronously(formEl, { sync_status: navigator.onLine ? 'syncing' : 'saved_locally' });
-      updateStatusUI(navigator.onLine ? 'syncing' : 'saved_locally', navigator.onLine ? 'Auto-saving...' : 'Draft saved locally');
+      const liveSyncActive = Boolean(serverId && navigator.onLine && window.ProposalLiveSync && typeof window.ProposalLiveSync.isActive === 'function' && window.ProposalLiveSync.isActive());
 
-      // 2. Debounce heavier IndexedDB commit
-      if (autoSaveDebounceTimer) clearTimeout(autoSaveDebounceTimer);
-      autoSaveDebounceTimer = setTimeout(async () => {
-        try {
-          const rec = await saveDraftLocally(formEl, { sync_status: navigator.onLine ? 'pending_sync' : 'saved_locally' });
-          if (!navigator.onLine) {
-            updateStatusUI('saved_locally', 'Offline: draft saved locally');
+      if (!navigator.onLine || !liveSyncActive) {
+        // Offline or unsaved creation fallback: persist immediately to localStorage + IndexedDB
+        saveDraftSynchronously(formEl, {
+          sync_status: navigator.onLine ? 'syncing' : 'saved_locally',
+          saved_while_offline: !navigator.onLine
+        });
+        updateStatusUI(navigator.onLine ? 'syncing' : 'saved_locally', navigator.onLine ? 'Auto-saving...' : 'Draft saved locally');
+
+        if (autoSaveDebounceTimer) clearTimeout(autoSaveDebounceTimer);
+        autoSaveDebounceTimer = setTimeout(async () => {
+          try {
+            await saveDraftLocally(formEl, {
+              sync_status: navigator.onLine ? 'pending_sync' : 'saved_locally',
+              saved_while_offline: !navigator.onLine
+            });
+            if (!navigator.onLine) {
+              updateStatusUI('saved_locally', 'Offline: draft saved locally');
+            }
+          } catch (err) {
+            console.warn('[OfflineDrafts] Auto-save error:', err);
           }
-        } catch (err) {
-          console.warn('[OfflineDrafts] Auto-save error:', err);
-        }
-      }, 800);
+        }, 800);
+      } else {
+        // Live collaborative sync active while online
+        updateStatusUI('syncing', 'Syncing live edits...');
+      }
 
-      // 3. Debounce automatic server sync in background (2000ms after user pauses typing)
+      // Background AJAX fallback (skipped while ProposalLiveSync handles live edits online)
       if (autoSyncDebounceTimer) clearTimeout(autoSyncDebounceTimer);
-      if (navigator.onLine) {
+      if (navigator.onLine && !liveSyncActive) {
         autoSyncDebounceTimer = setTimeout(async () => {
           if (isSubmitting) return;
           const currentDraft = await getDraft(activeLocalDraftId || (serverId ? 'draft_srv_' + serverId : 'draft_new_active'));
@@ -1284,11 +1309,15 @@
     }, 30000);
 
     // Accidental Navigation Guard (beforeunload)
-    // Retains native browser protection for refresh (F5 / Ctrl+R / reload button) and tab/window closing
+    // Prompts browser exit warning whenever user is creating/editing a proposal and leaves/closes/reloads
     window.addEventListener('beforeunload', function (e) {
-      if (isFormDirty && !isSubmitting && !isNavigatingAway) {
-        saveDraftSynchronously(formEl, { sync_status: 'saved_locally' });
-        const msg = 'You have unsaved changes in your proposal. Your draft has been auto-saved locally.';
+      if (!isSubmitting && !isNavigatingAway && (!justSavedManually || isFormDirty)) {
+        if (isFormDirty) {
+          saveDraftSynchronously(formEl, { sync_status: 'saved_locally' });
+        }
+        const msg = isFormDirty
+          ? 'You have unsaved changes in your proposal. Your draft has been auto-saved locally.'
+          : 'You are currently creating or editing a proposal. Do you wish to leave this page?';
         e.preventDefault();
         e.returnValue = msg;
         return msg;
@@ -1309,10 +1338,11 @@
       }
     });
 
-    // Intercept internal navigation links (sidebar links, topbar links, breadcrumbs, logo) using capture phase
+    // Intercept internal navigation links (sidebar links, topbar links, breadcrumbs, Back/Cancel, logo) using capture phase
     // Replaces Chrome's native dialog with custom responsive STI-ARMES confirmation modal
     document.addEventListener('click', async function (e) {
-      if (!isFormDirty || isSubmitting || isNavigatingAway) return;
+      if (isSubmitting || isNavigatingAway) return;
+      if (justSavedManually && !isFormDirty) return;
 
       const link = e.target.closest('a[href]');
       if (!link) return;
@@ -1328,16 +1358,22 @@
       if (isPromptingUnsaved) return;
       isPromptingUnsaved = true;
 
-      // Synchronously backup latest changes to localStorage
-      saveDraftSynchronously(formEl, { sync_status: 'saved_locally' });
+      // Synchronously backup latest changes to localStorage when dirty
+      if (isFormDirty) {
+        saveDraftSynchronously(formEl, { sync_status: 'saved_locally' });
+      }
 
       const targetUrl = link.href;
 
       let confirmed = false;
-      const modalMsg = 'You have unsaved changes in your proposal.\n\nYour progress has been auto-saved locally as a draft, so you can safely resume it later.\n\nAre you sure you want to leave this page?';
+      const modalTitle = isFormDirty ? 'Unsaved Changes' : 'Leave Proposal Editor?';
+      const modalIcon  = isFormDirty ? '💾' : '⚠️';
+      const modalMsg   = isFormDirty
+        ? 'You have unsaved changes in your proposal.\n\nYour progress has been auto-saved locally as a draft, so you can safely resume it later.\n\nDo you wish to continue leaving this page?'
+        : 'You are currently creating or editing a proposal. Any synced progress is preserved as a draft, but your proposal has not been submitted yet.\n\nDo you wish to continue leaving this page?';
       const modalOpts = {
-        title: 'Unsaved Changes',
-        icon: '💾',
+        title: modalTitle,
+        icon: modalIcon,
         variant: 'warning',
         confirmText: 'Leave Page',
         cancelText: 'Stay & Continue Editing',
@@ -1348,6 +1384,8 @@
       try {
         if (window.STIModal && typeof window.STIModal.confirmUnsavedChanges === 'function') {
           confirmed = await window.STIModal.confirmUnsavedChanges({
+            title: modalTitle,
+            icon: modalIcon,
             message: modalMsg,
             confirmText: modalOpts.confirmText,
             cancelText: modalOpts.cancelText
@@ -1355,7 +1393,7 @@
         } else if (window.STIModal && typeof window.STIModal.confirm === 'function') {
           confirmed = await window.STIModal.confirm(modalMsg, modalOpts);
         } else {
-          confirmed = window.confirm('You have unsaved changes in your proposal.\n\nYour progress has been auto-saved locally as a draft.\n\nClick OK to leave this page, or Cancel to stay and continue editing.');
+          confirmed = window.confirm(modalMsg);
         }
       } catch (promptErr) {
         console.warn('[OfflineDrafts] Custom unsaved changes modal warning:', promptErr);
@@ -1367,18 +1405,28 @@
       if (confirmed) {
         // User confirmed navigation: mark navigating away so beforeunload does NOT trigger Chrome's native prompt
         isNavigatingAway = true;
-        saveDraftSynchronously(formEl, { sync_status: 'saved_locally' });
+        if (isFormDirty) {
+          saveDraftSynchronously(formEl, { sync_status: 'saved_locally' });
+        }
         window.location.href = targetUrl;
       } else {
-        // User chose to stay: all form contents, unsaved edits, and isFormDirty remain 100% untouched!
-        showToast('✓ You stayed on the page. All unsaved changes are preserved.', 'info');
+        // User chose to stay: all form contents and edits remain 100% preserved
+        showToast('✓ You stayed on the page. All proposal progress is preserved.', 'info');
       }
     }, true);
 
-    // Mark submitting when form submits intentionally
+    // Mark submitting when form submits intentionally and purge stale new-draft cache
     formEl.addEventListener('submit', function () {
       isSubmitting = true;
       isFormDirty = false;
+      try {
+        localStorage.removeItem('sti_active_draft_full_new');
+        localStorage.removeItem('sti_draft_meta_new_active');
+        localStorage.removeItem('sti_emergency_new_active');
+        if (!serverId) {
+          deleteDraft('draft_new_active').catch(() => {});
+        }
+      } catch (e) {}
     });
 
     // Attach Save as Draft offline interception
@@ -1408,6 +1456,8 @@
           const localRecord = await saveDraftLocally(formEl, { sync_status: 'syncing' });
           const syncSuccess = await syncDraft(localRecord);
           if (syncSuccess) {
+            justSavedManually = true;
+            isFormDirty = false;
             updateStatusUI('synchronized');
           } else {
             updateStatusUI('pending_sync');
@@ -1474,7 +1524,7 @@
 
   /**
    * 11. Event Listeners for Online/Offline transitions
-   */
+ */
   window.addEventListener('online', async function () {
     console.log('[OfflineDrafts] Network connection restored. Initiating automatic synchronization...');
     updateStatusUI('syncing', 'Reconnected! Syncing drafts...');
@@ -1571,7 +1621,7 @@
    * - Common lowercase names such as "john" -> "John"
    * - Title / Name fields (organizer, pic, person, teacher, etc.) capitalize each word
    * - General text/textarea sentences: capitalize sentence starters and post-punctuation
-   */
+ */
   function autoCapitalizeValue(val, isNameField) {
     if (!val || typeof val !== 'string') return val;
 
@@ -1652,6 +1702,58 @@
       handleAutoCapitalizeTarget(inp);
     });
   }, true);
+
+  window.OfflineDraftsMarkSubmitting = function () {
+    isSubmitting = true;
+    isNavigatingAway = true;
+    isFormDirty = false;
+  };
+
+  // Expose hook so real-time live sync clears stale local drafts immediately on successful server sync
+  window.OfflineDraftsMarkSynced = async function (newServerUpdatedAt, srvId) {
+    const form = document.getElementById('proposalForm');
+    if (newServerUpdatedAt) {
+      if (form) form.setAttribute('data-server-updated-at', newServerUpdatedAt);
+      const lk = document.getElementById('proposalLastKnownUpdatedAt');
+      if (lk) lk.value = newServerUpdatedAt;
+    }
+    isFormDirty = false;
+    updateStatusUI('synchronized');
+    try {
+      const targetSrvId = srvId || (form && form.elements['activity_id'] ? parseInt(form.elements['activity_id'].value || '0', 10) : 0);
+      if (targetSrvId > 0) {
+        await deleteDraft('draft_srv_' + targetSrvId).catch(() => {});
+        try {
+          localStorage.removeItem(`sti_active_draft_full_srv_${targetSrvId}`);
+          localStorage.removeItem(`sti_draft_meta_srv_${targetSrvId}`);
+          localStorage.removeItem(`sti_emergency_srv_${targetSrvId}`);
+        } catch (e) {}
+      }
+    } catch (e) {}
+  };
+
+  // Expose hook so real-time live sync updates cached server_updated_at cleanly without triggering false 409 conflicts
+  window.OfflineDraftsSyncUpdatedAt = async function (newServerUpdatedAt, srvId) {
+    if (!newServerUpdatedAt) return;
+    const form = document.getElementById('proposalForm');
+    if (form) form.setAttribute('data-server-updated-at', newServerUpdatedAt);
+    const lk = document.getElementById('proposalLastKnownUpdatedAt');
+    if (lk) lk.value = newServerUpdatedAt;
+    try {
+      const targetSrvId = srvId || (form && form.elements['activity_id'] ? parseInt(form.elements['activity_id'].value || '0', 10) : 0);
+      if (targetSrvId > 0) {
+        const draft = await getDraft('draft_srv_' + targetSrvId);
+        if (draft) {
+          draft.server_updated_at = newServerUpdatedAt;
+          if (draft.sync_status && draft.sync_status !== 'synchronized') {
+            draft.sync_status = 'synchronized';
+            draft.sync_error = null;
+          }
+          await putDraft(draft).catch(() => {});
+        }
+      }
+    } catch (e) {}
+  };
 
 })(window, document);
 

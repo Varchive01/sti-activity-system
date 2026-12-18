@@ -3,12 +3,17 @@ require_once __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/functions.php';
+require_once __DIR__ . '/../includes/reviewer-calendar-helper.php';
 requireRole('admin1');
 $user = currentUser();
 $db   = getDB();
 
 $month = (int)($_GET['month'] ?? date('n'));
 $year  = (int)($_GET['year']  ?? date('Y'));
+$statusFilter = trim((string)($_GET['status'] ?? 'all'));
+if (!array_key_exists($statusFilter, getReviewerCalendarFilterOptions())) {
+  $statusFilter = 'all';
+}
 if ($month < 1) {
   $month = 12;
   $year--;
@@ -31,62 +36,34 @@ if ($nextMonth > 12) {
   $nextYear++;
 }
 
-// Unified Campus Activity Calendar: displays Approved, Ongoing, and Completed events identically for all users
+// Reviewer Calendar: displays approved/ongoing/completed campus events + Student Org proposal statuses
+$calWhereSql = buildReviewerCalendarWhereSql('admin1', $statusFilter);
 $events = $db->prepare("
     SELECT a.id, a.title, a.event_date, a.end_date, a.start_time, a.end_time, a.status, a.venue, a.source, a.description, a.target_participants, a.faculty_id, u.name as faculty_name
     FROM activities a JOIN users u ON a.faculty_id=u.id
-    WHERE a.status IN ('approved', 'ongoing', 'completed') AND MONTH(a.event_date)=? AND YEAR(a.event_date)=?
-    ORDER BY a.event_date ASC
+    WHERE {$calWhereSql} AND MONTH(a.event_date)=? AND YEAR(a.event_date)=?
+    ORDER BY a.event_date ASC, a.start_time ASC
 ");
 $events->execute([$month, $year]);
+
+// Upcoming events list (strictly approved & ongoing upcoming activities, sorted chronologically)
+$upcomingList = getCalendarUpcomingEvents($db, 8);
 $monthEvents = [];
 foreach ($events->fetchAll() as $e) {
   $day = (int)date('j', strtotime($e['event_date']));
   $monthEvents[$day][] = $e;
 }
 
-// Upcoming events list (future/current approved activities across campus)
-$upcoming = $db->prepare("
-    SELECT a.id, a.title, a.event_date, a.end_date, a.status, a.venue, a.source, u.name as faculty_name 
-    FROM activities a JOIN users u ON a.faculty_id=u.id
-    WHERE a.status IN ('approved', 'ongoing', 'completed') 
-      AND (a.event_date >= CURDATE() OR (a.end_date IS NOT NULL AND a.end_date >= CURDATE()))
-    ORDER BY a.event_date ASC, a.start_time ASC LIMIT 8
-");
-$upcoming->execute();
-$upcomingList = $upcoming->fetchAll();
-
 $daysInMonth    = cal_days_in_month(CAL_GREGORIAN, $month, $year);
 $firstDayOfWeek = (int)date('w', mktime(0, 0, 0, $month, 1, $year));
 $monthName      = date('F Y', mktime(0, 0, 0, $month, 1, $year));
 
-$statusConfig = [
-  'approved'  => ['color' => '#15803D', 'bg' => '#DCFCE7', 'label' => 'Approved'],
-  'ongoing'   => ['color' => '#0284C7', 'bg' => '#E0F2FE', 'label' => 'Ongoing'],
-  'completed' => ['color' => '#7C3AED', 'bg' => '#EDE9FE', 'label' => 'Completed'],
-];
-
-// Unified Legend: Approved (Green), Ongoing (Blue), Completed (Purple)
-$legend = [
-  'Approved'  => ['color' => '#15803D', 'bg' => '#DCFCE7'],
-  'Ongoing'   => ['color' => '#0284C7', 'bg' => '#E0F2FE'],
-  'Completed' => ['color' => '#7C3AED', 'bg' => '#EDE9FE'],
-];
+$statusConfig = getReviewerCalendarStatusConfig();
+$legend       = getReviewerCalendarLegend();
 
 if (!function_exists('resolveCalendarStatus')) {
   function resolveCalendarStatus($rawStatus, $eventDate, $endDate = null) {
-    if ($rawStatus === 'completed') {
-      return 'completed';
-    }
-    if ($rawStatus === 'ongoing') {
-      return 'ongoing';
-    }
-    $today = date('Y-m-d');
-    $end = !empty($endDate) ? $endDate : $eventDate;
-    if ($today >= $eventDate && $today <= $end) {
-      return 'ongoing';
-    }
-    return 'approved';
+    return resolveReviewerCalendarStatus((string)$rawStatus, (string)$eventDate, $endDate ? (string)$endDate : null);
   }
 }
 
@@ -135,13 +112,16 @@ $todayYear  = (int)date('Y');
         <!-- Main Calendar -->
         <div class="cal-main-col">
           <!-- Toolbar -->
-          <div class="cal-toolbar">
+          <div class="cal-toolbar" style="flex-wrap:wrap;gap:10px;">
             <div class="cal-nav">
-              <a href="?month=<?= $prevMonth ?>&year=<?= $prevYear ?>" class="cal-nav-btn" title="Previous month">&#8249;</a>
-              <a href="?month=<?= $nextMonth ?>&year=<?= $nextYear ?>" class="cal-nav-btn" title="Next month">&#8250;</a>
+              <a href="?month=<?= $prevMonth ?>&year=<?= $prevYear ?>&status=<?= urlencode($statusFilter) ?>" class="cal-nav-btn" title="Previous month">&#8249;</a>
+              <a href="?month=<?= $nextMonth ?>&year=<?= $nextYear ?>&status=<?= urlencode($statusFilter) ?>" class="cal-nav-btn" title="Next month">&#8250;</a>
               <span class="cal-month-title"><?= $monthName ?></span>
             </div>
-            <a href="?month=<?= date('n') ?>&year=<?= date('Y') ?>" class="cal-today-btn">Today</a>
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+              <?= renderReviewerCalendarStatusFilter($month, $year, $statusFilter) ?>
+              <a href="?month=<?= date('n') ?>&year=<?= date('Y') ?>&status=<?= urlencode($statusFilter) ?>" class="cal-today-btn">Today</a>
+            </div>
           </div>
 
           <!-- Grid -->
@@ -189,7 +169,7 @@ $todayYear  = (int)date('Y');
                     'proponent'     => $ev['faculty_name'] ?? 'Proponent',
                     'visibility'    => 'STI College',
                     'description'   => $ev['description'] ?? '',
-                    'viewUrl'       => BASE_URL . '/admin1/view-activity.php?id=' . (int)$ev['id'] . '&from=calendar',
+                    'viewUrl'       => getReviewerCalendarEventUrl('admin1', (int)$ev['id'], (string)$ev['status'], (string)($ev['source'] ?? 'faculty')),
                     'editUrl'       => null,
                     'canDelete'     => false
                   ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP), ENT_QUOTES, 'UTF-8');
@@ -245,10 +225,13 @@ $todayYear  = (int)date('Y');
                   $resolvedStatus = resolveCalendarStatus($ev['status'], $ev['event_date'], $ev['end_date'] ?? null);
                   $cfg            = $statusConfig[$resolvedStatus] ?? $statusConfig['approved'];
                 ?>
-                  <div class="upcoming-item" onclick="location.href='<?= BASE_URL ?>/admin1/view-activity.php?id=<?= $ev['id'] ?>&from=calendar'">
+                  <div class="upcoming-item" onclick="location.href='<?= htmlspecialchars(getReviewerCalendarEventUrl('admin1', (int)$ev['id'], (string)$ev['status'], (string)($ev['source'] ?? 'faculty'))) ?>'">
                     <div class="upcoming-date-box">
                       <div class="month"><?= date('M', strtotime($ev['event_date'])) ?></div>
                       <div class="day"><?= date('j', strtotime($ev['event_date'])) ?></div>
+                      <?php if (date('Y', strtotime($ev['event_date'])) !== date('Y')): ?>
+                        <div style="font-size:0.58rem;font-weight:700;opacity:0.75;line-height:1;margin-top:1px;"><?= date('Y', strtotime($ev['event_date'])) ?></div>
+                      <?php endif; ?>
                     </div>
                     <div class="upcoming-info">
                       <div class="upcoming-title"><?= htmlspecialchars($ev['title']) ?></div>

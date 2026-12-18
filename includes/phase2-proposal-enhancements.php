@@ -1,5 +1,5 @@
 <!-- ======================================================================= -->
-<!-- PHASE 2 CAPSTONE REVISIONS: SHARED PROPOSAL ENHANCEMENTS & MODALS       -->
+<!-- PHASE 2 CAPSTONE REVISIONS: SHARED PROPOSAL ENHANCEMENTS & MODALS -->
 <!-- ======================================================================= -->
 
 <!-- Digital Invitation Card Preview Modal (for "Create Invitation" mode) -->
@@ -116,19 +116,19 @@
   </div>
 </div>
 
-<!-- ── Interactive Google Calendar-Style Event Schedule & Faculty Task Modal ── -->
-<div id="modalScheduleEventEditor" style="display:none; position:fixed; inset:0; background:rgba(15, 23, 42, 0.75); z-index:9999; align-items:center; justify-content:center; padding:16px;" onclick="if(event.target===this)closeScheduleEventDialog()">
-  <div style="background:var(--bg-card, #ffffff); border-radius:14px; max-width:560px; width:100%; box-shadow:0 25px 50px -12px rgba(0,0,0,0.35); overflow:hidden; border:1px solid var(--border, #e2e8f0); display:flex; flex-direction:column;">
-    <div style="padding:14px 18px; background:#003876; color:#ffffff; display:flex; justify-content:space-between; align-items:center;">
+<!-- Interactive Google Calendar-Style Event Schedule & Faculty Task Modal -->
+<div id="modalScheduleEventEditor" style="display:none; position:fixed; inset:0; background:rgba(15, 23, 42, 0.75); z-index:9999; align-items:flex-start; justify-content:center; padding:12px; overflow-y:auto;" onclick="if(event.target===this)closeScheduleEventDialog()">
+  <div style="background:var(--bg-card, #ffffff); border-radius:14px; max-width:560px; width:100%; max-height:calc(100dvh - 24px); overflow-y:auto; margin:auto; box-shadow:0 25px 50px -12px rgba(0,0,0,0.35); border:1px solid var(--border, #e2e8f0); display:flex; flex-direction:column;">
+    <div style="padding:14px 18px; background:#003876; color:#ffffff; display:flex; justify-content:space-between; align-items:center; flex-shrink:0;">
       <strong id="modalScheduleTitle" style="font-size:0.96rem; display:flex; align-items:center; gap:8px;">📅 Schedule Item Editor</strong>
       <button type="button" onclick="closeScheduleEventDialog()" style="background:none; border:none; color:#ffffff; font-size:1.2rem; cursor:pointer;">✕</button>
     </div>
     
-    <div style="padding:18px 20px; color:#1e293b; display:flex; flex-direction:column; gap:12px;">
+    <div style="padding:18px 20px; color:#1e293b; display:flex; flex-direction:column; gap:12px; overflow-y:auto;">
       <!-- Type Switcher -->
-      <div style="display:flex; background:#f1f5f9; padding:4px; border-radius:8px; gap:4px; border:1px solid #e2e8f0;">
-        <button type="button" id="btnSchedModalTypeMilestone" class="btn btn-sm btn-primary" onclick="setSchedModalType('milestone')" style="flex:1; border-radius:6px; font-size:0.8rem; font-weight:700; padding:6px 10px;">📌 Event Schedule</button>
-        <button type="button" id="btnSchedModalTypeTask" class="btn btn-sm btn-outline" onclick="setSchedModalType('task')" style="flex:1; border-radius:6px; font-size:0.8rem; font-weight:700; padding:6px 10px; border:none;">📋 Faculty Task / Deliverable</button>
+      <div style="display:flex; background:#e2e8f0; padding:4px; border-radius:8px; gap:4px; border:1px solid #cbd5e1; flex-wrap:wrap;">
+        <button type="button" id="btnSchedModalTypeMilestone" onclick="setSchedModalType('milestone')" style="flex:1 1 140px; border-radius:6px; font-size:0.84rem; font-weight:700; padding:9px 10px; border:none; background:#003876; color:#ffffff; cursor:pointer; white-space:normal; line-height:1.25; text-align:center;">📌 Event Schedule</button>
+        <button type="button" id="btnSchedModalTypeTask" onclick="setSchedModalType('task')" style="flex:1 1 140px; border-radius:6px; font-size:0.84rem; font-weight:700; padding:9px 10px; border:none; background:transparent; color:#0f172a; cursor:pointer; white-space:normal; line-height:1.25; text-align:center;">📋 Faculty Task / Deliverable</button>
       </div>
 
       <input type="hidden" id="schedModalTargetType" value="milestone">
@@ -170,7 +170,7 @@
 
       <!-- FACULTY TASK FIELDS -->
       <div id="schedModalTaskFields" style="display:none; flex-direction:column; gap:12px;">
-        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+        <div class="step6-modal-grid-2" style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
           <div>
             <label for="schedModalTaskStartDate" style="display:block; font-size:0.8rem; font-weight:700; color:#475569; margin-bottom:5px;">Start Date</label>
             <input type="date" id="schedModalTaskStartDate" class="form-control" style="width:100%; font-size:0.875rem;">
@@ -194,7 +194,7 @@
           <input type="text" id="schedModalTaskName" class="form-control" placeholder="e.g. Stage Sound & Lighting Setup, Registration Desk Management" style="width:100%; font-size:0.875rem;">
         </div>
 
-        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+        <div class="step6-modal-grid-2" style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
           <div>
             <label for="schedModalTaskRole" style="display:block; font-size:0.8rem; font-weight:700; color:#475569; margin-bottom:5px;">Role in Event <span style="color:#ef4444;">*</span></label>
             <input type="text" id="schedModalTaskRole" class="form-control" placeholder="e.g. Technical Lead" style="width:100%; font-size:0.85rem;">
@@ -218,7 +218,7 @@
   </div>
 </div>
 
-<!-- ── Bulk Add Committees / Roles Modal (Single Practical Approach) ────────────── -->
+<!-- Bulk Add Committees / Roles Modal (Single Practical Approach) -->
 <div id="bulkAddCommitteesModal" style="display:none; position:fixed; inset:0; background:rgba(15, 23, 42, 0.75); z-index:9999; align-items:center; justify-content:center; padding:16px;" onclick="if(event.target===this)closeBulkAddCommitteesModal()">
   <div style="background:var(--bg-card, #ffffff); border-radius:14px; max-width:660px; width:100%; max-height:90vh; display:flex; flex-direction:column; box-shadow:0 25px 50px -12px rgba(0,0,0,0.35); overflow:hidden; border:1px solid var(--border, #e2e8f0);">
     <!-- Modal Header -->
@@ -272,7 +272,7 @@
 </div>
 
 <script>
-// ── Universal Safe HTML Escaper ───────────────────────────────────────────
+// Universal Safe HTML Escaper
 function escapeHtml(str) {
   if (str === null || str === undefined) return '';
   return String(str)
@@ -284,7 +284,7 @@ function escapeHtml(str) {
 }
 window.escapeHtml = escapeHtml;
 
-// ── 1. AI-Assisted Objectives & Rationale Generator (Removes Redundancy) ────────────────
+// 1. AI-Assisted Objectives & Rationale Generator (Removes Redundancy)
 async function generateRationaleWithAi() {
   if (typeof forceRegenerateObjectives === 'function') {
     return forceRegenerateObjectives();
@@ -364,7 +364,7 @@ async function generateRationaleWithAi() {
   }
 }
 
-// ── 2. Responsible Organizer Dropdown (Synced from Encoded Individuals) ────
+// 2. Responsible Organizer Dropdown (Synced from Encoded Individuals)
 function cleanTeacherDisplayName(raw) {
   if (!raw || typeof raw !== 'string') return '';
   let s = raw;
@@ -380,12 +380,13 @@ function cleanTeacherDisplayName(raw) {
 
 function isDeanOrExcludedTeacher(name) {
   if (!name) return true;
-  const lower = name.toLowerCase().replace(/[^a-z]/g, '');
-  if (lower.includes('frederic') || lower.includes('yulo') || lower.includes('dean')) {
+  const rawLower = String(name).toLowerCase().trim();
+  const alphaOnly = rawLower.replace(/[^a-z]/g, '');
+  if (alphaOnly.includes('frederic') || alphaOnly.includes('yulo') || /\bdean\b/i.test(rawLower)) {
     return true;
   }
-  const genericExcluded = ['van', 'rain', 'hilary', 'shaira', 'placeholder', 'dummy', 'unrelated', 'bademail', 'test'];
-  return genericExcluded.includes(lower);
+  const genericExcluded = ['placeholder', 'dummy', 'unrelated', 'bademail', 'test'];
+  return genericExcluded.includes(alphaOnly);
 }
 
 function getEncodedIndividualsList() {
@@ -488,10 +489,162 @@ function refreshEncodedOrganizerDropdowns() {
   });
 }
 
-// ── 3. Interactive Activity Timeline & Faculty Tasks Calendar Format (Step 6) ─
+// 3. Interactive Activity Timeline & Faculty Tasks Calendar Format ─
 let scheduleCalendarMonth = null;
 let scheduleCalendarYear = null;
 let scheduleCalendarFilter = 'all';
+let scheduleSubView = 'calendar';
+
+function setScheduleSubView(subMode) {
+  scheduleSubView = (subMode === 'gantt') ? 'gantt' : 'calendar';
+  const gridEl = document.getElementById('schedule-calendar-grid');
+  const ganttEl = document.getElementById('schedule-gantt-wrap');
+  const btnCal = document.getElementById('btnSchedSubViewCalendar');
+  const btnGantt = document.getElementById('btnSchedSubViewGantt');
+
+  if (scheduleSubView === 'gantt') {
+    if (gridEl) gridEl.style.setProperty('display', 'none', 'important');
+    if (ganttEl) ganttEl.style.display = 'block';
+    if (btnGantt) { btnGantt.classList.add('btn-primary'); btnGantt.classList.remove('btn-outline'); btnGantt.style.border = ''; }
+    if (btnCal) { btnCal.classList.add('btn-outline'); btnCal.classList.remove('btn-primary'); btnCal.style.border = 'none'; }
+    renderScheduleGanttChart();
+  } else {
+    if (gridEl) gridEl.style.removeProperty('display');
+    if (ganttEl) ganttEl.style.display = 'none';
+    if (btnCal) { btnCal.classList.add('btn-primary'); btnCal.classList.remove('btn-outline'); btnCal.style.border = ''; }
+    if (btnGantt) { btnGantt.classList.add('btn-outline'); btnGantt.classList.remove('btn-primary'); btnGantt.style.border = 'none'; }
+  }
+}
+
+function renderScheduleGanttChart() {
+  const ganttEl = document.getElementById('schedule-gantt-wrap');
+  if (!ganttEl) return;
+
+  const items = [];
+  const evStart = (document.getElementById('f1_event_date')?.value || '').trim();
+  const evEnd = (document.getElementById('f1_end_date')?.value || evStart).trim();
+  const evTitle = (document.getElementById('f1_title')?.value || 'Main Activity Window').trim();
+
+  if (evStart && (scheduleCalendarFilter === 'all' || scheduleCalendarFilter === 'main')) {
+    items.push({
+      label: evTitle + ' (Event Dates)',
+      owner: window.PROPOSAL_CURRENT_USER_NAME || 'Lead Proponent',
+      start: evStart,
+      end: evEnd >= evStart ? evEnd : evStart,
+      color: '#2563eb',
+      bg: '#dbeafe',
+      tag: 'Event Window'
+    });
+  }
+
+  document.querySelectorAll('#schedule-body tr').forEach((tr, idx) => {
+    const dVal = (tr.querySelector('input[name="sched_date[]"]')?.value || '').trim();
+    const evVal = (tr.querySelector('input[name="sched_event[]"]')?.value || '').trim();
+    const orgVal = (tr.querySelector('[name="sched_organizer[]"]')?.value || '').trim();
+    const catVal = (tr.querySelector('[name="sched_type[]"]')?.value || 'main_event').trim();
+    if (!dVal) return;
+    if (scheduleCalendarFilter === 'prep' && catVal !== 'preparation') return;
+    if (scheduleCalendarFilter === 'main' && catVal !== 'main_event') return;
+    if (scheduleCalendarFilter === 'sub' && catVal !== 'sub_event') return;
+    if (scheduleCalendarFilter === 'tasks') return;
+
+    const palette = catVal === 'preparation'
+      ? { color: '#d97706', bg: '#fef3c7', tag: 'Prep' }
+      : catVal === 'sub_event'
+        ? { color: '#7c3aed', bg: '#ede9fe', tag: 'Sub-Event' }
+        : { color: '#2563eb', bg: '#dbeafe', tag: 'Main Event' };
+    items.push({
+      label: evVal || 'Scheduled Activity',
+      owner: orgVal || 'Organizer',
+      start: dVal,
+      end: dVal,
+      color: palette.color,
+      bg: palette.bg,
+      tag: palette.tag,
+      onClick: `editScheduleEventFromCalendar(${idx})`
+    });
+  });
+
+  if (scheduleCalendarFilter === 'all' || scheduleCalendarFilter === 'tasks') {
+    document.querySelectorAll('#faculty-tasks-body tr').forEach((tr, idx) => {
+      const sVal = (tr.querySelector('input[name="ft_start_date[]"]')?.value || '').trim();
+      const dVal = (tr.querySelector('input[name="ft_due_date[]"]')?.value || '').trim();
+      const taskVal = (tr.querySelector('input[name="ft_task[]"]')?.value || '').trim();
+      const userSel = tr.querySelector('select[name="ft_user_id[]"]');
+      const nameInp = tr.querySelector('input.ft-name-field');
+      let facName = 'Faculty';
+      if (userSel && userSel.value && userSel.options[userSel.selectedIndex]) {
+        facName = userSel.options[userSel.selectedIndex].text.trim();
+      } else if (nameInp && nameInp.value.trim()) {
+        facName = nameInp.value.trim();
+      }
+      const start = sVal || dVal;
+      const end = dVal || sVal;
+      if (!start) return;
+      items.push({
+        label: taskVal || 'Faculty Task',
+        owner: facName,
+        start: start,
+        end: end >= start ? end : start,
+        color: '#059669',
+        bg: '#d1fae5',
+        tag: 'Faculty Task',
+        onClick: `editFacultyTaskFromCalendar(${idx})`
+      });
+    });
+  }
+
+  if (items.length === 0) {
+    ganttEl.innerHTML = `<div style="text-align:center; padding:28px 16px; color:var(--text-muted); font-size:0.86rem;">No scheduled items or faculty tasks match the current filter. Click <strong>+ Add Schedule</strong> or <strong>+ Add Faculty Task</strong> to plot your Gantt timeline.</div>`;
+    return;
+  }
+
+  const allDates = items.flatMap(i => [i.start, i.end]).sort();
+  const minMs = new Date(allDates[0] + 'T00:00:00').getTime();
+  const maxMs = new Date(allDates[allDates.length - 1] + 'T00:00:00').getTime();
+  const totalDays = Math.max(1, Math.round((maxMs - minMs) / 86400000) + 1);
+  const esc = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+  const midMs = minMs + ((maxMs - minMs) / 2);
+  const fmtShort = ms => new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+
+  let rowsHtml = items.map(item => {
+    const sMs = new Date(item.start + 'T00:00:00').getTime();
+    const eMs = new Date(item.end + 'T00:00:00').getTime();
+    const startOffset = Math.max(0, Math.round((sMs - minMs) / 86400000));
+    const durationDays = Math.max(1, Math.round((eMs - sMs) / 86400000) + 1);
+    const leftPct = (startOffset / totalDays) * 100;
+    const widthPct = Math.max(4, (durationDays / totalDays) * 100);
+    const clickAttr = item.onClick ? `onclick="${item.onClick}" style="cursor:pointer;"` : '';
+    const dateRange = item.start === item.end ? formatDatePretty(item.start) : `${formatDatePretty(item.start)} – ${formatDatePretty(item.end)}`;
+
+    return `
+      <div class="sched-gantt-row" ${clickAttr} style="display:grid; grid-template-columns:230px 1fr; align-items:center; gap:12px; padding:8px 10px; border-bottom:1px solid var(--border, #e2e8f0);">
+        <div style="min-width:0;">
+          <div style="font-size:0.84rem; font-weight:700; color:var(--text-main, #0f172a); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${esc(item.label)}">${esc(item.label)}</div>
+          <div style="font-size:0.76rem; color:var(--text-muted, #64748b); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(item.owner)} · ${esc(item.tag)}</div>
+        </div>
+        <div style="position:relative; height:28px; background:var(--bg-base, #f8fafc); border-radius:6px; border:1px solid var(--border, #e2e8f0); overflow:hidden;">
+          <div title="${esc(item.label)} (${esc(dateRange)})" style="position:absolute; top:3px; bottom:3px; left:${leftPct.toFixed(2)}%; width:${widthPct.toFixed(2)}%; background:${item.bg}; border-left:3px solid ${item.color}; border-radius:4px; display:flex; align-items:center; padding:0 6px; font-size:0.75rem; font-weight:700; color:${item.color}; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+            ${esc(dateRange)}
+          </div>
+        </div>
+      </div>`;
+  }).join('');
+
+  ganttEl.innerHTML = `
+    <div class="sched-gantt-wrap-inner" style="min-width:560px; border:1px solid var(--border, #e2e8f0); border-radius:10px; overflow:hidden; background:var(--bg-card, #fff);">
+      <div class="sched-gantt-header" style="display:grid; grid-template-columns:230px 1fr; gap:12px; padding:8px 10px; background:var(--bg-base, #f8fafc); border-bottom:1px solid var(--border, #e2e8f0); font-size:0.76rem; font-weight:700; color:var(--text-muted, #64748b); text-transform:uppercase;">
+        <div>Activity / Task</div>
+        <div style="display:flex; justify-content:space-between;">
+          <span>${esc(fmtShort(minMs))}</span>
+          <span>${totalDays > 2 ? esc(fmtShort(midMs)) : ''}</span>
+          <span>${esc(fmtShort(maxMs))}</span>
+        </div>
+      </div>
+      ${rowsHtml}
+    </div>`;
+}
 
 function setScheduleViewMode(mode) {
   const calWrap = document.getElementById('schedule-calendar-view-wrap');
@@ -568,6 +721,9 @@ function setScheduleCalendarFilter(filter) {
   }
 
   renderScheduleTimelineCalendar();
+  if (scheduleSubView === 'gantt') {
+    renderScheduleGanttChart();
+  }
 }
 
 function goToTodayCalendar() {
@@ -575,6 +731,9 @@ function goToTodayCalendar() {
   scheduleCalendarMonth = today.getMonth();
   scheduleCalendarYear = today.getFullYear();
   renderScheduleTimelineCalendar();
+  if (scheduleSubView === 'gantt') {
+    renderScheduleGanttChart();
+  }
 }
 window.goToTodayCalendar = goToTodayCalendar;
 
@@ -591,15 +750,15 @@ function setSchedModalType(type) {
   if (type === 'task') {
     if (msFields) msFields.style.display = 'none';
     if (tkFields) tkFields.style.display = 'flex';
-    if (btnTk) { btnTk.classList.add('btn-primary'); btnTk.classList.remove('btn-outline'); btnTk.style.background = '#065f46'; btnTk.style.borderColor = '#065f46'; btnTk.style.color = '#fff'; }
-    if (btnMs) { btnMs.classList.add('btn-outline'); btnMs.classList.remove('btn-primary'); btnMs.style.background = ''; btnMs.style.borderColor = ''; btnMs.style.color = ''; }
+    if (btnTk) { btnTk.style.setProperty('background', '#065f46', 'important'); btnTk.style.setProperty('color', '#ffffff', 'important'); }
+    if (btnMs) { btnMs.style.setProperty('background', 'transparent', 'important'); btnMs.style.setProperty('color', '#0f172a', 'important'); }
     if (titleEl) titleEl.innerHTML = '📋 Schedule Faculty Task Deliverable';
     populateSchedModalFacultyOptions();
   } else {
     if (msFields) msFields.style.display = 'flex';
     if (tkFields) tkFields.style.display = 'none';
-    if (btnMs) { btnMs.classList.add('btn-primary'); btnMs.classList.remove('btn-outline'); btnMs.style.background = '#003876'; btnMs.style.borderColor = '#003876'; btnMs.style.color = '#fff'; }
-    if (btnTk) { btnTk.classList.add('btn-outline'); btnTk.classList.remove('btn-primary'); btnTk.style.background = ''; btnTk.style.borderColor = ''; btnTk.style.color = ''; }
+    if (btnMs) { btnMs.style.setProperty('background', '#003876', 'important'); btnMs.style.setProperty('color', '#ffffff', 'important'); }
+    if (btnTk) { btnTk.style.setProperty('background', 'transparent', 'important'); btnTk.style.setProperty('color', '#0f172a', 'important'); }
     if (titleEl) titleEl.innerHTML = '📅 Schedule Event / Activity';
     populateScheduleModalOrganizers();
   }
@@ -645,6 +804,9 @@ function shiftScheduleCalendarMonth(delta) {
     scheduleCalendarYear++;
   }
   renderScheduleTimelineCalendar();
+  if (scheduleSubView === 'gantt') {
+    renderScheduleGanttChart();
+  }
 }
 
 function initScheduleCalendarDate() {
@@ -875,7 +1037,7 @@ function saveScheduleEventFromDialog() {
   const rowIdx = parseInt(rowIdxInp?.value || '-1', 10);
 
   if (targetType === 'task') {
-    // ── Save Faculty Task (Step 8) ──────────────────────────
+    // Save Faculty Task
     const sDateInp = document.getElementById('schedModalTaskStartDate');
     const dateInp = document.getElementById('schedModalTaskDueDate');
     const facSel = document.getElementById('schedModalTaskUserId');
@@ -947,7 +1109,7 @@ function saveScheduleEventFromDialog() {
       if (cField) { cField.value = cVal; cField.classList.remove('is-invalid'); }
     }
   } else {
-    // ── Save Milestone (Step 6) ──────────────────────────────
+    // Save Milestone
     const dateInp = document.getElementById('schedModalDate');
     const evInp = document.getElementById('schedModalEvent');
     const venInp = document.getElementById('schedModalVenue');
@@ -1027,6 +1189,9 @@ function saveScheduleEventFromDialog() {
 
   closeScheduleEventDialog();
   renderScheduleTimelineCalendar();
+  if (scheduleSubView === 'gantt') {
+    renderScheduleGanttChart();
+  }
 }
 
 function deleteScheduleEventFromDialog() {
@@ -1063,6 +1228,9 @@ function deleteScheduleEventDirect(rowIndex) {
     if (org) org.selectedIndex = 0;
   }
   renderScheduleTimelineCalendar();
+  if (scheduleSubView === 'gantt') {
+    renderScheduleGanttChart();
+  }
 }
 
 function deleteFacultyTaskDirect(rowIndex) {
@@ -1087,6 +1255,9 @@ function deleteFacultyTaskDirect(rowIndex) {
     if (n) n.value = '';
   }
   renderScheduleTimelineCalendar();
+  if (scheduleSubView === 'gantt') {
+    renderScheduleGanttChart();
+  }
 }
 
 function renderScheduleAgendaList() {
@@ -1191,25 +1362,25 @@ function renderScheduleAgendaList() {
         const safeRole = (item.role || 'Committee Member').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
         html += `
-          <div style="display:flex; justify-content:space-between; align-items:center; background:#ecfdf5; border:1px solid #a7f3d0; border-radius:8px; padding:9px 12px; flex-wrap:wrap; gap:10px;">
+          <div class="sched-agenda-card sched-agenda-task">
             <div style="display:flex; align-items:center; gap:12px; flex:1; min-width:240px;">
               <div style="background:#10b981; color:#ffffff; font-weight:700; font-size:0.76rem; border-radius:6px; padding:4px 8px; text-align:center; min-width:90px; flex-shrink:0;">
                 📋 ${dateDisplay}
               </div>
               <div>
-                <div style="font-weight:700; font-size:0.88rem; color:#065f46; display:flex; align-items:center; gap:6px;">
+                <div class="sched-agenda-title" style="font-weight:700; font-size:0.88rem; display:flex; align-items:center; gap:6px;">
                   <span>📋 Task: ${safeTask}</span>
-                  <span style="font-size:0.7rem; font-weight:600; padding:1px 6px; border-radius:4px; background:#d1fae5; color:#065f46; border:1px solid #a7f3d0;">Faculty Task</span>
+                  <span class="sched-agenda-pill" style="font-size:0.7rem; font-weight:600; padding:1px 6px; border-radius:4px;">Faculty Task</span>
                 </div>
-                <div style="font-size:0.76rem; color:#047857; margin-top:2px; display:flex; gap:12px; flex-wrap:wrap;">
+                <div class="sched-agenda-meta" style="font-size:0.76rem; margin-top:2px; display:flex; gap:12px; flex-wrap:wrap;">
                   <span>👤 ${safeFac}</span>
                   <span>🎯 Role: ${safeRole}</span>
                 </div>
               </div>
             </div>
             <div style="display:flex; gap:6px; align-items:center;">
-              <button type="button" class="btn btn-outline btn-xs" onclick="editFacultyTaskFromCalendar(${item.rowIndex})" style="font-size:0.75rem; padding:3px 8px; color:#065f46; border-color:#86efac;">✏️ Edit</button>
-              <button type="button" class="btn btn-outline btn-xs text-danger" onclick="deleteFacultyTaskDirect(${item.rowIndex})" style="font-size:0.75rem; padding:3px 8px; border-color:#fca5a5; color:#ef4444;" title="Remove this task">✕</button>
+              <button type="button" class="btn btn-outline btn-xs sched-agenda-edit-btn" onclick="editFacultyTaskFromCalendar(${item.rowIndex})">✏️ Edit</button>
+              <button type="button" class="btn btn-outline btn-xs text-danger sched-agenda-del-btn" onclick="deleteFacultyTaskDirect(${item.rowIndex})" title="Remove this task">✕</button>
             </div>
           </div>
         `;
@@ -1219,48 +1390,39 @@ function renderScheduleAgendaList() {
         const safeOrg = (item.organizer || 'Unassigned').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
         let catBadgeBg = '#2563eb';
-        let catBorder = '#bfdbfe';
-        let catTextBg = '#eff6ff';
+        let catClass = 'sched-agenda-main';
         let catTitle = '🎯 Main Event';
-        let pillColor = '#1e40af';
-        let pillBadgeBg = '#dbeafe';
 
         if (item.category === 'preparation') {
           catBadgeBg = '#d97706';
-          catBorder = '#fde68a';
-          catTextBg = '#fef3c7';
+          catClass = 'sched-agenda-prep';
           catTitle = '🛠️ Event Prep';
-          pillColor = '#92400e';
-          pillBadgeBg = '#fef9c3';
         } else if (item.category === 'sub_event') {
           catBadgeBg = '#7c3aed';
-          catBorder = '#ddd6fe';
-          catTextBg = '#f5f3ff';
+          catClass = 'sched-agenda-sub';
           catTitle = '🎪 Sub-Event';
-          pillColor = '#5b21b6';
-          pillBadgeBg = '#ede9fe';
         }
 
         html += `
-          <div style="display:flex; justify-content:space-between; align-items:center; background:${catTextBg}; border:1px solid ${catBorder}; border-radius:8px; padding:9px 12px; flex-wrap:wrap; gap:10px;">
+          <div class="sched-agenda-card ${catClass}">
             <div style="display:flex; align-items:center; gap:12px; flex:1; min-width:240px;">
               <div style="background:${catBadgeBg}; color:#ffffff; font-weight:700; font-size:0.76rem; border-radius:6px; padding:4px 8px; text-align:center; min-width:90px; flex-shrink:0;">
                 📌 ${dateDisplay}
               </div>
               <div>
-                <div style="font-weight:700; font-size:0.88rem; color:${pillColor}; display:flex; align-items:center; gap:6px;">
+                <div class="sched-agenda-title" style="font-weight:700; font-size:0.88rem; display:flex; align-items:center; gap:6px;">
                   <span>${safeEv}</span>
-                  <span style="font-size:0.7rem; font-weight:600; padding:1px 6px; border-radius:4px; background:${pillBadgeBg}; color:${pillColor}; border:1px solid ${catBorder};">${catTitle}</span>
+                  <span class="sched-agenda-pill" style="font-size:0.7rem; font-weight:600; padding:1px 6px; border-radius:4px;">${catTitle}</span>
                 </div>
-                <div style="font-size:0.76rem; color:var(--text-muted, #64748b); margin-top:2px; display:flex; gap:12px; flex-wrap:wrap;">
+                <div class="sched-agenda-meta" style="font-size:0.76rem; margin-top:2px; display:flex; gap:12px; flex-wrap:wrap;">
                   <span>📍 ${safeVen}</span>
                   <span>👤 ${safeOrg}</span>
                 </div>
               </div>
             </div>
             <div style="display:flex; gap:6px; align-items:center;">
-              <button type="button" class="btn btn-outline btn-xs" onclick="editScheduleEventFromCalendar(${item.rowIndex})" style="font-size:0.75rem; padding:3px 8px;">✏️ Edit</button>
-              <button type="button" class="btn btn-outline btn-xs text-danger" onclick="deleteScheduleEventDirect(${item.rowIndex})" style="font-size:0.75rem; padding:3px 8px; border-color:#fca5a5; color:#ef4444;" title="Remove this item">✕</button>
+              <button type="button" class="btn btn-outline btn-xs sched-agenda-edit-btn" onclick="editScheduleEventFromCalendar(${item.rowIndex})">✏️ Edit</button>
+              <button type="button" class="btn btn-outline btn-xs text-danger sched-agenda-del-btn" onclick="deleteScheduleEventDirect(${item.rowIndex})" title="Remove this item">✕</button>
             </div>
           </div>
         `;
@@ -1415,8 +1577,8 @@ function renderScheduleTimelineCalendar() {
     const dayItems = itemsByDate[iso] || [];
 
     const cellBg = isToday
-      ? 'background: #ffffff;'
-      : (isInEventRange ? 'background: rgba(2, 132, 199, 0.04);' : '');
+      ? ''
+      : (isInEventRange ? 'background: rgba(2, 132, 199, 0.06);' : '');
 
     html += `<div class="schedule-cal-cell ${isInEventRange ? 'event-range' : ''} ${isToday ? 'today' : ''}" ${cellBg ? `style="${cellBg}"` : ''} onclick="openAddScheduleEventDialog('${iso}')" title="Click to schedule on ${iso}">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:2px; flex-shrink:0;">
@@ -1529,7 +1691,7 @@ function renderScheduleTimelineCalendar() {
 }
 window.renderScheduleTimelineCalendar = renderScheduleTimelineCalendar;
 
-// ── 4. Invitation Mode ("Create Invitation" vs. "Upload Invitation") ───────
+// 4. Invitation Mode ("Create Invitation" vs. "Upload Invitation")
 let currentInvitationObjectUrl = null;
 
 function handleInvitationModeChange(mode) {
@@ -1539,6 +1701,7 @@ function handleInvitationModeChange(mode) {
   const createWrap = document.getElementById('invitation-create-mode-wrap');
   const uploadWrap = document.getElementById('invitation-upload-mode-wrap');
   const btnAddSeg = document.getElementById('btnAddProgramSegment');
+  const btnPreviewInv = document.getElementById('btnPreviewDigitalInvitation');
   const btnCreateTab = document.getElementById('btnInvModeCreate');
   const btnUploadTab = document.getElementById('btnInvModeUpload');
 
@@ -1546,12 +1709,14 @@ function handleInvitationModeChange(mode) {
     if (createWrap) createWrap.style.display = 'none';
     if (uploadWrap) uploadWrap.style.display = 'block';
     if (btnAddSeg) btnAddSeg.style.display = 'none';
+    if (btnPreviewInv) btnPreviewInv.style.display = 'none';
     if (btnUploadTab) { btnUploadTab.classList.add('btn-primary'); btnUploadTab.classList.remove('btn-outline'); }
     if (btnCreateTab) { btnCreateTab.classList.add('btn-outline'); btnCreateTab.classList.remove('btn-primary'); }
   } else {
     if (createWrap) createWrap.style.display = 'block';
     if (uploadWrap) uploadWrap.style.display = 'none';
     if (btnAddSeg) btnAddSeg.style.display = 'inline-flex';
+    if (btnPreviewInv) btnPreviewInv.style.display = 'inline-flex';
     if (btnCreateTab) { btnCreateTab.classList.add('btn-primary'); btnCreateTab.classList.remove('btn-outline'); }
     if (btnUploadTab) { btnUploadTab.classList.add('btn-outline'); btnUploadTab.classList.remove('btn-primary'); }
   }
@@ -1562,6 +1727,9 @@ function handleInvitationFileSelect(input) {
   const previewImg = document.getElementById('invitation-live-preview-img');
   const previewPdf = document.getElementById('invitation-live-preview-pdf');
   const fileNameBadge = document.getElementById('invitation-selected-filename');
+  const fileInfoWrap = document.getElementById('inv-selected-file-info');
+  const removeFlag = document.getElementById('inv_remove_file');
+  const existingLink = document.getElementById('inv-view-existing-link');
 
   if (currentInvitationObjectUrl) {
     try { URL.revokeObjectURL(currentInvitationObjectUrl); } catch (e) {}
@@ -1571,6 +1739,10 @@ function handleInvitationFileSelect(input) {
   if (input && input.files && input.files[0]) {
     const file = input.files[0];
     if (fileNameBadge) fileNameBadge.textContent = file.name;
+    if (fileInfoWrap) fileInfoWrap.style.display = 'inline-flex';
+    if (removeFlag) removeFlag.value = '0';
+    if (existingLink) existingLink.style.display = 'none';
+
     const ext = (file.name.split('.').pop() || '').toLowerCase();
     const isPdf = (ext === 'pdf' || file.type === 'application/pdf');
     currentInvitationObjectUrl = URL.createObjectURL(file);
@@ -1584,9 +1756,34 @@ function handleInvitationFileSelect(input) {
       if (previewImg) { previewImg.src = currentInvitationObjectUrl; previewImg.style.display = 'block'; }
     }
   } else {
-    if (fileNameBadge) fileNameBadge.textContent = 'No file selected';
-    if (previewWrap) previewWrap.style.display = 'none';
+    clearSelectedInvitationFile(false);
   }
+}
+
+function clearSelectedInvitationFile(markRemoved = true) {
+  const input = document.getElementById('invitation_file');
+  const previewWrap = document.getElementById('invitation-upload-preview-wrap');
+  const previewImg = document.getElementById('invitation-live-preview-img');
+  const previewPdf = document.getElementById('invitation-live-preview-pdf');
+  const fileNameBadge = document.getElementById('invitation-selected-filename');
+  const fileInfoWrap = document.getElementById('inv-selected-file-info');
+  const removeFlag = document.getElementById('inv_remove_file');
+  const hasExistingInv = document.getElementById('has_existing_invitation_file');
+  const existingLink = document.getElementById('inv-view-existing-link');
+
+  if (currentInvitationObjectUrl) {
+    try { URL.revokeObjectURL(currentInvitationObjectUrl); } catch (e) {}
+    currentInvitationObjectUrl = null;
+  }
+  if (input) input.value = '';
+  if (markRemoved && removeFlag) removeFlag.value = '1';
+  if (markRemoved && hasExistingInv) hasExistingInv.value = '0';
+  if (fileNameBadge) fileNameBadge.textContent = 'No file selected';
+  if (fileInfoWrap) fileInfoWrap.style.display = 'none';
+  if (existingLink) existingLink.style.display = 'none';
+  if (previewWrap) previewWrap.style.display = 'none';
+  if (previewImg) { previewImg.style.display = 'none'; previewImg.src = ''; }
+  if (previewPdf) { previewPdf.style.display = 'none'; previewPdf.src = ''; }
 }
 
 function formatTime12h(timeStr) {
@@ -1619,6 +1816,13 @@ function openDigitalInvitationPreview() {
   const body = document.getElementById('digitalInvitationPreviewBody');
   if (!modal || !body) return;
 
+  const esc = (str) => String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
   const title = (document.getElementById('f1_title')?.value || 'Upcoming Campus Activity').trim();
   const theme = (document.getElementById('f1_theme')?.value || '').trim();
   const startDate = (document.getElementById('f1_event_date')?.value || 'TBA').trim();
@@ -1636,9 +1840,9 @@ function openDigitalInvitationPreview() {
     const p = (tr.querySelector('[name="prog_pic[]"]')?.value || '').trim();
     if (!s && !d) return;
     progRowsHtml += `<tr style="border-bottom:1px solid #e2e8f0;">
-      <td style="padding:8px 10px; font-weight:700; color:#003876; white-space:nowrap;">${formatTime12h(t) || '—'}</td>
-      <td style="padding:8px 10px;"><strong>${s}</strong>${d ? `<div style="font-size:0.78rem; color:#64748b;">${d}</div>` : ''}</td>
-      <td style="padding:8px 10px; font-size:0.82rem; color:#334155;">${p || '—'}</td>
+      <td style="padding:8px 10px; font-weight:700; color:#003876; white-space:nowrap;">${esc(formatTime12h(t) || '—')}</td>
+      <td style="padding:8px 10px;"><strong>${esc(s)}</strong>${d ? `<div style="font-size:0.78rem; color:#64748b;">${esc(d)}</div>` : ''}</td>
+      <td style="padding:8px 10px; font-size:0.82rem; color:#334155;">${esc(p || '—')}</td>
     </tr>`;
   });
 
@@ -1649,12 +1853,12 @@ function openDigitalInvitationPreview() {
   body.innerHTML = `
     <div style="border:2px solid #003876; border-radius:14px; padding:24px; background:#ffffff; text-align:center; box-shadow:0 10px 25px rgba(0,56,118,0.08);">
       <div style="font-size:0.75rem; font-weight:800; letter-spacing:0.12em; text-transform:uppercase; color:#d97706; margin-bottom:6px;">STI College Marikina • Official Event Invitation</div>
-      <h2 style="font-size:1.45rem; font-weight:800; color:#003876; margin:0 0 8px 0;">${title}</h2>
-      ${theme ? `<p style="font-size:0.9rem; font-style:italic; color:#475569; margin:0 0 16px 0;">"${theme}"</p>` : ''}
+      <h2 style="font-size:1.45rem; font-weight:800; color:#003876; margin:0 0 8px 0;">${esc(title)}</h2>
+      ${theme ? `<p style="font-size:0.9rem; font-style:italic; color:#475569; margin:0 0 16px 0;">"${esc(theme)}"</p>` : ''}
       <div style="display:flex; justify-content:center; gap:16px; flex-wrap:wrap; font-size:0.84rem; background:#f8fafc; padding:10px 16px; border-radius:8px; border:1px solid #e2e8f0; margin-bottom:18px;">
-        <div>📅 <strong>Date:</strong> ${dateDisplay}</div>
-        <div>⏰ <strong>Time:</strong> ${formatTimeRange12h(startTime, endTime)}</div>
-        <div>📍 <strong>Venue:</strong> ${venue}</div>
+        <div>📅 <strong>Date:</strong> ${esc(dateDisplay)}</div>
+        <div>⏰ <strong>Time:</strong> ${esc(formatTimeRange12h(startTime, endTime))}</div>
+        <div>📍 <strong>Venue:</strong> ${esc(venue)}</div>
       </div>
       <div style="text-align:left;">
         <div style="font-size:0.82rem; font-weight:700; text-transform:uppercase; color:#003876; margin-bottom:8px; border-bottom:1.5px solid #003876; padding-bottom:4px;">Program of Activities</div>
@@ -1679,7 +1883,7 @@ function closeDigitalInvitationPreview() {
   if (modal) modal.style.display = 'none';
 }
 
-// ── 5. Combined Judging Criteria & Scoring System (List Format) ────────────
+// 5. Combined Judging Criteria & Scoring System (List Format)
 function addCriteriaListRow(criterion = '', weight = '', skipSync = false) {
   const container = document.getElementById('combined-criteria-list-body');
   if (!container) return;
@@ -1740,13 +1944,89 @@ function renumberCriteriaListRows() {
   });
 }
 
+function updateCombinedCriteriaTotalBadge() {
+  const rows = document.querySelectorAll('#combined-criteria-list-body tr');
+  let numericSum = 0;
+  rows.forEach((tr) => {
+    const rawScore = (tr.querySelector('.crit-item-score')?.value || '').trim();
+    if (!rawScore) return;
+    const scoreVal = rawScore.replace(/\r?\n+/g, ' ');
+    // Ignore descriptive rubric prose (e.g. "scale from 1 to 10") so only actual weights/points sum
+    if (/\b(?:from|scale|rubric|to)\b/i.test(scoreVal) && !/[%]$|\b(?:pts?|points?)\b/i.test(scoreVal)) {
+      return;
+    }
+    const numMatch = scoreVal.match(/(\d+(?:\.\d+)?)\s*(?:%|pts?|points?)?/i);
+    if (numMatch) {
+      numericSum += parseFloat(numMatch[1]);
+    }
+  });
+  numericSum = Math.round(numericSum * 100) / 100;
+  const totalBadge = document.getElementById('combined-criteria-total-badge');
+  if (totalBadge) {
+    totalBadge.textContent = numericSum > 0 ? `Total Weight / Points: ${numericSum}% / pts` : 'List Format Active';
+  }
+}
+
+function parseCriterionLineAndWeight(rawLine, fallbackScoreLine = '') {
+  const cleaned = String(rawLine || '').replace(/^\s*(?:\d+[\.\)]|[-•*])\s*/, '').trim();
+  if (!cleaned) return { name: '', weight: '' };
+
+  let critName = cleaned;
+  let critWeight = '';
+
+  // 1. Match parenthesized numeric weight/points anywhere, e.g. "Innovation (35%) - Novelty..." or "Creativity (40 pts)"
+  const parenWeightRe = /\(\s*(\d+(?:\.\d+)?\s*(?:%|pts?|points?))\s*\)/i;
+  const parenMatch = cleaned.match(parenWeightRe);
+  if (parenMatch) {
+    critWeight = parenMatch[1].replace(/\s+/g, '');
+    if (/pts?|points?/i.test(parenMatch[1])) {
+      critWeight = parenMatch[1].trim();
+    }
+    critName = cleaned
+      .replace(parenWeightRe, ' ')
+      .replace(/\s+([:–—-])\s+/g, ' — ')
+      .replace(/\s{2,}/g, ' ')
+      .replace(/^[\s:–—-]+|[\s:–—-]+$/g, '')
+      .trim();
+    return { name: critName, weight: critWeight };
+  }
+
+  // 2. Match numeric weight after delimiter, e.g. "Innovation: 35% - Novelty..." or "Innovation - 35 pts"
+  const inlineWeightMatch = cleaned.match(/^(.*?)\s*[:–—-]\s*(\d+(?:\.\d+)?(?:\s*(?:%|pts?|points?)))(?:\s*[:–—-]\s*(.+))?$/i);
+  if (inlineWeightMatch) {
+    const left = (inlineWeightMatch[1] || '').trim();
+    const wt = (inlineWeightMatch[2] || '').trim();
+    const right = (inlineWeightMatch[3] || '').trim();
+    critName = right ? `${left} — ${right}` : left;
+    return { name: critName, weight: wt };
+  }
+
+  // 3. Fallback to matched score line only if it contains a real score/weight (never full rubric sentences)
+  if (fallbackScoreLine) {
+    const sLine = String(fallbackScoreLine).replace(/^\s*\d+[\.\)]\s*/, '').trim();
+    const isRubricProse = /\b(?:evaluated using|rubric scale|from\s+\d+\s+to\s+\d+)\b/i.test(sLine);
+    if (!isRubricProse && sLine) {
+      const colonParts = sLine.split(':');
+      const candidate = colonParts.length > 1 ? colonParts.slice(1).join(':').trim() : sLine;
+      const wtMatch = candidate.match(/^(\d+(?:\.\d+)?\s*(?:%|pts?|points?))$/i) || candidate.match(/(\d+(?:\.\d+)?\s*(?:%|pts?|points?))/i);
+      if (wtMatch) {
+        critWeight = wtMatch[1].trim();
+      } else if (candidate.length <= 24) {
+        critWeight = candidate;
+      }
+    }
+  }
+
+  return { name: critName, weight: critWeight };
+}
+window.parseCriterionLineAndWeight = parseCriterionLineAndWeight;
+
 function syncCombinedCriteriaToTextareas() {
   const rows = document.querySelectorAll('#combined-criteria-list-body tr');
   if (!rows.length) return;
 
   const criteriaLines = [];
   const scoringLines = [];
-  let numericSum = 0;
 
   rows.forEach((tr, idx) => {
     const rawName = (tr.querySelector('.crit-item-name')?.value || '').trim();
@@ -1757,10 +2037,6 @@ function syncCombinedCriteriaToTextareas() {
     const scoreVal = rawScore.replace(/\r?\n+/g, ' ');
 
     const num = idx + 1;
-    const numMatch = scoreVal.match(/(\d+(?:\.\d+)?)/);
-    if (numMatch) {
-      numericSum += parseFloat(numMatch[1]);
-    }
 
     if (nameVal && scoreVal) {
       criteriaLines.push(`${num}. ${nameVal} (${scoreVal})`);
@@ -1771,15 +2047,16 @@ function syncCombinedCriteriaToTextareas() {
     }
   });
 
-  const totalBadge = document.getElementById('combined-criteria-total-badge');
-  if (totalBadge) {
-    totalBadge.textContent = numericSum > 0 ? `Total Weight / Points: ${numericSum}% / pts` : 'List Format Active';
-  }
+  updateCombinedCriteriaTotalBadge();
 
   const critEl = document.getElementById('f7_criteria');
   const scoreEl = document.getElementById('f7_scoring');
   if (critEl && criteriaLines.length > 0) {
-    critEl.value = criteriaLines.join('\n');
+    const nextCrit = criteriaLines.join('\n');
+    if (critEl.value !== nextCrit) {
+      critEl.value = nextCrit;
+      critEl.dispatchEvent(new Event('input', { bubbles: true }));
+    }
     critEl.classList.remove('is-invalid');
     const eCrit = document.getElementById('e_criteria');
     if (eCrit) eCrit.style.display = 'none';
@@ -1788,7 +2065,11 @@ function syncCombinedCriteriaToTextareas() {
     const currentScore = scoreEl.value.trim();
     const isDescriptiveSummary = currentScore && !currentScore.match(/^\d+[\.\)]/m);
     if (!isDescriptiveSummary) {
-      scoreEl.value = scoringLines.join('\n');
+      const nextScore = scoringLines.join('\n');
+      if (scoreEl.value !== nextScore) {
+        scoreEl.value = nextScore;
+        scoreEl.dispatchEvent(new Event('input', { bubbles: true }));
+      }
       scoreEl.classList.remove('is-invalid');
       const eScore = document.getElementById('e_scoring');
       if (eScore) eScore.style.display = 'none';
@@ -1796,7 +2077,7 @@ function syncCombinedCriteriaToTextareas() {
   }
 }
 
-function hydrateCombinedCriteriaListFromTextareas() {
+function hydrateCombinedCriteriaListFromTextareas(force = false) {
   const container = document.getElementById('combined-criteria-list-body');
   if (!container) return;
 
@@ -1805,7 +2086,10 @@ function hydrateCombinedCriteriaListFromTextareas() {
     !(currentRows[0].querySelector('.crit-item-name')?.value || '').trim() &&
     !(currentRows[0].querySelector('.crit-item-score')?.value || '').trim());
 
-  if (currentRows.length > 0 && !isOnlyBlankRow) return;
+  if (!force && currentRows.length > 0 && !isOnlyBlankRow) {
+    updateCombinedCriteriaTotalBadge();
+    return;
+  }
 
   const critVal = (document.getElementById('f7_criteria')?.value || '').trim();
   const scoreVal = (document.getElementById('f7_scoring')?.value || '').trim();
@@ -1814,6 +2098,7 @@ function hydrateCombinedCriteriaListFromTextareas() {
     if (currentRows.length === 0) {
       addCriteriaListRow('', '', true);
     }
+    updateCombinedCriteriaTotalBadge();
     return;
   }
 
@@ -1822,28 +2107,25 @@ function hydrateCombinedCriteriaListFromTextareas() {
 
   if (critLines.length > 0) {
     container.innerHTML = '';
+    const isNumberedScoreList = scoreLines.length >= critLines.length || (scoreLines[0] && /^\s*\d+[\.\)]/.test(scoreLines[0]));
     critLines.forEach((line, idx) => {
-      const cleaned = line.replace(/^\d+[\.\)]\s*/, '');
-      const parenMatch = cleaned.match(/^(.*?)\s*\(([^)]+)\)\s*$/);
-      const colonMatch = cleaned.match(/^(.*?)\s*[:–—\-]\s*(\d+(?:\.\d+)?%?(?:\s*(?:pts|points|%))?)$/i);
-      if (parenMatch) {
-        addCriteriaListRow(parenMatch[1].trim(), parenMatch[2].trim(), true);
-      } else if (colonMatch) {
-        addCriteriaListRow(colonMatch[1].trim(), colonMatch[2].trim(), true);
-      } else {
-        const sLine = (scoreLines[idx] || '').replace(/^\d+[\.\)]\s*/, '');
-        const colonParts = sLine.split(':');
-        const extractedScore = colonParts.length > 1 ? colonParts.slice(1).join(':').trim() : sLine;
-        addCriteriaListRow(cleaned, extractedScore, true);
-      }
+      const fallbackScore = isNumberedScoreList ? (scoreLines[idx] || '') : '';
+      const parsed = parseCriterionLineAndWeight(line, fallbackScore);
+      addCriteriaListRow(parsed.name, parsed.weight, true);
     });
     renumberCriteriaListRows();
+    updateCombinedCriteriaTotalBadge();
+    syncCombinedCriteriaToTextareas();
   } else if (currentRows.length === 0) {
     addCriteriaListRow('', '', true);
+    updateCombinedCriteriaTotalBadge();
+  } else {
+    updateCombinedCriteriaTotalBadge();
   }
 }
 
 // Global exports for accessibility across wizard tools & AI guidance
+window.updateCombinedCriteriaTotalBadge = updateCombinedCriteriaTotalBadge;
 window.addCriteriaListRow = addCriteriaListRow;
 window.removeCriteriaListRow = removeCriteriaListRow;
 window.renumberCriteriaListRows = renumberCriteriaListRows;
@@ -1867,8 +2149,8 @@ function injectStakeholderEvaluationSelector() {
         Provide tailored evaluation tools based on the specific individuals or stakeholders involved in the event.
       </span>
     </div>
-    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-      <select name="evaluation_stakeholder" id="eval_stakeholder_type_select" class="form-control" style="min-width:250px; font-size:0.82rem; font-weight:600;" onchange="handleStakeholderEvaluationChange(this.value)">
+    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; width:100%; max-width:340px;">
+      <select name="evaluation_stakeholder" id="eval_stakeholder_type_select" class="form-control" style="min-width:min(250px, 100%); width:100%; font-size:0.86rem; font-weight:600;" onchange="handleStakeholderEvaluationChange(this.value)">
         <option value="students">🎓 Students / Attendees Tool</option>
         <option value="faculty">👩‍🏫 Faculty / Advisers &amp; Evaluators Tool</option>
         <option value="speakers_judges">🎤 Guest Speakers / Judges &amp; Panelists Tool</option>
@@ -1878,6 +2160,13 @@ function injectStakeholderEvaluationSelector() {
     </div>
   `;
   evalCardBody.insertBefore(wrapper, evalCardBody.firstChild);
+  const selEl = document.getElementById('eval_stakeholder_type_select');
+  if (selEl && window.PROPOSAL_EVALUATION_STAKEHOLDER) {
+    const saved = String(window.PROPOSAL_EVALUATION_STAKEHOLDER).trim();
+    if (Array.from(selEl.options).some(o => o.value === saved)) {
+      selEl.value = saved;
+    }
+  }
 }
 
 // Panel 1 Module 2.2: File Attachment Handler for Supporting Documents (Letter requests, Safety guidelines, Design layouts, Parental consents)
@@ -2035,7 +2324,7 @@ if (document.readyState === 'loading') {
 } else {
   initPhase2ProposalEnhancements();
 }
-// ── Bulk Add Sections & Academic Presets ────────────────────────────
+// Bulk Add Sections & Academic Presets
 function openBulkAddSectionsModal() {
   const modal = document.getElementById('bulkAddSectionsModal');
   if (modal) {
@@ -2108,17 +2397,56 @@ function buildBulkPresetsMap(defaultCount = 35) {
   return presets;
 }
 
+let __bulkLastPresetKey = '';
+let __bulkLastPresetCount = 35;
+
 function applyBulkPreset(key) {
   const input = document.getElementById('bulkPasteInput');
   if (!input) return;
 
   const defaultCountInput = document.getElementById('bulkDefaultCount');
-  const presets = buildBulkPresetsMap(defaultCountInput?.value || 35);
+  const parsedCount = parseInt(defaultCountInput?.value, 10);
+  const effectiveCount = (!isNaN(parsedCount) && parsedCount > 0) ? parsedCount : 35;
+  const presets = buildBulkPresetsMap(effectiveCount);
 
   if (presets[key]) {
     input.value = presets[key];
+    __bulkLastPresetKey = key;
+    __bulkLastPresetCount = effectiveCount;
+  } else if (!key) {
+    __bulkLastPresetKey = '';
   }
 }
+
+document.addEventListener('DOMContentLoaded', () => {
+  const bulkCountInp = document.getElementById('bulkDefaultCount');
+  const bulkPasteInp = document.getElementById('bulkPasteInput');
+  const bulkPresetSel = document.getElementById('bulkPresetSelect');
+  if (bulkCountInp && bulkPasteInp) {
+    const syncPresetCount = () => {
+      const nextCount = parseInt(bulkCountInp.value, 10);
+      if (isNaN(nextCount) || nextCount <= 0) return;
+      const curText = (bulkPasteInp.value || '').trim();
+      if (!curText) return;
+      const selectedKey = bulkPresetSel ? bulkPresetSel.value : '';
+      if (selectedKey && __bulkLastPresetKey === selectedKey) {
+        applyBulkPreset(selectedKey);
+        return;
+      }
+      // Update any existing preset-style trailing ", <prevCount>" values dynamically
+      const prevCount = __bulkLastPresetCount || 35;
+      const updated = curText.split(/[\r\n]+/).map(line => {
+        const rx = new RegExp('^(.+?)[,\\t|]\\s*' + prevCount + '\\s*$');
+        const m = line.match(rx);
+        return m ? `${m[1].trim()}, ${nextCount}` : line;
+      }).join('\n');
+      bulkPasteInp.value = updated;
+      __bulkLastPresetCount = nextCount;
+    };
+    bulkCountInp.addEventListener('input', syncPresetCount);
+    bulkCountInp.addEventListener('change', syncPresetCount);
+  }
+});
 
 function processBulkAddSections() {
   try {
@@ -2356,7 +2684,7 @@ window.closeBulkAddSectionsModal = closeBulkAddSectionsModal;
 window.applyBulkPreset = applyBulkPreset;
 window.processBulkAddSections = processBulkAddSections;
 
-// ── Bulk Add Committees & Event Manpower Selector ────────────────────
+// Bulk Add Committees & Event Manpower Selector
 const STANDARD_EVENT_ROLES = [
   { role: 'Marshall', defaultType: 'student', defaultCount: 15 },
   { role: 'Medic', defaultType: 'staff', defaultCount: 2 },
@@ -2627,6 +2955,8 @@ window.deleteScheduleEventDirect = deleteScheduleEventDirect;
 window.deleteFacultyTaskDirect = deleteFacultyTaskDirect;
 window.renderScheduleAgendaList = renderScheduleAgendaList;
 window.setScheduleViewMode = setScheduleViewMode;
+window.setScheduleSubView = setScheduleSubView;
+window.renderScheduleGanttChart = renderScheduleGanttChart;
 window.setScheduleCalendarFilter = setScheduleCalendarFilter;
 window.setSchedModalType = setSchedModalType;
 window.populateSchedModalFacultyOptions = populateSchedModalFacultyOptions;

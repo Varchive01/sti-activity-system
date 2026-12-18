@@ -56,7 +56,7 @@ $activities = $db->query("SELECT a.*,u.name as faculty_name FROM activities a JO
       </div>
       <div class="card-body">
         <div style="display:flex; gap:12px; align-items:center; margin-bottom:20px; flex-wrap:wrap;">
-          <div class="form-group" style="margin:0; min-width:300px;">
+          <div class="form-group" style="margin:0; min-width:min(100%, 300px); flex:1 1 260px;">
             <label class="form-label" style="font-weight:600; margin-bottom:4px; display:block;">Select Activity to Analyze</label>
             <select id="activity-selector" class="form-control">
               <option value="">-- Choose a Completed / Approved Activity --</option>
@@ -257,7 +257,7 @@ $activities = $db->query("SELECT a.*,u.name as faculty_name FROM activities a JO
               <p style="font-size:0.85rem; line-height:1.5; color:var(--text-muted); margin:0;">${escapeHtml(insights.overall_insight)}</p>
             </div>
 
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:16px;">
+            <div class="responsive-grid-2" style="margin-bottom:16px;">
               <div>
                 <strong style="display:block; margin-bottom:6px; font-size:0.85rem; color:#16A34A;">STRENGTHS</strong>
                 <ul style="list-style:none; padding:0; margin:0; font-size:0.8rem; line-height:1.4; color:var(--text-muted); display:flex; flex-direction:column; gap:6px;">

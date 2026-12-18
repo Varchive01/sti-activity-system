@@ -58,7 +58,7 @@ $acts=$db->prepare("SELECT a.*,u.name as fn, u.role as author_role FROM activiti
     })();
   </script>
   <style>
-    /* ── Typography & Parity: Strict Plus Jakarta Sans ── */
+    /* Typography & Parity: Strict Plus Jakarta Sans */
     body,
     body *,
     h1, h2, h3, h4, h5, h6,
@@ -122,7 +122,7 @@ $acts=$db->prepare("SELECT a.*,u.name as fn, u.role as author_role FROM activiti
                 <tr>
                   <th style="width:34%;">Title</th>
                   <th style="width:18%;">Faculty</th>
-                  <th style="width:12%;">Source</th>
+                  <th style="width:12%;">Headed by</th>
                   <th style="width:12%;">Date</th>
                   <th style="width:12%;">Status</th>
                   <th style="width:12%;text-align:right;">Actions</th>
@@ -143,7 +143,7 @@ $acts=$db->prepare("SELECT a.*,u.name as fn, u.role as author_role FROM activiti
                     <td style="text-align:right;">
                       <div style="display:inline-flex;gap:6px;align-items:center;justify-content:flex-end;">
                         <a href="<?= BASE_URL ?>/admin2/view-activity.php?id=<?= $a['id'] ?>" class="btn btn-outline btn-sm">View</a>
-                        <?php if (in_array($a['status'], ['draft', 'returned_for_revision'], true) && canUserAccessActivity((int)$a['id'], 'modify', (int)$user['id'], $user['role'], $user['dept'] ?? '')): ?>
+                        <?php if (in_array($a['status'], ['draft', 'submitted', 'returned_for_revision'], true) && canUserAccessActivity((int)$a['id'], 'modify', (int)$user['id'], $user['role'], $user['dept'] ?? '')): ?>
                           <a href="<?= BASE_URL ?>/faculty/proposal-edit.php?id=<?= $a['id'] ?>" class="btn btn-primary btn-sm">Edit</a>
                         <?php endif; ?>
                         <?php if (!empty($a['is_archived'])): ?>

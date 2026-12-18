@@ -23,6 +23,8 @@ try {
         $activities = [];
     }
 }
+$pg = paginateProposalItems($activities, 10);
+$activities = $pg['items'];
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -130,6 +132,7 @@ try {
         </div>
       </div>
     </div>
+    <?= renderProposalListPagination($pg['page'], $pg['totalPages']) ?>
   </div>
 </div>
 </body>

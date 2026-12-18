@@ -14,7 +14,7 @@ class ProposalPdfService
 {
     /**
      * Generates a formal, professional PDF-1.4 binary snapshot from proposal data.
-     */
+ */
     public static function generatePdf(
         array $act,
         array $mats = [],
@@ -71,16 +71,18 @@ class ProposalPdfService
         // 3. Schedule of Activities
         if (!empty($scheds)) {
             $doc->addSectionHeader("3. Schedule of Activities");
-            $sHeaders = ['Date', 'Time Slot', 'Activity Description'];
-            $sWidths  = [95, 115, 322];
+            $sHeaders = ['Date', 'Type / Venue', 'Activity & Responsible Organizer'];
+            $sWidths  = [90, 150, 292];
             $sRows    = [];
             foreach ($scheds as $s) {
-                $d = !empty($s['sched_date']) ? date('M j, Y', strtotime($s['sched_date'])) : '—';
-                $st = !empty($s['start_time']) ? date('h:i A', strtotime($s['start_time'])) : '';
-                $et = !empty($s['end_time'])   ? date('h:i A', strtotime($s['end_time']))   : '';
-                $t  = ($st && $et) ? "{$st} - {$et}" : ($st ?: '—');
-                $desc = trim($s['activity_description'] ?? '');
-                $sRows[] = [$d, $t, $desc];
+                $d = !empty($s['sched_date']) ? date('M j, Y', strtotime($s['sched_date'])) : 'TBA';
+                $typeLabel = ucwords(str_replace('_', ' ', trim((string)($s['schedule_type'] ?? 'main_event'))));
+                $venueStr = trim((string)($s['venue'] ?? ''));
+                $typeVenue = $venueStr !== '' ? "{$typeLabel} - {$venueStr}" : $typeLabel;
+                $evName = trim((string)($s['event_name'] ?? ($s['activity_description'] ?? '')));
+                $org = trim((string)($s['organizer'] ?? ''));
+                $desc = $org !== '' ? "{$evName} (Org: {$org})" : $evName;
+                $sRows[] = [$d, $typeVenue, $desc];
             }
             $doc->addTable($sHeaders, $sWidths, $sRows);
         }
@@ -103,24 +105,33 @@ class ProposalPdfService
         // 5. Budget & Materials Breakdown
         if (!empty($mats)) {
             $doc->addSectionHeader("5. Budget & Materials Breakdown");
-            $mHeaders = ['Item Description', 'Quantity', 'Estimated Cost'];
-            $mWidths  = [332, 85, 115];
+            $mHeaders = ['Item Description', 'Provider / Billing', 'Qty', 'Estimated Cost'];
+            $mWidths  = [210, 152, 55, 115];
             $mRows    = [];
             $totalEst = 0.0;
             $totalQty = 0;
             foreach ($mats as $m) {
                 $cost = (float)($m['est_cost'] ?? 0);
                 $qty  = (int)($m['quantity'] ?? 1);
+                $prov = strtolower(trim((string)($m['provider'] ?? 'in_house')));
+                $provLabel = ($prov === 'rental') ? 'Rental' : (($prov === 'in_house' || $prov === '') ? 'In-House' : ucfirst($prov));
+                $unit = trim((string)($m['billing_unit'] ?? 'fixed'));
+                $rate = (float)($m['rate'] ?? 0);
+                $billInfo = $prov === 'rental'
+                    ? $provLabel . ' (' . ucwords(str_replace('_', ' ', $unit)) . ' @ PHP ' . number_format($rate, 2) . ')'
+                    : $provLabel;
                 $totalEst += $cost;
                 $totalQty += $qty;
                 $mRows[] = [
                     trim($m['item_name'] ?? 'Item'),
+                    $billInfo,
                     (string)$qty,
                     'PHP ' . number_format($cost, 2)
                 ];
             }
             $doc->addTable($mHeaders, $mWidths, $mRows, [
                 'TOTAL ESTIMATED BUDGET',
+                '',
                 (string)$totalQty,
                 'PHP ' . number_format($totalEst, 2)
             ]);
@@ -129,49 +140,65 @@ class ProposalPdfService
         // 6. Committees & Manpower
         if (!empty($mp)) {
             $doc->addSectionHeader("6. Working Committees & Responsibilities");
-            $mpHeaders = ['Committee / Role Assignment', 'Assigned Person / In-Charge'];
-            $mpWidths  = [230, 302];
+            $mpHeaders = ['Committee / Role Assignment', 'Person in Charge', 'Members'];
+            $mpWidths  = [220, 222, 90];
             $mpRows    = [];
             foreach ($mp as $m) {
+                $roleTitle = trim((string)($m['role'] ?? ($m['role_name'] ?? 'Committee')));
+                $picName   = trim((string)($m['assigned_person'] ?? 'Unassigned'));
+                $memCount  = isset($m['member_count']) ? (string)(int)$m['member_count'] : '1';
                 $mpRows[] = [
-                    trim($m['role_name'] ?? 'Committee'),
-                    trim($m['assigned_person'] ?? 'Unassigned')
+                    $roleTitle,
+                    $picName,
+                    $memCount . ' Member(s)'
                 ];
             }
             $doc->addTable($mpHeaders, $mpWidths, $mpRows);
         }
 
-        // 7. Guidelines & Safety Protocols
-        if (!empty($guide['special_requirements']) || !empty($guide['safety_protocols'])) {
-            $doc->addSectionHeader("7. Activity Guidelines & Protocols");
-            if (!empty($guide['special_requirements'])) {
-                $doc->addParagraphBlock("Special Requirements & Setup:", $guide['special_requirements']);
+        // 7. Judging Criteria, Scoring System & Awards
+        if (!empty($guide) && (!empty($guide['mechanics']) || !empty($guide['criteria']) || !empty($guide['scoring_system']) || !empty($guide['regular_awards']) || !empty($guide['special_awards']))) {
+            $doc->addSectionHeader("7. Judging Mechanics, Criteria, Scoring & Awards");
+            if (!empty($guide['mechanics'])) {
+                $doc->addParagraphBlock("Judging Mechanics:", $guide['mechanics']);
             }
-            if (!empty($guide['safety_protocols'])) {
-                $doc->addParagraphBlock("Health, Safety & Campus Protocols:", $guide['safety_protocols']);
+            if (!empty($guide['criteria'])) {
+                $doc->addParagraphBlock("Combined Judging Criteria:", $guide['criteria']);
+            }
+            if (!empty($guide['scoring_system'])) {
+                $doc->addParagraphBlock("Scoring System Breakdown:", $guide['scoring_system']);
+            }
+            if (!empty($guide['regular_awards'])) {
+                $doc->addParagraphBlock("Regular Awards:", $guide['regular_awards']);
+            }
+            if (!empty($guide['special_awards'])) {
+                $doc->addParagraphBlock("Special Awards:", $guide['special_awards']);
             }
         }
 
         // 8. Signatories & Approval Routing
-        $coAuthors = [];
+        $sigCards = null;
         try {
             $dbInstance = function_exists('getDB') ? getDB() : null;
-            if ($dbInstance) {
-                $cStmt = $dbInstance->prepare("SELECT u.name FROM proposal_collaborators pc JOIN users u ON pc.user_id = u.id WHERE pc.activity_id = ? ORDER BY pc.id ASC");
-                $cStmt->execute([$proposalId]);
-                $coAuthors = $cStmt->fetchAll(PDO::FETCH_COLUMN);
+            if ($dbInstance && function_exists('buildProposalSignatoryData')) {
+                $histRows = [];
+                $hStmt = $dbInstance->prepare("SELECT al.*, u.name as reviewer_name, u.role as reviewer_role FROM approval_logs al JOIN users u ON al.reviewer_id = u.id WHERE al.activity_id = ? ORDER BY al.acted_at ASC, al.id ASC");
+                $hStmt->execute([(int)$proposalId]);
+                $histRows = $hStmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+                $sigData = buildProposalSignatoryData($dbInstance, (int)$proposalId, $act, $histRows);
+                $sigCards = $sigData['all_cards'] ?? null;
             }
         } catch (\Throwable $e) {}
 
         $doc->addSectionHeader("8. Institutional Endorsement & Approvals");
-        $doc->addSignatories($facultyName, $facultyDept, $status, $coAuthors);
+        $doc->addSignatories($facultyName, $facultyDept, $status, [], $sigCards);
 
         return $doc->renderPdf();
     }
 
     /**
      * Creates local PDF snapshot and synchronizes to OneDrive proposals/ folder.
-     */
+ */
     public static function syncProposalSnapshot(
         PDO $db,
         int $activityId,
@@ -334,9 +361,13 @@ class ProposalPdfLayout
         $p .= "0.96 0.62 0.04 rg 40 767 115 3 re f\n";
 
         // Header text: School brand and document designation
+        $isPostAssess = str_starts_with((string)$this->proposalId, 'ASSESSMENT-');
+        $isAccompRep  = str_starts_with((string)$this->proposalId, 'ACCOMPLISHMENT-');
+        $docDesig = $isPostAssess ? 'Post-Event Assessment Report' : ($isAccompRep ? 'Institutional Accomplishment Report' : 'Activity Proposal Document');
+        $refLabel = $isPostAssess ? str_replace('ASSESSMENT-', 'ASSESSMENT #', (string)$this->proposalId) : ($isAccompRep ? (string)$this->proposalId : ('PROPOSAL #' . $this->proposalId));
         $p .= "BT /F2 11 Tf 0.06 0.18 0.37 rg 40 748 Td (STI COLLEGE) Tj ET\n";
-        $p .= "BT /F1 8.5 Tf 0.40 0.45 0.53 rg 115 748 Td (|  Activity Proposal Document  -  STI-ARMES) Tj ET\n";
-        $p .= "BT /F2 8.5 Tf 0.06 0.18 0.37 rg 430 748 Td (PROPOSAL #" . $this->proposalId . ") Tj ET\n";
+        $p .= "BT /F1 8.5 Tf 0.40 0.45 0.53 rg 115 748 Td (|  " . $this->escapeText($docDesig) . "  -  STI-ARMES) Tj ET\n";
+        $p .= "BT /F2 8.5 Tf 0.06 0.18 0.37 rg 405 748 Td (" . $this->escapeText($refLabel) . ") Tj ET\n";
 
         // Version badge pill
         $badgeText = strtoupper($this->versionLabel);
@@ -357,7 +388,8 @@ class ProposalPdfLayout
 
     private function escapeText(string $str): string
     {
-        $clean = preg_replace('/[^\x20-\x7E]/', ' ', $str);
+        $normalized = str_replace(['₱', "\xE2\x82\xB1", '–', '—', '•'], ['PHP ', 'PHP ', '-', '-', '-'], $str);
+        $clean = preg_replace('/[^\x20-\x7E]/', ' ', $normalized);
         return str_replace(['\\', '(', ')'], ['\\\\', '\\(', '\\)'], $clean);
     }
 
@@ -425,15 +457,23 @@ class ProposalPdfLayout
 
     public function addParagraphBlock(string $label, string $text): void
     {
-        $lines = explode("\n", wordwrap(trim($text) ?: 'None specified.', 95));
-        $blockHeight = 16 + (count($lines) * 12) + 6;
-        $this->checkPageSpace($blockHeight);
+        $rawParagraphs = preg_split('/\r\n|\r|\n/', trim($text) ?: 'None specified.');
+        $lines = [];
+        foreach ($rawParagraphs as $para) {
+            $wrapped = explode("\n", wordwrap($para, 95));
+            foreach ($wrapped as $wLine) {
+                $lines[] = $wLine;
+            }
+        }
+        $this->checkPageSpace(32);
         $p = &$this->pages[$this->currentPage];
 
         $this->y -= 14;
         $p .= "BT /F2 8.5 Tf 0.06 0.18 0.37 rg 42 " . ($this->y) . " Td (" . $this->escapeText($label) . ") Tj ET\n";
 
         foreach ($lines as $line) {
+            $this->checkPageSpace(14);
+            $p = &$this->pages[$this->currentPage];
             $this->y -= 12;
             $p .= "BT /F1 8.5 Tf 0.15 0.18 0.24 rg 50 " . ($this->y) . " Td (" . $this->escapeText(trim($line)) . ") Tj ET\n";
         }
@@ -498,8 +538,38 @@ class ProposalPdfLayout
         $this->y -= 10;
     }
 
-    public function addSignatories(string $facultyName, string $facultyRole, string $status, array $coAuthors = []): void
+    public function addSignatories(string $facultyName, string $facultyRole, string $status, array $coAuthors = [], ?array $signatoryCards = null): void
     {
+        if (is_array($signatoryCards) && !empty($signatoryCards)) {
+            $cols = 2;
+            $gap = 16;
+            $boxW = 258;
+            $boxH = 56;
+            $rowsCount = (int)ceil(count($signatoryCards) / $cols);
+            $totalNeed = 24 + $rowsCount * ($boxH + 10);
+            $this->checkPageSpace($totalNeed);
+            $p = &$this->pages[$this->currentPage];
+            $this->y -= 14;
+            for ($i = 0; $i < count($signatoryCards); $i += $cols) {
+                $yBox = $this->y - $boxH;
+                for ($c = 0; $c < $cols; $c++) {
+                    $card = $signatoryCards[$i + $c] ?? null;
+                    if (!$card) continue;
+                    $x = 40 + $c * ($boxW + $gap);
+                    $nameTxt = (string)($card['name'] ?? '');
+                    $roleTxt = (string)($card['role'] ?? '');
+                    $subTxt  = (string)($card['sub'] ?? '');
+                    $p .= "0.96 0.97 0.99 rg {$x} {$yBox} {$boxW} {$boxH} re f\n";
+                    $p .= "0.85 0.88 0.92 RG 0.5 w {$x} {$yBox} {$boxW} {$boxH} re s\n";
+                    $p .= "0.40 0.45 0.53 RG 0.5 w " . ($x + 24) . " " . ($yBox + 34) . " m " . ($x + $boxW - 24) . " " . ($yBox + 34) . " l S\n";
+                    $p .= "BT /F2 8.5 Tf 0.06 0.18 0.37 rg " . ($x + 12) . " " . ($yBox + 22) . " Td (" . $this->escapeText(substr($nameTxt, 0, 42)) . ") Tj ET\n";
+                    $p .= "BT /F1 7.2 Tf 0.28 0.33 0.41 rg " . ($x + 12) . " " . ($yBox + 13) . " Td (" . $this->escapeText(substr($roleTxt, 0, 48)) . ") Tj ET\n";
+                    $p .= "BT /F1 6.8 Tf 0.45 0.50 0.58 rg " . ($x + 12) . " " . ($yBox + 5) . " Td (" . $this->escapeText(substr($subTxt, 0, 48)) . ") Tj ET\n";
+                }
+                $this->y = $yBox - 10;
+            }
+            return;
+        }
         $this->checkPageSpace(85);
         $p = &$this->pages[$this->currentPage];
 

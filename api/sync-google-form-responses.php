@@ -34,7 +34,7 @@ class GoogleFormsResponseService
 
     /**
      * Retrieves participant responses for a given Google Form.
-     */
+ */
     public function getResponses(string $formId): array
     {
         $formId = trim($formId);

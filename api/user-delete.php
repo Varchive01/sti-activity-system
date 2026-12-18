@@ -13,8 +13,8 @@ require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/functions.php';
 
-// 1. Authoritative Guard: Only Dean and Admin2 may access (Faculty/Admin1 receive 403)
-requireRole('dean', 'admin2');
+// 1. Authoritative Guard: Only System Administrator may access (Dean/Admin2/Faculty/Admin1 receive 403)
+requireRole('superadmin');
 
 // 2. CSRF Token Protection
 requireCsrfToken();
@@ -44,13 +44,15 @@ $isJsonRequest = (isset($_SERVER['HTTP_ACCEPT']) && str_contains($_SERVER['HTTP_
                   (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest');
 
 // Determine base redirect path based on authenticated user's role
-$defaultRedirect = ($currentUser['role'] === 'dean')
-    ? BASE_URL . '/dean/users.php'
-    : BASE_URL . '/admin2/users.php';
+$defaultRedirect = match ($currentUser['role']) {
+    'superadmin' => BASE_URL . '/superadmin/users.php',
+    'dean'       => BASE_URL . '/dean/users.php',
+    default      => BASE_URL . '/admin2/users.php',
+};
 
 $redirectUrl = $defaultRedirect;
 if (!empty($_POST['redirect'])) {
-    $allowedPrefixes = [BASE_URL . '/dean/users.php', BASE_URL . '/admin2/users.php'];
+    $allowedPrefixes = [BASE_URL . '/superadmin/users.php', BASE_URL . '/dean/users.php', BASE_URL . '/admin2/users.php'];
     foreach ($allowedPrefixes as $prefix) {
         if (str_starts_with($_POST['redirect'], $prefix)) {
             $redirectUrl = $_POST['redirect'];
@@ -98,6 +100,17 @@ if ((int)$targetUser['id'] === (int)$currentUser['id']) {
     respondDeleteError('forbidden_self_deletion', 'You cannot delete your own account.', $isJsonRequest, $redirectUrl, 403);
 }
 
+// 4b. System Administrator cannot delete another user account without their consent
+if (($currentUser['role'] ?? '') === 'superadmin') {
+    respondDeleteError(
+        'forbidden_superadmin_deletion',
+        'System Administrator cannot delete user accounts without the user\'s consent.',
+        $isJsonRequest,
+        $redirectUrl,
+        403
+    );
+}
+
 // 5. Role Hierarchy & Authority Validation
 if ($currentUser['role'] === 'admin2') {
     // Admin 2 can ONLY delete faculty accounts
@@ -112,6 +125,14 @@ if ($currentUser['role'] === 'admin2') {
         $deanCount = (int)$deanCountStmt->fetchColumn();
         if ($deanCount <= 1) {
             respondDeleteError('forbidden_last_dean', 'Cannot delete the last remaining Dean account.', $isJsonRequest, $redirectUrl, 403);
+        }
+    }
+} elseif ($currentUser['role'] === 'superadmin') {
+    // Superadmin can delete any account (except self, last superadmin, or last dean handled below)
+    if ($targetUser['role'] === 'superadmin') {
+        $saCount = (int)$db->query("SELECT COUNT(*) FROM users WHERE role = 'superadmin'")->fetchColumn();
+        if ($saCount <= 1) {
+            respondDeleteError('forbidden_target', 'Cannot delete the last remaining System Administrator account.', $isJsonRequest, $redirectUrl, 403);
         }
     }
 } else {
@@ -243,11 +264,15 @@ try {
     $db->beginTransaction();
 
     // Remove permitted ephemeral logs (notifications and milestone reminders)
-    $stmtNotif = $db->prepare('DELETE FROM notifications WHERE user_id = ?');
-    $stmtNotif->execute([$userId]);
+    if (isset($tablesMap['notifications'])) {
+        $stmtNotif = $db->prepare('DELETE FROM notifications WHERE user_id = ?');
+        $stmtNotif->execute([$userId]);
+    }
 
-    $stmtReminders = $db->prepare('DELETE FROM task_reminder_logs WHERE user_id = ?');
-    $stmtReminders->execute([$userId]);
+    if (isset($tablesMap['task_reminder_logs'])) {
+        $stmtReminders = $db->prepare('DELETE FROM task_reminder_logs WHERE user_id = ?');
+        $stmtReminders->execute([$userId]);
+    }
 
     // Remove local avatar if present and safely located in uploads/
     if (!empty($targetUser['profile_picture']) && !filter_var($targetUser['profile_picture'], FILTER_VALIDATE_URL)) {

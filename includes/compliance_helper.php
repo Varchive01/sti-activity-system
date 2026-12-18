@@ -30,7 +30,7 @@ if (!function_exists('calculatePostActivityCompliance')) {
      * @param array|null $postEventOverrides  Optional overrides or simulated post-event data.
      * @param PDO|null   $db                  Optional PDO instance (defaults to getDB()).
      * @return array Structured compliance calculation result.
-     */
+ */
     function calculatePostActivityCompliance(int $activityId, ?array $postEventOverrides = null, ?PDO $db = null): array
     {
         if ($db === null) {

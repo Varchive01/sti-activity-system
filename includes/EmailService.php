@@ -15,18 +15,26 @@ class EmailService {
     private $config;
     private $db;
     private static ?bool $smtpReachable = null;
+    private static bool $graphUnavailableInRequest = false;
+    private static bool $brevoApiUnavailableInRequest = false;
+
+    public static function resetTransportCircuitBreakers(): void {
+        self::$smtpReachable = null;
+        self::$graphUnavailableInRequest = false;
+        self::$brevoApiUnavailableInRequest = false;
+    }
 
     /**
      * Optional attachments for the current sendNotification() call.
      * Each item: ['name' => string, 'content' => string (raw bytes), 'type' => mime string]
-     */
+ */
     private array $attachments = [];
 
     /**
      * Builds an Outlook-compatible iCalendar (.ics) attachment for an approved activity,
      * so recipients can add the event to their Outlook calendar with one click.
      * Returns null if the activity has no event date (attachment is then simply omitted).
-     */
+ */
     public static function buildActivityCalendarAttachment(array $act): ?array {
         try {
             if (empty($act['event_date']) || empty($act['id'])) {
@@ -190,7 +198,7 @@ class EmailService {
 
     /**
      * Send an email notification based on the HTML template
-     */
+ */
     public function sendNotification($recipientEmail, $recipientName, $subject, $proposalTitle, $status, $message, $actionLink, $activityId = null, $notificationType = 'general', array $attachments = []) {
         $this->attachments = $attachments;
         // 1. Deliverability & NDR Bounce Protection Guard
@@ -238,40 +246,45 @@ class EmailService {
             $altBody = strip_tags(str_replace(['<br>', '<br/>'], "\n", $body));
         }
 
-        $mailDriver = strtolower(trim((string)($this->config['MAIL_DRIVER'] ?? 'smtp')));
-        $hasSmtp    = !empty($this->config['SMTP_HOST']) && !empty($this->config['SMTP_USERNAME']) && !empty($this->config['SMTP_PASSWORD']);
-        $hasGraph   = !empty($this->config['OAUTH_REFRESH_TOKEN']);
+        $mailDriver  = strtolower(trim((string)($this->config['MAIL_DRIVER'] ?? 'auto')));
+        $hasBrevoApi = !empty($this->config['BREVO_API_KEY']);
+        $hasGraph    = !empty($this->config['OAUTH_REFRESH_TOKEN']);
+        $hasSmtp     = !empty($this->config['SMTP_HOST']) && !empty($this->config['SMTP_USERNAME']) && !empty($this->config['SMTP_PASSWORD']);
 
-        // 1. Primary: Brevo SMTP (if configured, reachable, or explicit driver)
-        if (($mailDriver === 'smtp' || ($hasSmtp && $mailDriver !== 'graph')) && $this->isSmtpReachable()) {
-            $sent = $this->sendViaPHPMailer($recipientEmail, $recipientName, $subject, $body, $altBody, $activityId, $notificationType);
-            if ($sent) {
-                return true;
+        $order = match ($mailDriver) {
+            'brevo_api', 'brevo' => ['brevo_api', 'graph', 'smtp'],
+            'smtp'               => ['smtp', 'brevo_api', 'graph'],
+            'graph'              => ['graph', 'brevo_api', 'smtp'],
+            default              => $hasBrevoApi ? ['brevo_api', 'graph', 'smtp'] : ['graph', 'brevo_api', 'smtp'],
+        };
+
+        foreach ($order as $transport) {
+            if ($transport === 'brevo_api') {
+                if (!$hasBrevoApi || self::$brevoApiUnavailableInRequest) {
+                    continue;
+                }
+                if ($this->sendViaBrevoAPI($recipientEmail, $recipientName, $subject, $body, $altBody, $activityId, $notificationType)) {
+                    return true;
+                }
+            } elseif ($transport === 'graph') {
+                if (!$hasGraph || self::$graphUnavailableInRequest) {
+                    continue;
+                }
+                if ($this->sendViaGraphAPI($recipientEmail, $recipientName, $subject, $body, $activityId, $notificationType)) {
+                    return true;
+                }
+            } elseif ($transport === 'smtp') {
+                if (!$hasSmtp || !$this->isSmtpReachable()) {
+                    continue;
+                }
+                if ($this->sendViaPHPMailer($recipientEmail, $recipientName, $subject, $body, $altBody, $activityId, $notificationType)) {
+                    return true;
+                }
             }
-            // Seamless redundant fallback: Microsoft Graph API
-            if ($hasGraph) {
-                error_log("Brevo SMTP sending failed for {$recipientEmail}. Initiating redundant Microsoft Graph API fallback...");
-                return $this->sendViaGraphAPI($recipientEmail, $recipientName, $subject, $body, $activityId, $notificationType);
-            }
-            return false;
         }
 
-        // 2. Secondary: Microsoft Graph API as primary driver or when SMTP is firewalled
-        if ($hasGraph) {
-            $sent = $this->sendViaGraphAPI($recipientEmail, $recipientName, $subject, $body, $activityId, $notificationType);
-            if ($sent) {
-                return true;
-            }
-            // Fallback to Brevo SMTP only if reachable
-            if ($hasSmtp && $this->isSmtpReachable()) {
-                error_log("Microsoft Graph API sending failed for {$recipientEmail}. Initiating Brevo SMTP fallback...");
-                return $this->sendViaPHPMailer($recipientEmail, $recipientName, $subject, $body, $altBody, $activityId, $notificationType);
-            }
-            return false;
-        }
-
-        // 3. Fallback: PHPMailer standalone (if reachable)
-        if ($this->isSmtpReachable()) {
+        // Last-resort standalone PHPMailer if SMTP credentials exist outside normal flags
+        if ($hasSmtp && $this->isSmtpReachable()) {
             return $this->sendViaPHPMailer($recipientEmail, $recipientName, $subject, $body, $altBody, $activityId, $notificationType);
         }
         return false;
@@ -285,7 +298,7 @@ class EmailService {
      * @param string $subject
      * @param string $proposalTitle
      * @return array{deliverable: bool, reason: string, normalized_email: string}
-     */
+ */
     public function validateRecipientDeliverability(string $email, string $subject = '', string $proposalTitle = ''): array {
         $cleanEmail = strtolower(trim($email));
 
@@ -350,7 +363,7 @@ class EmailService {
             'dave@sti.edu'                          => 'hular.370125@marikina.sti.edu.ph',
             'dave.rubaya@marikina.sti.edu.ph'       => 'hular.370125@marikina.sti.edu.ph',
             'faculty@sti.edu'                       => 'payod.332445@marikina.sti.edu.ph',
-            'maria.santos@marikina.sti.edu.ph'      => 'payod.332445@marikina.sti.edu.ph',
+            'michelle.carlos@marikina.sti.edu.ph'   => 'michelle.carlos@marikina.sti.edu.ph',
             'aldwin@sti.edu'                        => 'aldwin.alminar@marikina.sti.edu.ph',
             'tan@sti.edu'                           => 'tristan.unabia@marikina.sti.edu.ph',
         ];
@@ -483,8 +496,104 @@ class EmailService {
             }
 
         } catch (\Throwable $e) {
-            error_log("Graph API Sending Failed to $recipientEmail: " . $e->getMessage());
-            $this->logEmail($activityId, $recipientEmail, $notificationType, 'failed', $e->getMessage());
+            $msg = $e->getMessage();
+            if (stripos($msg, 'AADSTS70000') !== false || stripos($msg, 'service abuse') !== false || stripos($msg, 'invalid_grant') !== false) {
+                self::$graphUnavailableInRequest = true;
+            }
+            error_log("Graph API Sending Failed to $recipientEmail: " . $msg);
+            $this->logEmail($activityId, $recipientEmail, $notificationType, 'failed', $msg);
+            return false;
+        }
+    }
+
+    /**
+     * Builds the Brevo v3 HTTPS transactional email payload (reusable & testable without network IO).
+     *
+     * @return array<string, mixed>
+     */
+    public function buildBrevoApiPayload(string $recipientEmail, string $recipientName, string $subject, string $body, string $altBody): array {
+        $brevoFrom  = trim((string)($this->config['BREVO_FROM_EMAIL'] ?? ''));
+        $globalFrom = trim((string)($this->config['FROM_EMAIL'] ?? ''));
+        $senderEmail = $brevoFrom !== '' ? $brevoFrom : $globalFrom;
+        if ($senderEmail === '') {
+            $senderEmail = 'no-reply@sti-armes.freedev.app';
+        }
+        $senderName = trim((string)($this->config['FROM_NAME'] ?? '')) ?: 'STI Activity System';
+
+        $payload = [
+            'sender' => [
+                'name'  => $senderName,
+                'email' => $senderEmail,
+            ],
+            'to' => [[
+                'email' => $recipientEmail,
+                'name'  => $recipientName ?: $recipientEmail,
+            ]],
+            'subject'     => $subject,
+            'htmlContent' => $body,
+            'textContent' => $altBody,
+        ];
+
+        if (!empty($this->attachments)) {
+            $payload['attachment'] = array_map(static fn($a) => [
+                'name'    => (string)($a['name'] ?? 'attachment.bin'),
+                'content' => base64_encode((string)($a['content'] ?? '')),
+            ], $this->attachments);
+        }
+
+        return $payload;
+    }
+
+    /**
+     * Sends email over HTTPS port 443 via Brevo v3 REST API (bypasses shared-host SMTP port 587 blocks
+     * and avoids Microsoft @outlook.com account abuse locks when paired with a verified Brevo sender).
+     */
+    private function sendViaBrevoAPI($recipientEmail, $recipientName, $subject, $body, $altBody, $activityId, $notificationType): bool {
+        $apiKey = trim((string)($this->config['BREVO_API_KEY'] ?? ''));
+        if ($apiKey === '') {
+            return false;
+        }
+
+        try {
+            $verifyCa = true;
+            if (file_exists('C:/xampp/phpMyAdmin/vendor/composer/ca-bundle/res/cacert.pem')) {
+                $verifyCa = 'C:/xampp/phpMyAdmin/vendor/composer/ca-bundle/res/cacert.pem';
+            } elseif (file_exists('C:/xampp/perl/vendor/lib/Mozilla/CA/cacert.pem')) {
+                $verifyCa = 'C:/xampp/perl/vendor/lib/Mozilla/CA/cacert.pem';
+            }
+
+            $payload = $this->buildBrevoApiPayload((string)$recipientEmail, (string)$recipientName, (string)$subject, (string)$body, (string)$altBody);
+            $senderEmail = strtolower((string)($payload['sender']['email'] ?? ''));
+            if (preg_match('/@(outlook|hotmail|live)\.(com|ph)$/i', $senderEmail)) {
+                error_log("EmailService Warning: Brevo HTTPS API sending with consumer Microsoft address '{$senderEmail}' may fail DMARC at STI/Outlook inboxes. Configure BREVO_FROM_EMAIL with a Brevo-verified sender.");
+            }
+
+            $client = new \GuzzleHttp\Client([
+                'verify'          => $verifyCa,
+                'timeout'         => 8.0,
+                'connect_timeout' => 4.0,
+            ]);
+            $response = $client->post('https://api.brevo.com/v3/smtp/email', [
+                'headers' => [
+                    'api-key'      => $apiKey,
+                    'accept'       => 'application/json',
+                    'content-type' => 'application/json',
+                ],
+                'json' => $payload,
+            ]);
+
+            if ($response->getStatusCode() >= 200 && $response->getStatusCode() < 300) {
+                $this->logEmail($activityId, $recipientEmail, $notificationType, 'success', null);
+                return true;
+            }
+            throw new Exception('Brevo API returned status code ' . $response->getStatusCode());
+        } catch (\Throwable $e) {
+            $msg = $e->getMessage();
+            if (str_contains($msg, '401') || stripos($msg, 'unauthorized') !== false) {
+                self::$brevoApiUnavailableInRequest = true;
+            }
+            error_log("Brevo HTTPS API Sending Failed to $recipientEmail: " . $msg);
+            $this->logEmail($activityId, $recipientEmail, $notificationType, 'failed', $msg);
             return false;
         }
     }

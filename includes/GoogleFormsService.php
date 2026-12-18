@@ -53,7 +53,7 @@ class GoogleFormsService
      *     data?: array,
      *     error?: string
      * }
-     */
+ */
     public function createForm(array|string $formInput): array
     {
         $payload = is_string($formInput)
@@ -91,7 +91,7 @@ class GoogleFormsService
      *     data?: array,
      *     error?: string
      * }
-     */
+ */
     public function batchUpdate(string $formId, array $requests, array $extraOptions = []): array
     {
         $formId = trim($formId);
@@ -125,7 +125,7 @@ class GoogleFormsService
      * @param array $payload JSON payload
      * @param callable $onSuccess Callback formatting the normalized return array
      * @return array
-     */
+ */
     private function sendAuthenticatedRequest(string $method, string $url, array $payload, callable $onSuccess): array
     {
         $tokenResult = $this->oauthService->getAccessToken();

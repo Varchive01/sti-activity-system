@@ -57,6 +57,9 @@ try {
     error_log("Draft proposals query error: " . $e->getMessage());
     $activities = [];
 }
+$totalDrafts = count($activities);
+$pg = paginateProposalItems($activities, 10);
+$activities = $pg['items'];
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -67,7 +70,7 @@ try {
   <title>Draft Proposals – STI Activity System</title>
   <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/main.css?v=<?= time() ?>">
   <style>
-    /* ── Typography Standardization: Strict Plus Jakarta Sans ── */
+    /* Typography Standardization: Strict Plus Jakarta Sans */
     body, body *,
     h1, h2, h3, h4, h5, h6,
     .page-title,
@@ -195,7 +198,7 @@ try {
             <p style="margin:2px 0 0; font-size:0.82rem; color:var(--text-muted);">Proposals saved as drafts that have not yet been submitted for review.</p>
           </div>
           <span class="badge badge-secondary" style="font-weight:700; font-size:0.8rem; padding:6px 12px;">
-            <?= count($activities) ?> Draft<?= count($activities) === 1 ? '' : 's' ?>
+            <?= $totalDrafts ?> Draft<?= $totalDrafts === 1 ? '' : 's' ?>
           </span>
         </div>
         <div class="card-body" style="padding:0;">
@@ -219,13 +222,15 @@ try {
                       <p style="margin:0; font-size:0.84rem;">You do not have any unsubmitted draft proposals. Click "+ New Proposal" above to start drafting.</p>
                     </td>
                   </tr>
-                <?php else: foreach ($activities as $a): ?>
+                <?php else:
+                  $collabMap = function_exists('getCollaboratorNamesMap') ? getCollaboratorNamesMap($db, $activities) : [];
+                  foreach ($activities as $a): ?>
                   <tr>
                     <td>
                       <a href="<?= BASE_URL ?>/faculty/proposal-edit.php?id=<?= (int)$a['id'] ?>" style="font-weight:700; color:var(--accent, #0284c7); text-decoration:none; display:block; margin-bottom:3px; font-size:0.95rem;">
                         <?= htmlspecialchars($a['title'] ?: 'Untitled Draft Proposal') ?>
                       </a>
-                      <small style="color:var(--text-muted); font-size:0.78rem;">Proponent: <strong><?= htmlspecialchars($a['faculty_name'] ?? $user['name']) ?></strong></small>
+                      <?= renderActivityOwnerSubtext($a, $collabMap, $user['name'] ?? '') ?>
                     </td>
                     <td style="font-size:0.83rem; color:var(--text-main);">
                       <?= !empty($a['event_date']) ? date('M j, Y', strtotime($a['event_date'])) : '<span style="color:var(--text-muted); font-style:italic;">Not set</span>' ?>
@@ -257,6 +262,7 @@ try {
           </div>
         </div>
       </div>
+      <?= renderProposalListPagination($pg['page'], $pg['totalPages'], ['q' => $search]) ?>
     </div>
   </div>
 

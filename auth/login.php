@@ -18,7 +18,8 @@ if (!empty($_SESSION['user_id'])) {
     'admin1'       => 'admin1',
     'admin2'       => 'admin2',
     'dean'         => 'dean',
-    'program_head' => 'program_head'
+    'program_head' => 'program_head',
+    'superadmin'   => 'superadmin'
   ];
   $dir  = $map[$role] ?? 'faculty';
   header("Location: " . BASE_URL . "/{$dir}/dashboard.php");
@@ -46,6 +47,7 @@ $notFoundMsg = $unmatchedMsEmail !== ''
 $errorMap = [
   'microsoft_account_not_found' => $notFoundMsg,
   'microsoft_oauth_failed'      => 'Microsoft authentication was cancelled or encountered an error. Please try again.',
+  'account_deactivated'         => 'Account Deactivated: Your account has been disabled by an administrator. Please contact your System Administrator.',
   'invalid_state'               => 'Security verification failed (invalid OAuth state). Please try again.',
   'missing_email'               => 'Unable to retrieve an email address from your Microsoft profile.',
   'missing_config'              => 'Microsoft login is not currently configured on this server.',
@@ -67,56 +69,10 @@ if (isset($_GET['error'])) {
   unset($_SESSION['shown_oauth_error']);
 }
 
-// Self-heal defense accounts globally on login page load and POST submission
-// Includes self-contained fallback in case auth/login.php is deployed before includes/auth.php
-if (!function_exists('ensureOfficialDefenseAccounts')) {
-  function ensureOfficialDefenseAccounts(?PDO $db = null, bool $forceResetMustChange = false): void {
-    try {
-      $db = $db ?? getDB();
-      $roleCol = $db->query("SHOW COLUMNS FROM users LIKE 'role'")->fetch(PDO::FETCH_ASSOC);
-      if ($roleCol && isset($roleCol['Type']) && stripos($roleCol['Type'], 'program_head') === false) {
-        $db->exec("ALTER TABLE users MODIFY COLUMN role ENUM('faculty','admin1','admin2','dean','program_head') NOT NULL DEFAULT 'faculty'");
-      }
-      $accounts = [
-        'faculty@sti.edu' => ['name' => 'Maria Santos', 'role' => 'faculty', 'department' => 'IT Department', 'pref_id' => 387, 'aliases' => ['faculty@sti.edu', 'maria.santos@marikina.sti.edu.ph', 'payod.332445@marikina.sti.edu.ph'], 'name_like' => '%maria%santos%'],
-        'dave@sti.edu'    => ['name' => 'Dave Lord Rubaya', 'role' => 'program_head', 'department' => 'IT Department', 'pref_id' => 599, 'aliases' => ['dave@sti.edu', 'dave.rubaya@marikina.sti.edu.ph', 'hular.370125@marikina.sti.edu.ph'], 'name_like' => '%dave%rubaya%'],
-        'tan@sti.edu'     => ['name' => 'Tristan Unabia', 'role' => 'program_head', 'department' => 'G.E. Department', 'pref_id' => 601, 'aliases' => ['tan@sti.edu', 'tristan.unabia@marikina.sti.edu.ph'], 'name_like' => '%tristan%unabia%'],
-        'aldwin@sti.edu'  => ['name' => 'Aldwin Alminar', 'role' => 'program_head', 'department' => 'THM Department', 'pref_id' => 600, 'aliases' => ['aldwin@sti.edu', 'aldwin.alminar@marikina.sti.edu.ph'], 'name_like' => '%aldwin%alminar%'],
-        'arjay@sti.edu'   => ['name' => 'Ar-jay Agabayani', 'role' => 'admin1', 'department' => 'IT Department', 'pref_id' => 2, 'aliases' => ['arjay@sti.edu', 'ar-jay.agbayani@marikina.sti.edu.ph', 'arjay.agbayani@marikina.sti.edu.ph', 'guaniso.372499@marikina.sti.edu.ph'], 'name_like' => '%ag%bayani%'],
-        'ian@sti.edu'     => ['name' => 'Ian Jade Barangan', 'role' => 'admin2', 'department' => 'G.E. Department', 'pref_id' => 704, 'aliases' => ['ian@sti.edu', 'ian.barangan@marikina.sti.edu.ph', 'ianjade.barangan@marikina.sti.edu.ph', 'regulacion.376867@marikina.sti.edu.ph'], 'name_like' => '%ian%barangan%'],
-        'dean@sti.edu'    => ['name' => 'Frederic Yulo', 'role' => 'dean', 'department' => 'Administration', 'pref_id' => 4, 'aliases' => ['dean@sti.edu', 'frederic.yulo@marikina.sti.edu.ph', 'robles.376003@marikina.sti.edu.ph'], 'name_like' => '%frederic%yulo%'],
-      ];
-      $defaultPassHash = password_hash('password', PASSWORD_DEFAULT);
-      foreach ($accounts as $targetEmail => $cfg) {
-        try {
-          $stmt = $db->prepare("SELECT * FROM users WHERE LOWER(TRIM(email)) = ? LIMIT 1");
-          $stmt->execute([$targetEmail]);
-          $exactUser = $stmt->fetch(PDO::FETCH_ASSOC);
-          if ($exactUser) {
-            if (empty($exactUser['password']) || !password_verify('password', $exactUser['password']) || ($exactUser['role'] ?? '') !== $cfg['role'] || $forceResetMustChange) {
-              $db->prepare("UPDATE users SET password = ?, role = ?, department = ?, must_change_password = 0 WHERE id = ?")
-                 ->execute([$defaultPassHash, $cfg['role'], $exactUser['department'] ?: $cfg['department'], (int)$exactUser['id']]);
-            }
-          } else {
-            $placeholders = implode(',', array_fill(0, count($cfg['aliases']), '?'));
-            $aStmt = $db->prepare("SELECT * FROM users WHERE id = ? OR LOWER(TRIM(email)) IN ($placeholders) OR LOWER(name) LIKE ? ORDER BY (id = ?) DESC, id ASC LIMIT 1");
-            $params = array_merge([(int)$cfg['pref_id']], $cfg['aliases'], [$cfg['name_like'], (int)$cfg['pref_id']]);
-            $aStmt->execute($params);
-            $cand = $aStmt->fetch(PDO::FETCH_ASSOC);
-            if ($cand && !isset($accounts[strtolower(trim((string)($cand['email'] ?? '')))])) {
-              $db->prepare("UPDATE users SET email = ?, password = ?, role = ?, department = ?, must_change_password = 0 WHERE id = ?")
-                 ->execute([$targetEmail, $defaultPassHash, $cfg['role'], $cand['department'] ?: $cfg['department'], (int)$cand['id']]);
-            } else {
-              $db->prepare("INSERT INTO users (name, email, password, role, department, must_change_password, created_at) VALUES (?, ?, ?, ?, ?, 0, NOW())")
-                 ->execute([$cfg['name'], $targetEmail, $defaultPassHash, $cfg['role'], $cfg['department']]);
-            }
-          }
-        } catch (\Throwable $innerEx) {}
-      }
-    } catch (\Throwable $e) {}
-  }
+// Ensure official defense & system schema accounts exist and are valid
+if (function_exists('ensureOfficialDefenseAccounts')) {
+  ensureOfficialDefenseAccounts(null, false);
 }
-ensureOfficialDefenseAccounts(null, false);
 
 // Traditional Email/Password Form Login Handler
 $emailValue = '';
@@ -126,7 +82,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   $emailValue = $emailInput;
 
   // If a Quick Test Account button was used and a browser password manager cleared the password field, restore 'password'
-  $quickTestEmails = ['faculty@sti.edu', 'dave@sti.edu', 'tan@sti.edu', 'aldwin@sti.edu', 'arjay@sti.edu', 'ian@sti.edu', 'dean@sti.edu'];
+  $quickTestEmails = ['faculty@sti.edu', 'dave@sti.edu', 'tan@sti.edu', 'aldwin@sti.edu', 'arjay@sti.edu', 'ian@sti.edu', 'dean@sti.edu', 'superadmin@sti.edu'];
   if ($passwordInput === '' && (!empty($_POST['quick_test_selected']) || in_array(strtolower($emailInput), $quickTestEmails, true))) {
     $passwordInput = 'password';
   }
@@ -145,7 +101,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         'admin1'       => 'admin1',
         'admin2'       => 'admin2',
         'dean'         => 'dean',
-        'program_head' => 'program_head'
+        'program_head' => 'program_head',
+        'superadmin'   => 'superadmin',
       ];
       $dir = $map[$user['role']] ?? 'faculty';
       header("Location: " . BASE_URL . "/{$dir}/dashboard.php");
@@ -464,7 +421,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       color: #94a3b8;
     }
 
-    /* Prominent Microsoft button matching reference */
+    /* Prominent Microsoft button */
     .btn-microsoft {
       display: flex;
       align-items: center;
@@ -535,7 +492,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       color: #78350F;
     }
 
-    /* Quick Demo Account Selector (Helpful for defense/evaluators) */
+    /* Quick Demo Account Selector */
     .demo-accounts-wrap {
       margin-top: 18px;
       width: 100%;
@@ -606,6 +563,132 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       }
       .auth-brand {
         font-size: 1.75rem;
+      }
+    }
+
+    /* Large Desktop, 2K/QHD & 4K TV / Projector Scaling */
+    @media (min-width: 1920px) {
+      html {
+        font-size: 17px;
+      }
+      .auth-page-body {
+        max-width: min(500px, calc(100vw - 32px));
+      }
+      .auth-card {
+        padding: 38px 36px 32px 36px;
+        border-radius: 26px;
+      }
+      .auth-brand {
+        font-size: 2.35rem;
+      }
+      .auth-tagline {
+        font-size: 0.9rem;
+        margin-bottom: 18px;
+      }
+      .illustration-wrap {
+        max-width: 210px;
+        height: 128px;
+        margin-bottom: 18px;
+      }
+      .btn-microsoft {
+        height: 50px;
+        font-size: 0.98rem;
+        border-radius: 11px;
+        gap: 14px;
+      }
+      .btn-microsoft svg {
+        width: 22px;
+        height: 22px;
+      }
+      .login-help-note {
+        font-size: 0.85rem;
+        margin-top: 14px;
+      }
+    }
+
+    @media (min-width: 2560px) {
+      html {
+        font-size: 20px;
+      }
+      body {
+        padding: 36px 28px;
+      }
+      .auth-page-body {
+        max-width: min(600px, calc(100vw - 48px));
+      }
+      .auth-card {
+        padding: 48px 46px 40px 46px;
+        border-radius: 30px;
+      }
+      .auth-brand {
+        font-size: 2.55rem;
+        margin-bottom: 6px;
+      }
+      .auth-tagline {
+        font-size: 0.94rem;
+        margin-bottom: 22px;
+      }
+      .illustration-wrap {
+        max-width: 245px;
+        height: 150px;
+        margin-bottom: 22px;
+      }
+      .btn-microsoft {
+        height: 58px;
+        font-size: 1rem;
+        border-radius: 12px;
+        gap: 16px;
+      }
+      .btn-microsoft svg {
+        width: 26px;
+        height: 26px;
+      }
+      .login-help-note {
+        font-size: 0.86rem;
+        margin-top: 16px;
+      }
+    }
+
+    @media (min-width: 3840px) {
+      html {
+        font-size: 26px;
+      }
+      body {
+        padding: 48px 36px;
+      }
+      .auth-page-body {
+        max-width: min(780px, calc(100vw - 64px));
+      }
+      .auth-card {
+        padding: 62px 58px 52px 58px;
+        border-radius: 36px;
+      }
+      .auth-brand {
+        font-size: 2.65rem;
+        margin-bottom: 8px;
+      }
+      .auth-tagline {
+        font-size: 0.95rem;
+        margin-bottom: 26px;
+      }
+      .illustration-wrap {
+        max-width: 320px;
+        height: 196px;
+        margin-bottom: 26px;
+      }
+      .btn-microsoft {
+        height: 74px;
+        font-size: 1.02rem;
+        border-radius: 14px;
+        gap: 18px;
+      }
+      .btn-microsoft svg {
+        width: 32px;
+        height: 32px;
+      }
+      .login-help-note {
+        font-size: 0.86rem;
+        margin-top: 20px;
       }
     }
   </style>
@@ -766,6 +849,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <button type="button" class="demo-chip" onclick="fillLogin('arjay@sti.edu', 'password', this)">Sir Arjay</button>
             <button type="button" class="demo-chip" onclick="fillLogin('ian@sti.edu', 'password', this)">Sir Ian</button>
             <button type="button" class="demo-chip" onclick="fillLogin('dean@sti.edu', 'password', this)">Dean</button>
+            <button type="button" class="demo-chip" onclick="fillLogin('superadmin@sti.edu', 'password', this)">SysAdmin</button>
           </div>
         </div>
 
@@ -810,7 +894,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         passField.dispatchEvent(new Event('input', { bubbles: true }));
         passField.dispatchEvent(new Event('change', { bubbles: true }));
       }
-      // Guard against browser password autofill clearing the password asynchronously after focus changes
       setTimeout(() => {
         if (passField && !passField.value && selectedQuickPassword) {
           passField.value = selectedQuickPassword;
@@ -843,13 +926,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         togglePasswordBtn.setAttribute('aria-label', isPassword ? 'Hide password' : 'Show password');
         
         if (isPassword) {
-          // Eye-slash SVG
           eyeIcon.innerHTML = `
             <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>
             <line x1="1" y1="1" x2="23" y2="23"></line>
           `;
         } else {
-          // Standard Eye SVG
           eyeIcon.innerHTML = `
             <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
             <circle cx="12" cy="12" r="3"></circle>

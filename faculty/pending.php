@@ -20,6 +20,8 @@ $userDept = resolveUserDepartment($db, $user);
 $where = "WHERE " . buildFacultyCategoryWhereSql('pending', (int)$user['id'], $db, 'a');
 
 $activities = $db->query("SELECT a.*,u.name as faculty_name FROM activities a JOIN users u ON a.faculty_id=u.id $where ORDER BY a.updated_at DESC")->fetchAll();
+$pg = paginateProposalItems($activities, 10);
+$activities = $pg['items'];
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -91,7 +93,14 @@ $activities = $db->query("SELECT a.*,u.name as faculty_name FROM activities a JO
         margin-top: 6px !important;
       }
 
+      .table-wrap table tbody tr td:last-child .act-actions {
+        display: flex !important;
+        gap: 8px !important;
+        width: 100% !important;
+      }
+
       .table-wrap table tbody tr td:last-child .btn {
+        flex: 1 1 0 !important;
         width: 100% !important;
         justify-content: center !important;
         height: 36px !important;
@@ -141,7 +150,14 @@ $activities = $db->query("SELECT a.*,u.name as faculty_name FROM activities a JO
                       <td><?= htmlspecialchars($a['faculty_name']) ?></td>
                       <td><?= $a['event_date'] ? date('M j, Y', strtotime($a['event_date'])) : '—' ?></td>
                       <td><?= getStatusBadge($a['status']) ?></td>
-                      <td><a href="<?= BASE_URL ?>/faculty/view-activity.php?id=<?= $a['id'] ?>" class="btn btn-outline btn-sm">View</a></td>
+                      <td>
+                        <div class="act-actions" style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                          <a href="<?= BASE_URL ?>/faculty/view-activity.php?id=<?= $a['id'] ?>" class="btn btn-outline btn-sm">View</a>
+                          <?php if (in_array($a['status'], ['draft', 'submitted', 'returned_for_revision'], true) && canUserAccessActivity((int)$a['id'], 'modify', (int)$user['id'], $user['role'], $user['dept'] ?? '')): ?>
+                            <a href="<?= BASE_URL ?>/faculty/proposal-edit.php?id=<?= $a['id'] ?>" class="btn btn-primary btn-sm">Edit</a>
+                          <?php endif; ?>
+                        </div>
+                      </td>
                     </tr>
                 <?php endforeach;
                 endif; ?>
@@ -150,6 +166,7 @@ $activities = $db->query("SELECT a.*,u.name as faculty_name FROM activities a JO
           </div>
         </div>
       </div>
+      <?= renderProposalListPagination($pg['page'], $pg['totalPages']) ?>
     </div>
   </div>
 </body>

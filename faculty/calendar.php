@@ -9,6 +9,10 @@ $db   = getDB();
 
 $month = (int)($_GET['month'] ?? date('n'));
 $year  = (int)($_GET['year']  ?? date('Y'));
+$statusFilter = trim((string)($_GET['status'] ?? 'all'));
+if (!in_array($statusFilter, ['all', 'approved', 'ongoing', 'completed'], true)) {
+  $statusFilter = 'all';
+}
 if ($month < 1) {
   $month = 12;
   $year--;
@@ -42,22 +46,34 @@ $events = $db->prepare("
 ");
 $events->execute([$month, $year]);
 
-// Upcoming events list (future & ongoing activities for all users)
-$upcoming = $db->prepare("
-    SELECT a.id, a.title, a.event_date, a.end_date, a.status, a.venue, a.source, u.name as faculty_name 
-    FROM activities a 
-    JOIN users u ON a.faculty_id = u.id
-    WHERE a.status IN ('approved', 'ongoing', 'completed') 
-      AND (a.event_date >= CURDATE() OR (a.end_date IS NOT NULL AND a.end_date >= CURDATE()))
-    ORDER BY a.event_date ASC LIMIT 8
-");
-$upcoming->execute();
+if (!function_exists('resolveCalendarStatus')) {
+  function resolveCalendarStatus($rawStatus, $eventDate, $endDate = null) {
+    if ($rawStatus === 'completed') {
+      return 'completed';
+    }
+    if ($rawStatus === 'ongoing') {
+      return 'ongoing';
+    }
+    $today = date('Y-m-d');
+    $end = !empty($endDate) ? $endDate : $eventDate;
+    if ($today >= $eventDate && $today <= $end) {
+      return 'ongoing';
+    }
+    return 'approved';
+  }
+}
+
+// Upcoming events list (strictly approved & ongoing upcoming activities, sorted chronologically)
+$upcomingList = getCalendarUpcomingEvents($db, 8);
 $monthEvents = [];
 foreach ($events->fetchAll() as $e) {
+  $resolved = resolveCalendarStatus($e['status'], $e['event_date'], $e['end_date'] ?? null);
+  if ($statusFilter !== 'all' && $resolved !== $statusFilter) {
+    continue;
+  }
   $day = (int)date('j', strtotime($e['event_date']));
   $monthEvents[$day][] = $e;
 }
-$upcomingList = $upcoming->fetchAll();
 
 $daysInMonth    = cal_days_in_month(CAL_GREGORIAN, $month, $year);
 $firstDayOfWeek = (int)date('w', mktime(0, 0, 0, $month, 1, $year));
@@ -76,23 +92,6 @@ $legend = [
   'Completed' => ['color' => '#7C3AED', 'bg' => '#EDE9FE'],
 ];
 
-if (!function_exists('resolveCalendarStatus')) {
-  function resolveCalendarStatus($rawStatus, $eventDate, $endDate = null) {
-    if ($rawStatus === 'completed') {
-      return 'completed';
-    }
-    if ($rawStatus === 'ongoing') {
-      return 'ongoing';
-    }
-    $today = date('Y-m-d');
-    $end = !empty($endDate) ? $endDate : $eventDate;
-    if ($today >= $eventDate && $today <= $end) {
-      return 'ongoing';
-    }
-    return 'approved';
-  }
-}
-
 $today      = (int)date('j');
 $todayMonth = (int)date('n');
 $todayYear  = (int)date('Y');
@@ -107,7 +106,7 @@ $todayYear  = (int)date('Y');
   <title>Calendar – STI Activity System</title>
   <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/main.css?v=<?= time() ?>">
   <style>
-    /* ── Right Sidebar ── */
+    /* Right Sidebar */
     .cal-sidebar .card {
       margin-bottom: 16px;
     }
@@ -161,7 +160,7 @@ $todayYear  = (int)date('Y');
     }
 
     .upcoming-title {
-      font-size: .78rem;
+      font-size: var(--font-sm, .86rem);
       font-weight: 600;
       color: var(--text-main);
       white-space: nowrap;
@@ -170,7 +169,7 @@ $todayYear  = (int)date('Y');
     }
 
     .upcoming-meta {
-      font-size: .68rem;
+      font-size: var(--font-xs, .78rem);
       color: var(--text-muted);
       margin-top: 2px;
     }
@@ -181,7 +180,7 @@ $todayYear  = (int)date('Y');
       gap: 4px;
       padding: 2px 8px;
       border-radius: 12px;
-      font-size: .63rem;
+      font-size: .76rem;
       font-weight: 700;
     }
 
@@ -194,7 +193,8 @@ $todayYear  = (int)date('Y');
       border-radius: 12px;
       box-shadow: var(--shadow-lg);
       padding: 20px;
-      width: 280px;
+      width: min(320px, calc(100vw - 24px));
+      max-width: calc(100vw - 24px);
       border: 1px solid var(--border);
     }
 
@@ -343,13 +343,26 @@ $todayYear  = (int)date('Y');
         <!-- Main Calendar -->
         <div class="cal-main-col">
           <!-- Toolbar -->
-          <div class="cal-toolbar">
+          <div class="cal-toolbar" style="flex-wrap:wrap; gap:10px;">
             <div class="cal-nav">
-              <a href="?month=<?= $prevMonth ?>&year=<?= $prevYear ?>" class="cal-nav-btn" title="Previous month">&#8249;</a>
-              <a href="?month=<?= $nextMonth ?>&year=<?= $nextYear ?>" class="cal-nav-btn" title="Next month">&#8250;</a>
+              <a href="?month=<?= $prevMonth ?>&year=<?= $prevYear ?>&status=<?= urlencode($statusFilter) ?>" class="cal-nav-btn" title="Previous month">&#8249;</a>
+              <a href="?month=<?= $nextMonth ?>&year=<?= $nextYear ?>&status=<?= urlencode($statusFilter) ?>" class="cal-nav-btn" title="Next month">&#8250;</a>
               <span class="cal-month-title"><?= $monthName ?></span>
             </div>
-            <a href="?month=<?= date('n') ?>&year=<?= date('Y') ?>" class="cal-today-btn">Today</a>
+            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+              <form method="GET" style="display:inline-flex; align-items:center; gap:8px; margin:0; flex:0 0 auto; max-width:100%;">
+                <input type="hidden" name="month" value="<?= $month ?>">
+                <input type="hidden" name="year" value="<?= $year ?>">
+                <label for="facultyCalStatusFilter" style="font-size:0.84rem; font-weight:700; color:var(--text-muted); margin:0; flex-shrink:0;">Status:</label>
+                <select id="facultyCalStatusFilter" name="status" onchange="this.form.submit()" class="form-control" style="height:38px; padding:4px 36px 4px 10px; font-size:0.85rem; border-radius:8px; width:168px; max-width:100%; flex:0 0 auto;">
+                  <option value="all" <?= $statusFilter === 'all' ? 'selected' : '' ?>>All Statuses</option>
+                  <option value="approved" <?= $statusFilter === 'approved' ? 'selected' : '' ?>>Approved</option>
+                  <option value="ongoing" <?= $statusFilter === 'ongoing' ? 'selected' : '' ?>>Ongoing</option>
+                  <option value="completed" <?= $statusFilter === 'completed' ? 'selected' : '' ?>>Completed</option>
+                </select>
+              </form>
+              <a href="?month=<?= date('n') ?>&year=<?= date('Y') ?>&status=<?= urlencode($statusFilter) ?>" class="cal-today-btn" style="flex:0 0 auto;">Today</a>
+            </div>
           </div>
 
           <!-- Grid -->
@@ -425,14 +438,22 @@ $todayYear  = (int)date('Y');
             </div>
           </div>
 
-          <!-- Legend -->
+          <!-- Legend (clickable status filters) -->
           <div class="cal-legend">
-            <?php foreach ($legend as $label => $cfg): ?>
+            <?php foreach ($legend as $label => $cfg):
+              $slug = strtolower($label);
+              $targetStatus = ($statusFilter === $slug) ? 'all' : $slug;
+              $isActiveFilter = ($statusFilter === $slug);
+            ?>
               <div class="legend-item">
-                <div class="legend-chip" data-status="<?= strtolower($label) ?>" style="background:<?= $cfg['bg'] ?>;color:<?= $cfg['color'] ?>;">
+                <a href="?month=<?= $month ?>&year=<?= $year ?>&status=<?= urlencode($targetStatus) ?>"
+                   class="legend-chip"
+                   data-status="<?= $slug ?>"
+                   title="Filter calendar by <?= htmlspecialchars($label) ?>"
+                   style="background:<?= $cfg['bg'] ?>;color:<?= $cfg['color'] ?>;text-decoration:none;cursor:pointer;<?= $isActiveFilter ? 'outline:2px solid ' . $cfg['color'] . ';outline-offset:1px;' : '' ?>">
                   <div class="legend-dot" style="background:<?= $cfg['color'] ?>"></div>
                   <?= $label ?>
-                </div>
+                </a>
               </div>
             <?php endforeach; ?>
           </div>
@@ -457,6 +478,9 @@ $todayYear  = (int)date('Y');
                     <div class="upcoming-date-box">
                       <div class="month"><?= date('M', strtotime($ev['event_date'])) ?></div>
                       <div class="day"><?= date('j', strtotime($ev['event_date'])) ?></div>
+                      <?php if (date('Y', strtotime($ev['event_date'])) !== date('Y')): ?>
+                        <div style="font-size:0.58rem;font-weight:700;opacity:0.75;line-height:1;margin-top:1px;"><?= date('Y', strtotime($ev['event_date'])) ?></div>
+                      <?php endif; ?>
                     </div>
                     <div class="upcoming-info">
                       <div class="upcoming-title"><?= htmlspecialchars($ev['title']) ?></div>

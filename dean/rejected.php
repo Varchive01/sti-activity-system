@@ -40,6 +40,8 @@ try {
     $activities = [];
 }
 $totalRejected = count($activities);
+$pg = paginateProposalItems($activities, 10);
+$activities = $pg['items'];
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -141,7 +143,7 @@ $totalRejected = count($activities);
               <thead>
                 <tr>
                   <th style="min-width: 220px;">Activity Title &amp; Proponent</th>
-                  <th style="width: 140px;">Dept &amp; Source</th>
+                  <th style="width: 140px;">Dept &amp; Headed by</th>
                   <th style="width: 120px;">Event Date</th>
                   <th style="min-width: 280px;">Reviewer's Reason for Rejection</th>
                   <th style="width: 150px;">Status</th>
@@ -159,15 +161,15 @@ $totalRejected = count($activities);
                       </div>
                     </td>
                   </tr>
-                <?php else: foreach ($activities as $a): ?>
+                <?php else:
+                  $collabMap = function_exists('getCollaboratorNamesMap') ? getCollaboratorNamesMap($db, $activities) : [];
+                  foreach ($activities as $a): ?>
                   <tr>
                     <td>
                       <a href="<?= BASE_URL ?>/dean/view-activity.php?id=<?= $a['id'] ?>" style="font-weight: 700; font-size: 0.92rem; color: var(--accent); text-decoration: none; display: block; margin-bottom: 3px;">
                         <?= htmlspecialchars($a['title']) ?>
                       </a>
-                      <div style="font-size: 0.78rem; color: var(--text-muted);">
-                        Proponent: <strong><?= htmlspecialchars($a['faculty_name']) ?></strong>
-                      </div>
+                      <?= renderActivityOwnerSubtext($a, $collabMap) ?>
                     </td>
                     <td>
                       <div style="font-weight: 600; font-size: 0.82rem; color: var(--text-main); margin-bottom: 3px;">
@@ -217,6 +219,7 @@ $totalRejected = count($activities);
           </div>
         </div>
       </div>
+      <?= renderProposalListPagination($pg['page'], $pg['totalPages'], ['q' => $search]) ?>
     </div>
   </div>
 </body>

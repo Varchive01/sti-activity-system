@@ -90,7 +90,8 @@ function renderAccessDenied(string $message = 'You do not have permission to acc
         'admin1'       => 'admin1',
         'admin2'       => 'admin2',
         'dean'         => 'dean',
-        'program_head' => 'program_head'
+        'program_head' => 'program_head',
+        'superadmin'   => 'superadmin'
     ];
     $dir = $map[$role] ?? null;
     $dashboardUrl = $dir ? (defined('BASE_URL') ? BASE_URL : '') . "/{$dir}/dashboard.php" : (defined('BASE_URL') ? BASE_URL : '') . '/auth/login.php';
@@ -165,12 +166,12 @@ function getOfficialDefenseAccountsConfig(): array
     return [
         'faculty@sti.edu' => [
             'email'      => 'faculty@sti.edu',
-            'name'       => 'Maria Santos',
+            'name'       => 'Michelle Carlos',
             'role'       => 'faculty',
             'department' => 'IT Department',
             'pref_id'    => 387,
-            'aliases'    => ['faculty@sti.edu', 'maria.santos@marikina.sti.edu.ph', 'payod.332445@marikina.sti.edu.ph'],
-            'name_like'  => '%maria%santos%',
+            'aliases'    => ['faculty@sti.edu', 'michelle.carlos@marikina.sti.edu.ph', 'payod.332445@marikina.sti.edu.ph'],
+            'name_like'  => '%michelle%carlos%',
         ],
         'dave@sti.edu' => [
             'email'      => 'dave@sti.edu',
@@ -226,6 +227,15 @@ function getOfficialDefenseAccountsConfig(): array
             'aliases'    => ['dean@sti.edu', 'frederic.yulo@marikina.sti.edu.ph', 'robles.376003@marikina.sti.edu.ph'],
             'name_like'  => '%frederic%yulo%',
         ],
+        'superadmin@sti.edu' => [
+            'email'      => 'superadmin@sti.edu',
+            'name'       => 'System Administrator',
+            'role'       => 'superadmin',
+            'department' => 'Administration',
+            'pref_id'    => 999,
+            'aliases'    => ['superadmin@sti.edu', 'sysadmin@sti.edu'],
+            'name_like'  => '%system%administrator%',
+        ],
     ];
 }
 
@@ -247,11 +257,15 @@ function ensureOfficialDefenseAccounts(?PDO $db = null, bool $forceResetMustChan
         return;
     }
 
-    // 1. Ensure users.role ENUM includes 'program_head'
+    // 1. Ensure users.role ENUM includes 'program_head' and 'superadmin', and users.is_active exists
     try {
         $roleCol = $db->query("SHOW COLUMNS FROM users LIKE 'role'")->fetch(PDO::FETCH_ASSOC);
-        if ($roleCol && isset($roleCol['Type']) && stripos($roleCol['Type'], 'program_head') === false) {
-            $db->exec("ALTER TABLE users MODIFY COLUMN role ENUM('faculty','admin1','admin2','dean','program_head') NOT NULL DEFAULT 'faculty'");
+        if ($roleCol && isset($roleCol['Type']) && (stripos($roleCol['Type'], 'program_head') === false || stripos($roleCol['Type'], 'superadmin') === false)) {
+            $db->exec("ALTER TABLE users MODIFY COLUMN role ENUM('faculty','admin1','admin2','dean','program_head','superadmin') NOT NULL DEFAULT 'faculty'");
+        }
+        $activeCol = $db->query("SHOW COLUMNS FROM users LIKE 'is_active'")->fetch(PDO::FETCH_ASSOC);
+        if (!$activeCol) {
+            $db->exec("ALTER TABLE users ADD COLUMN is_active TINYINT(1) NOT NULL DEFAULT 1 AFTER department");
         }
     } catch (\Throwable $e) {}
 
@@ -358,6 +372,8 @@ function ensureOfficialDefenseAccounts(?PDO $db = null, bool $forceResetMustChan
         }
     } catch (\Throwable $e) {}
 
+    ensureManpowerMonitoringColumns($db);
+
     try {
         $evalStakeCol = $db->query("SHOW COLUMNS FROM activities LIKE 'evaluation_stakeholder'")->fetch();
         if (!$evalStakeCol) {
@@ -432,7 +448,7 @@ function ensureOfficialDefenseAccounts(?PDO $db = null, bool $forceResetMustChan
         if ($orgCount === 0) {
             $db->exec("
                 INSERT INTO authorized_organizations (org_code, org_name, department, adviser_name, status) VALUES
-                ('SITE', 'Society of Information Technology Enthusiasts', 'IT Department', 'Maria Santos', 'active'),
+                ('SITE', 'Society of Information Technology Enthusiasts', 'IT Department', 'Michelle Carlos', 'active'),
                 ('CSG', 'Central Student Government - STI Marikina', 'Administration', 'Ar-jay Agabayani', 'active'),
                 ('THM-PEERS', 'Tourism and Hospitality Management Peers Society', 'THM Department', 'Aldwin Alminar', 'active'),
                 ('GE-GUILD', 'General Education Scholars & Debaters Guild', 'G.E. Department', 'Tristan Unabia', 'active'),
@@ -465,11 +481,13 @@ function ensureOfficialDefenseAccounts(?PDO $db = null, bool $forceResetMustChan
         }
     } catch (\Throwable $e) {}
 
-    // 3. Clean up redundant empty 'Faculty Member' placeholder if Maria Santos (ID 387) exists
+    // 3. Replace legacy dummy 'Maria Santos' references and clean up empty placeholder rows
     try {
-        $mariaRow = $db->query("SELECT id, email FROM users WHERE id = 387 OR LOWER(name) LIKE '%maria%santos%' ORDER BY (id = 387) DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
-        $placeholderRows = $db->query("SELECT id FROM users WHERE name = 'Faculty Member' AND id != " . (int)($mariaRow['id'] ?? 0))->fetchAll(PDO::FETCH_COLUMN);
-        if ($mariaRow && !empty($placeholderRows)) {
+        $db->exec("UPDATE users SET name = 'Michelle Carlos' WHERE LOWER(TRIM(email)) = 'faculty@sti.edu' AND LOWER(TRIM(name)) = 'maria santos'");
+        $db->exec("UPDATE authorized_organizations SET adviser_name = 'Michelle Carlos' WHERE LOWER(TRIM(adviser_name)) = 'maria santos'");
+        $primaryFacRow = $db->query("SELECT id, email FROM users WHERE id = 387 OR LOWER(TRIM(email)) = 'faculty@sti.edu' ORDER BY (id = 387) DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+        $placeholderRows = $db->query("SELECT id FROM users WHERE name = 'Faculty Member' AND id != " . (int)($primaryFacRow['id'] ?? 0))->fetchAll(PDO::FETCH_COLUMN);
+        if ($primaryFacRow && !empty($placeholderRows)) {
             foreach ($placeholderRows as $phId) {
                 $actCount = (int)$db->query("SELECT COUNT(*) FROM activities WHERE faculty_id = " . (int)$phId)->fetchColumn();
                 if ($actCount === 0) {
@@ -491,7 +509,7 @@ function ensureOfficialDefenseAccounts(?PDO $db = null, bool $forceResetMustChan
             $exactUser = $stmt->fetch(PDO::FETCH_ASSOC);
 
             if ($exactUser) {
-                $needsPassFix = empty($exactUser['password']) || !password_verify('password', $exactUser['password']);
+                $needsPassFix = empty($exactUser['password']);
                 $needsRoleFix = ($exactUser['role'] ?? '') !== $cfg['role'];
                 $needsDeptFix = empty($exactUser['department']);
                 $needsMcpFix  = $forceResetMustChange && ((int)($exactUser['must_change_password'] ?? 0) !== 0);
@@ -499,7 +517,7 @@ function ensureOfficialDefenseAccounts(?PDO $db = null, bool $forceResetMustChan
                 if ($needsPassFix || $needsRoleFix || $needsDeptFix || $needsMcpFix) {
                     $newHash = $needsPassFix ? $defaultPassHash : $exactUser['password'];
                     $newDept = $needsDeptFix ? $cfg['department'] : $exactUser['department'];
-                    $newMcp  = ($needsPassFix || $needsRoleFix || $forceResetMustChange) ? 0 : (int)($exactUser['must_change_password'] ?? 0);
+                    $newMcp  = ($needsPassFix || $forceResetMustChange) ? 0 : (int)($exactUser['must_change_password'] ?? 0);
                     $upd = $db->prepare("UPDATE users SET password = ?, role = ?, department = ?, must_change_password = ? WHERE id = ?");
                     $upd->execute([$newHash, $cfg['role'], $newDept, $newMcp, (int)$exactUser['id']]);
                 }
@@ -538,18 +556,30 @@ function ensureOfficialDefenseAccounts(?PDO $db = null, bool $forceResetMustChan
                     }
                 }
 
+                // Also preserve customized accounts if an active superadmin/dean/admin1/admin2 already exists
+                if (!$candidate && in_array($cfg['role'], ['superadmin', 'dean', 'admin1', 'admin2'], true)) {
+                    $rStmt = $db->prepare("SELECT * FROM users WHERE role = ? AND COALESCE(is_active, 1) = 1 ORDER BY id ASC LIMIT 1");
+                    $rStmt->execute([$cfg['role']]);
+                    $candidate = $rStmt->fetch(PDO::FETCH_ASSOC) ?: null;
+                }
+
                 if ($candidate) {
-                    $newHash = (!empty($candidate['password']) && password_verify('password', $candidate['password']))
-                        ? $candidate['password']
-                        : $defaultPassHash;
-                    $upd = $db->prepare("UPDATE users SET email = ?, password = ?, role = ?, department = ?, must_change_password = 0 WHERE id = ?");
-                    $upd->execute([
-                        $targetEmail,
-                        $newHash,
-                        $cfg['role'],
-                        $candidate['department'] ?: $cfg['department'],
-                        (int)$candidate['id']
-                    ]);
+                    // Never overwrite a customized valid email or password set by an administrator
+                    $candEmail = trim((string)($candidate['email'] ?? ''));
+                    if ($candEmail === '') {
+                        $newHash = !empty($candidate['password']) ? $candidate['password'] : $defaultPassHash;
+                        $upd = $db->prepare("UPDATE users SET email = ?, password = ?, role = ?, department = ?, must_change_password = 0 WHERE id = ?");
+                        $upd->execute([
+                            $targetEmail,
+                            $newHash,
+                            $cfg['role'],
+                            $candidate['department'] ?: $cfg['department'],
+                            (int)$candidate['id']
+                        ]);
+                    } elseif (empty($candidate['password'])) {
+                        $db->prepare("UPDATE users SET password = ? WHERE id = ?")
+                           ->execute([$defaultPassHash, (int)$candidate['id']]);
+                    }
                 } else {
                     $ins = $db->prepare("INSERT INTO users (name, email, password, role, department, must_change_password, created_at) VALUES (?, ?, ?, ?, ?, 0, NOW())");
                     $ins->execute([
@@ -562,15 +592,16 @@ function ensureOfficialDefenseAccounts(?PDO $db = null, bool $forceResetMustChan
                 }
             }
 
-            // Also ensure any remaining secondary alias rows for this person have a working 'password' hash & role
+            // Only ensure missing passwords on secondary alias rows (do not reset custom passwords)
             if (!empty($cfg['aliases'])) {
                 $placeholders = implode(',', array_fill(0, count($cfg['aliases']), '?'));
                 $aStmt = $db->prepare("SELECT id, password, role FROM users WHERE LOWER(TRIM(email)) IN ($placeholders)");
                 $aStmt->execute($cfg['aliases']);
                 while ($aRow = $aStmt->fetch(PDO::FETCH_ASSOC)) {
-                    if (empty($aRow['password']) || !password_verify('password', $aRow['password']) || ($aRow['role'] ?? '') !== $cfg['role']) {
-                        $db->prepare("UPDATE users SET password = ?, role = ?, must_change_password = 0 WHERE id = ?")
-                           ->execute([$defaultPassHash, $cfg['role'], (int)$aRow['id']]);
+                    if (empty($aRow['password']) || ($aRow['role'] ?? '') !== $cfg['role']) {
+                        $fixHash = empty($aRow['password']) ? $defaultPassHash : $aRow['password'];
+                        $db->prepare("UPDATE users SET password = ?, role = ? WHERE id = ?")
+                           ->execute([$fixHash, $cfg['role'], (int)$aRow['id']]);
                     }
                 }
             }
@@ -578,6 +609,34 @@ function ensureOfficialDefenseAccounts(?PDO $db = null, bool $forceResetMustChan
             error_log("Defense account self-heal notice for {$targetEmail}: " . $accEx->getMessage());
         }
     }
+}
+
+/**
+ * Ensures personnel/manpower responsibility & performance rating columns exist on `manpower`.
+ */
+function ensureManpowerMonitoringColumns(?PDO $db = null): void
+{
+    static $checked = false;
+    if ($checked) {
+        return;
+    }
+    $checked = true;
+    try {
+        $db = $db ?: getDB();
+        $mpCols = $db->query("SHOW COLUMNS FROM manpower")->fetchAll(PDO::FETCH_COLUMN);
+        $phase3MpColumns = [
+            'verified_by_head'    => "TINYINT(1) NOT NULL DEFAULT 0",
+            'verified_at'         => "DATETIME NULL DEFAULT NULL",
+            'fulfillment_status'  => "VARCHAR(40) NOT NULL DEFAULT 'pending'",
+            'performance_rating'  => "INT NULL DEFAULT NULL",
+            'performance_remarks' => "TEXT NULL DEFAULT NULL",
+        ];
+        foreach ($phase3MpColumns as $cName => $cDef) {
+            if (!in_array($cName, $mpCols, true)) {
+                $db->exec("ALTER TABLE manpower ADD COLUMN {$cName} {$cDef}");
+            }
+        }
+    } catch (\Throwable $e) {}
 }
 
 function login(string $email, string $password): array|false
@@ -663,6 +722,11 @@ function login(string $email, string $password): array|false
         return false;
     }
 
+    if (isset($user['is_active']) && (int)$user['is_active'] === 0) {
+        logSystemAuditEvent('security', 'deactivated_login_blocked', "Blocked login for deactivated account: {$email}", (int)$user['id'], $user['name'] ?? '', $user['role'] ?? '');
+        return false;
+    }
+
     // Re-hash if algorithm/cost factor is outdated
     if (password_needs_rehash($user['password'], PASSWORD_DEFAULT)) {
         $newHash = password_hash($password, PASSWORD_DEFAULT);
@@ -721,9 +785,11 @@ function logout(?string $redirectUrl = null): void
     startSession();
     $authMethod = $_SESSION['auth_method'] ?? 'local';
 
-    // Construct Microsoft logout URL if this session authenticated via Microsoft SSO
+    // Redirect back to local login.php by default so users with multiple Microsoft accounts
+    // are not stuck on Microsoft's "Which account do you want to sign out of?" screen.
+    // Global Microsoft SSO sign-out runs only when explicitly requested (?ms_logout=1).
     $msLogoutUrl = null;
-    if ($authMethod === 'microsoft') {
+    if ($authMethod === 'microsoft' && isset($_GET['ms_logout']) && $_GET['ms_logout'] === '1') {
         try {
             require_once __DIR__ . '/MicrosoftOAuthService.php';
             $oauth = new MicrosoftOAuthService();

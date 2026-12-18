@@ -23,6 +23,9 @@ $stmt = $db->prepare("
 ");
 $stmt->execute($params);
 $pending = $stmt->fetchAll();
+$totalPendingCount = count($pending);
+$pg = paginateProposalItems($pending, 10);
+$pending = $pg['items'];
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -45,7 +48,7 @@ $pending = $stmt->fetchAll();
   </script>
   <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/main.css?v=<?= time() ?>">
   <style>
-    /* ── Institutional Colors & Typography: Strict Plus Jakarta Sans ── */
+    /* Institutional Colors & Typography: Strict Plus Jakarta Sans */
     :root,
     body.theme-dean,
     .theme-dean,
@@ -78,7 +81,7 @@ $pending = $stmt->fetchAll();
       font-family: 'Plus Jakarta Sans', sans-serif !important;
     }
 
-    /* ── Proposal Row Card Styling (Role Parity) ── */
+    /* Proposal Row Card Styling (Role Parity) */
     .proposal-row {
       background: var(--bg-card);
       border: 1px solid var(--border);
@@ -158,7 +161,7 @@ $pending = $stmt->fetchAll();
       color: #F87171;
     }
 
-    /* ── Table Styling (Conventions Parity) ── */
+    /* Table Styling (Conventions Parity) */
     .activity-table {
       width: 100%;
       border-collapse: collapse;
@@ -213,7 +216,7 @@ $pending = $stmt->fetchAll();
       <div class="page-title">Pending Review Queue</div>
       <div class="topbar-right" style="display:flex;align-items:center;gap:10px;">
         <?php include __DIR__ . '/../includes/notification-topbar-widget.php'; ?>
-        <span class="badge badge-warning" style="font-size:.8rem;padding:6px 12px;"><?= count($pending) ?> awaiting review</span>
+        <span class="badge badge-warning" style="font-size:.8rem;padding:6px 12px;"><?= $totalPendingCount ?> awaiting review</span>
         <!-- User Profile Control -->
         <?php include __DIR__ . '/../includes/topbar-profile.php'; ?>
       </div>
@@ -225,7 +228,7 @@ $pending = $stmt->fetchAll();
         <input type="text" name="q" class="form-control" placeholder="Search by title or faculty name…" value="<?= htmlspecialchars($search) ?>" style="max-width:380px;">
         <button type="submit" class="btn btn-primary">Search</button>
         <?php if ($search): ?><a href="pending.php" class="btn btn-outline">Clear</a><?php endif; ?>
-        <span class="filters-count" style="margin-left:auto;font-size:0.82rem;color:var(--text-muted);font-weight:500;"><?= count($pending) ?> proposal<?= count($pending) === 1 ? '' : 's' ?></span>
+        <span class="filters-count" style="margin-left:auto;font-size:0.82rem;color:var(--text-muted);font-weight:500;"><?= $totalPendingCount ?> proposal<?= $totalPendingCount === 1 ? '' : 's' ?></span>
       </form>
 
       <?php if (empty($pending)): ?>
@@ -265,6 +268,7 @@ $pending = $stmt->fetchAll();
         <?php endforeach; ?>
       <?php endif; ?>
 
+      <?= renderProposalListPagination($pg['page'], $pg['totalPages'], ['q' => $search]) ?>
     </div>
   </div>
 </body>

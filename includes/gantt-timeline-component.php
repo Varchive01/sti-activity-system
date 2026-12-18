@@ -31,7 +31,7 @@ $showNotice        = $ganttOptions['showNotice'] ?? true;
 $canManageDeliv    = !empty($ganttOptions['canManageDeliverables']);
 $currentView       = $ganttOptions['currentView'] ?? 'all';
 
-// ── Compute Timeline Window ─────────────────────────────────────────
+// Compute Timeline Window
 $minTimelineDate = date('Y-m-d');
 $maxTimelineDate = date('Y-m-d');
 
@@ -94,7 +94,7 @@ if ($lastMarker && ($totalTimelineDays - (($lastMarker['ts'] - $timelineStartTs)
 
 <?php if (!defined('GANTT_TIMELINE_STYLES_LOADED')): define('GANTT_TIMELINE_STYLES_LOADED', true); ?>
 <style>
-  /* ── Gantt Chart Visualization Reusable Styling ── */
+  /* Gantt Chart Visualization Reusable Styling */
   .gantt-container {
     background: var(--bg-card);
     border: 1px solid var(--border);
@@ -185,6 +185,12 @@ if ($lastMarker && ($totalTimelineDays - (($lastMarker['ts'] - $timelineStartTs)
     color: var(--text-muted);
     white-space: nowrap;
     user-select: none;
+  }
+  .gantt-scale-marker:first-child {
+    transform: translateX(0);
+  }
+  .gantt-scale-marker:last-child {
+    transform: translateX(-100%);
   }
   .gantt-row {
     border-bottom: 1px solid var(--border-light, #f1f5f9);
@@ -294,7 +300,7 @@ if ($lastMarker && ($totalTimelineDays - (($lastMarker['ts'] - $timelineStartTs)
     color: #f87171 !important;
   }
 
-  /* ── Inspection Modal Styling ── */
+  /* Inspection Modal Styling */
   .task-inspect-modal-backdrop {
     display: none;
     position: fixed;
@@ -357,7 +363,7 @@ if ($lastMarker && ($totalTimelineDays - (($lastMarker['ts'] - $timelineStartTs)
     word-break: break-word;
   }
 
-  /* ── Mobile Gantt Card View (<= 768px) ── */
+  /* Mobile Gantt Card View (<= 768px) */
   .gantt-desktop-lane {
     display: flex;
   }
@@ -686,7 +692,7 @@ if ($lastMarker && ($totalTimelineDays - (($lastMarker['ts'] - $timelineStartTs)
   </div>
 </div>
 
-<!-- ── Inspection Modal (Strictly Read-Only with Optional Deliverable Quick-Action) ── -->
+<!-- Inspection Modal (Strictly Read-Only with Optional Deliverable Quick-Action) -->
 <div class="task-inspect-modal-backdrop" id="taskInspectModal" onclick="closeTaskInspection(event)">
   <div class="task-inspect-modal-dialog">
     <div class="task-inspect-modal-header">
@@ -781,7 +787,7 @@ if ($lastMarker && ($totalTimelineDays - (($lastMarker['ts'] - $timelineStartTs)
     };
   }
 
-  // ── Inspection Modal Logic ──
+  // Inspection Modal Logic
   function openTaskInspection(task) {
     if (!task) return;
     const viewBase = '<?= addslashes($viewActivityBase) ?>';

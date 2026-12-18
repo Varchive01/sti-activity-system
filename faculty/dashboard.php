@@ -178,28 +178,11 @@ function timeAgo($datetime)
     })();
   </script>
   <style>
-    /* ── Desktop Sidebar Expanded Enforcement ── */
-    @media (min-width: 1024px) {
-      .sidebar {
-        width: 260px !important;
-      }
-      .main-wrap {
-        margin-left: 260px !important;
-      }
-      .sidebar .brand-container,
-      .sidebar .nav-label,
-      .sidebar .nav-label-text,
-      .sidebar .btn-label-text {
-        display: block !important;
-        opacity: 1 !important;
-        visibility: visible !important;
-      }
-    }
-
-    /* ── Compact Dashboard Layout ── */
+    /* Compact Dashboard Layout */
     .content {
       padding: var(--content-padding-y, 28px) var(--content-padding-x, 32px);
-      max-width: 1440px;
+      width: 100%;
+      max-width: 100%;
       margin: 0 auto;
       box-sizing: border-box;
     }
@@ -218,7 +201,7 @@ function timeAgo($datetime)
       width: 100%;
     }
 
-    /* ── 1. Compact Hero Header with STI Building Image ── */
+    /* 1. Compact Hero Header with STI Building Image */
     .faculty-hero-banner {
       background: #0A192F;
       border-radius: 12px;
@@ -355,7 +338,7 @@ function timeAgo($datetime)
       transform: translateY(-1px);
     }
 
-    /* ── 2. Summary Metric Cards (Single Horizontal Row) ── */
+    /* 2. Summary Metric Cards (Single Horizontal Row) */
     .stat-row-wrapper {
       width: 100%;
       overflow-x: auto;
@@ -378,22 +361,24 @@ function timeAgo($datetime)
 
     .stat-grid {
       display: grid !important;
-      grid-template-columns: repeat(7, minmax(130px, 1fr)) !important;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)) !important;
       gap: 10px !important;
       align-items: stretch;
       width: 100%;
+      min-width: 0 !important;
       margin-bottom: 0 !important;
     }
 
-    @media (min-width: 1024px) {
+    @media (min-width: 1025px) and (max-width: 1359.98px) {
       .stat-grid {
-        min-width: 960px;
+        min-width: 0 !important;
+        grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
       }
     }
 
     @media (min-width: 1360px) {
       .stat-grid {
-        min-width: 100% !important;
+        min-width: 0 !important;
         grid-template-columns: repeat(7, minmax(0, 1fr)) !important;
       }
     }
@@ -606,7 +591,7 @@ function timeAgo($datetime)
       color: #94A3B8 !important;
     }
 
-    /* ── 3. Upcoming Activities Card (Full Width) ── */
+    /* 3. Upcoming Activities Card (Full Width) */
     .upcoming-card {
       background: var(--bg-card, #FFFFFF);
       border-radius: 12px;
@@ -767,7 +752,7 @@ function timeAgo($datetime)
       flex-shrink: 0;
     }
 
-    /* ── 4. Recent Activities Card & Table ── */
+    /* 4. Recent Activities Card & Table */
     .activity-card {
       background: var(--bg-card, #FFFFFF);
       border-radius: 12px;
@@ -807,15 +792,18 @@ function timeAgo($datetime)
       box-sizing: border-box;
     }
 
-    @media (min-width: 1024px) {
+    @media (min-width: 1025px) {
       .activity-table {
-        min-width: 860px;
+        min-width: 0;
+        width: 100%;
       }
     }
 
-    @media (max-width: 1023.98px) {
+    @media (min-width: 768px) and (max-width: 1023.98px) {
       .activity-table {
-        min-width: 540px;
+        min-width: 800px !important;
+        width: max-content !important;
+        table-layout: auto !important;
       }
     }
 
@@ -976,7 +964,7 @@ function timeAgo($datetime)
       border: 1px solid rgba(100, 116, 139, 0.15);
     }
 
-    /* ── Responsive Rules ── */
+    /* Responsive Rules */
     @media (max-width: 991.98px) {
       .content {
         padding: 16px 16px 28px !important;
@@ -1244,7 +1232,7 @@ function timeAgo($datetime)
       }
     }
 
-    /* ── Typography Consistency ── */
+    /* Typography Consistency */
     body.theme-faculty,
     body.theme-faculty *,
     body.theme-faculty *::before,
@@ -1479,7 +1467,7 @@ function timeAgo($datetime)
                       <th class="col-title">Activity Title</th>
                       <th class="col-date">Date</th>
                       <th class="col-venue">Venue</th>
-                      <th class="col-source">Source</th>
+                      <th class="col-source">Headed by</th>
                       <th class="col-status">Status</th>
                       <th class="col-actions">Actions</th>
                     </tr>

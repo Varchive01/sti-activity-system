@@ -212,7 +212,7 @@ try {
     })();
   </script>
   <style>
-    /* ── Institutional Color Scheme Alignment (Match Faculty Dashboard) ── */
+    /* Institutional Color Scheme Alignment (Match Faculty Dashboard) */
     :root,
     body.theme-arjay,
     .theme-arjay,
@@ -243,7 +243,7 @@ try {
       color: #fff !important;
     }
 
-    /* ── Institutional Typography: Plus Jakarta Sans (Match Faculty Dashboard) ── */
+    /* Institutional Typography: Plus Jakarta Sans (Match Faculty Dashboard) */
     .page-title,
     .topbar .page-title,
     .card-header h2,
@@ -276,7 +276,7 @@ try {
       font-family: 'Plus Jakarta Sans', sans-serif;
     }
 
-    /* ── Content & Container Spacing ── */
+    /* Content & Container Spacing */
     .content {
       padding: var(--content-padding-y, 28px) var(--content-padding-x, 32px);
       box-sizing: border-box;
@@ -301,7 +301,7 @@ try {
       gap: 16px;
     }
 
-    /* ── Free-Standing Topbar Icons (No Permanent Box) ── */
+    /* Free-Standing Topbar Icons (No Permanent Box) */
     #themeToggleBtn,
     #notifBellBtn,
     .theme-toggle-btn,
@@ -362,7 +362,7 @@ try {
       border-radius: 50% !important;
     }
 
-    /* ── Topbar Filter & Form Controls ── */
+    /* Topbar Filter & Form Controls */
     .topbar select.form-control,
     .topbar .form-control {
       background: var(--bg-card);
@@ -395,7 +395,7 @@ try {
       background: var(--accent-lt, rgba(2, 132, 199, 0.08));
     }
 
-    /* ── 1. Compact Horizontal KPI Stat Cards (Dean Standardized Parity) ── */
+    /* 1. Compact Horizontal KPI Stat Cards (Dean Standardized Parity) */
     .stat-grid {
       display: grid;
       gap: 10px;
@@ -404,7 +404,13 @@ try {
       margin-bottom: 0 !important;
     }
 
-    @media (min-width: 1024px) {
+    @media (min-width: 1025px) and (max-width: 1359.98px) {
+      .stat-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+
+    @media (min-width: 1360px) {
       .stat-grid {
         grid-template-columns: repeat(5, minmax(0, 1fr));
       }
@@ -549,7 +555,7 @@ try {
     [data-theme="dark"] .stat-strip-rejected { background: #f87171; }
 
 
-    /* ── 2. Shared Card Styling (14px radius, shared border, shared background, shared shadow) ── */
+    /* 2. Shared Card Styling (14px radius, shared border, shared background, shared shadow) */
     .dashboard-main .card,
     .dashboard-rail .card {
       background: var(--bg-card);
@@ -620,7 +626,7 @@ try {
       padding: 16px 20px;
     }
 
-    /* ── Review Queue Table ── */
+    /* Review Queue Table */
     .dashboard-main .table-wrap {
       border: none;
       border-radius: 0;
@@ -758,7 +764,7 @@ try {
       font-family: 'Plus Jakarta Sans', sans-serif;
     }
 
-    /* ── Proposal Approval Trends Grouped Column Chart ── */
+    /* Proposal Approval Trends Grouped Column Chart */
     .chart-container-wrap {
       position: relative;
       width: 100%;
@@ -952,7 +958,7 @@ try {
       flex-shrink: 0;
     }
 
-    /* ── KPI Performance Card ── */
+    /* KPI Performance Card */
     .dashboard-rail .kpi-card {
       padding: 16px 18px !important;
     }
@@ -970,7 +976,7 @@ try {
       transition: width .5s;
     }
 
-    /* ── My Recent Actions Rail Table ── */
+    /* My Recent Actions Rail Table */
     .rail-table {
       width: 100%;
       border-collapse: collapse;
@@ -1007,9 +1013,9 @@ try {
       background: rgba(2, 132, 199, 0.03);
     }
 
-    .rail-col-act { width: 40%; }
-    .rail-col-action { width: 22%; }
-    .rail-col-status { width: 23%; }
+    .rail-col-act { width: 35%; }
+    .rail-col-action { width: 21%; }
+    .rail-col-status { width: 29%; }
     .rail-col-date { width: 15%; text-align: right; }
     .rail-table th.rail-col-date { text-align: right; }
 
@@ -1046,13 +1052,17 @@ try {
 
     .rail-table .badge,
     .rail-table .action-badge {
-      padding: 2px 7px;
+      padding: 2px 6px;
       font-size: 0.64rem;
       font-weight: 700;
       border-radius: 999px;
-      white-space: nowrap;
+      white-space: normal;
+      word-break: normal;
+      overflow-wrap: normal;
+      text-align: center;
+      max-width: 100%;
       display: inline-block;
-      line-height: 1.3;
+      line-height: 1.25;
       font-family: 'Plus Jakarta Sans', sans-serif;
     }
 
@@ -1079,7 +1089,7 @@ try {
       font-family: 'Plus Jakarta Sans', sans-serif;
     }
 
-    /* ── Dark Mode Contrast & Token Overrides ── */
+    /* Dark Mode Contrast & Token Overrides */
     [data-theme="dark"] .dashboard-main .card,
     [data-theme="dark"] .dashboard-rail .card {
       background: var(--bg-card);
@@ -1163,7 +1173,17 @@ try {
       background: var(--border);
     }
 
-    /* ── Responsive adjustments ── */
+    /* Responsive adjustments */
+    @media (min-width: 1025px) and (max-width: 1199.98px) {
+      .dashboard-layout {
+        grid-template-columns: 1fr;
+        gap: 20px;
+      }
+      .dashboard-rail-sticky {
+        position: static;
+      }
+    }
+
     @media (max-width: 1024px) {
       .dashboard-layout {
         grid-template-columns: 1fr;
@@ -1329,8 +1349,8 @@ try {
           </select>
           <select name="period" class="form-control" style="width:145px;padding:5px 8px;font-size:0.82rem;">
             <option value="all" <?= $selectedPeriod === 'all' ? 'selected' : '' ?>>Whole Year</option>
-            <option value="1st_sem" <?= $selectedPeriod === '1st_sem' ? 'selected' : '' ?>>1st Sem (Jun–Oct)</option>
-            <option value="2nd_sem" <?= $selectedPeriod === '2nd_sem' ? 'selected' : '' ?>>2nd Sem (Nov–Mar)</option>
+            <option value="1st_sem" <?= $selectedPeriod === '1st_sem' ? 'selected' : '' ?>>1st Sem (Aug–Dec)</option>
+            <option value="2nd_sem" <?= $selectedPeriod === '2nd_sem' ? 'selected' : '' ?>>2nd Sem (Jan–Jun)</option>
           </select>
           <button type="submit" class="btn btn-outline btn-sm" style="padding:5px 10px;font-size:0.8rem;">Apply</button>
         </form>
@@ -1350,8 +1370,8 @@ try {
       </select>
       <select name="period" class="form-control" style="flex:2;min-width:130px;height:36px;font-size:0.82rem;">
         <option value="all" <?= $selectedPeriod === 'all' ? 'selected' : '' ?>>Whole Year</option>
-        <option value="1st_sem" <?= $selectedPeriod === '1st_sem' ? 'selected' : '' ?>>1st Sem (Jun–Oct)</option>
-        <option value="2nd_sem" <?= $selectedPeriod === '2nd_sem' ? 'selected' : '' ?>>2nd Sem (Nov–Mar)</option>
+        <option value="1st_sem" <?= $selectedPeriod === '1st_sem' ? 'selected' : '' ?>>1st Sem (Aug–Dec)</option>
+        <option value="2nd_sem" <?= $selectedPeriod === '2nd_sem' ? 'selected' : '' ?>>2nd Sem (Jan–Jun)</option>
       </select>
       <button type="submit" class="btn btn-primary btn-sm" style="flex:0 0 auto;height:36px;padding:0 14px;">Apply</button>
     </form>
@@ -1416,7 +1436,7 @@ try {
           <div class="card-body" style="padding:0;">
             <div class="table-wrap">
               <table class="activity-table">
-                <thead><tr><th class="col-title">Activity</th><th class="col-faculty">Faculty</th><th class="col-source">Source</th><th class="col-status">Status</th><th class="col-actions">Action</th></tr></thead>
+                <thead><tr><th class="col-title">Activity</th><th class="col-faculty">Faculty</th><th class="col-source">Headed by</th><th class="col-status">Status</th><th class="col-actions">Action</th></tr></thead>
                 <tbody>
                   <?php if (empty($pending)): ?>
                   <tr><td colspan="5" style="text-align:center;padding:24px;color:var(--text-muted);">Queue is clear ✓</td></tr>

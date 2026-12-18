@@ -12,6 +12,7 @@ $user   = currentUser();
 $db     = getDB();
 $id     = (int)($_POST['activity_id'] ?? 0);
 $action = $_POST['action'] ?? 'draft';
+$isSendToCollaborators = ($action === 'send_to_collaborators' || ($_POST['send_to_collaborators'] ?? '') === '1');
 
 $isAjax = (
     (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest') ||
@@ -57,88 +58,31 @@ if (!$activity) {
     exit;
 }
 
-// Conflict detection for offline draft synchronization and collaborative editing:
-// Check if server version was modified after the client's last known server timestamp.
-$lastKnown = trim((string)($_POST['last_known_updated_at'] ?? ''));
-$forceOverwrite = !empty($_POST['force_overwrite']);
+// Simultaneous collaborative edits are seamlessly merged; optimistic locking conflict blocking is disabled.
 
-if ($lastKnown !== '' && !$forceOverwrite && !empty($activity['updated_at'])) {
-    $serverTime = strtotime($activity['updated_at']);
-    $clientTime = strtotime($lastKnown);
-    // Tolerance margin of 2 seconds for server-client timestamp resolution
-    if ($serverTime > ($clientTime + 2)) {
-        // Determine if other active collaborators exist on this proposal
-        $isOwner = ((int)$activity['faculty_id'] === (int)$user['id']);
-        $otherCollabCount = 0;
-        try {
-            $otherCollabStmt = $db->prepare("
-                SELECT COUNT(*) 
-                FROM proposal_collaborators 
-                WHERE activity_id = ? AND user_id != ? AND status = 'active'
-            ");
-            $otherCollabStmt->execute([$id, (int)$user['id']]);
-            $otherCollabCount = (int)$otherCollabStmt->fetchColumn();
-        } catch (\Throwable $collabEx) {
-            $otherCollabCount = 0;
-        }
-
-        // Other contributors exist if there are active collaborator rows or user is not the proposal owner
-        $hasOtherContributors = ($otherCollabCount > 0) || !$isOwner;
-
-        // Check if the most recent contribution was made by another user
-        $lastModifierIsOther = false;
-        if ($hasOtherContributors) {
-            try {
-                $lastLogStmt = $db->prepare("
-                    SELECT user_id 
-                    FROM proposal_contribution_logs 
-                    WHERE activity_id = ? 
-                    ORDER BY created_at DESC, id DESC 
-                    LIMIT 1
-                ");
-                $lastLogStmt->execute([$id]);
-                $lastLogUserId = $lastLogStmt->fetchColumn();
-                if ($lastLogUserId !== false && $lastLogUserId !== null) {
-                    $lastModifierIsOther = ((int)$lastLogUserId !== (int)$user['id']);
-                } else {
-                    $lastModifierIsOther = true;
-                }
-            } catch (\Throwable $logEx) {
-                $lastModifierIsOther = false;
-            }
-        }
-
-        // Trigger conflict only if other contributors exist AND the last modification was made by someone else.
-        // Proposal owners or solo editors auto-saving their own edits should never falsely conflict with themselves.
-        $isConflict = ($hasOtherContributors && $lastModifierIsOther);
-
-        if ($isConflict) {
-            if ($isAjax) {
-                http_response_code(409); // Conflict
-                header('Content-Type: application/json; charset=utf-8');
-                echo json_encode([
-                    'success'           => false,
-                    'conflict'          => true,
-                    'error_code'        => 'conflict_requires_review',
-                    'error'             => 'Conflict detected: The server version of this proposal was modified by another contributor after your view was loaded. Please reload to review the latest changes.',
-                    'server_updated_at' => $activity['updated_at'],
-                    'client_updated_at' => $lastKnown,
-                    'server_title'      => $activity['title'],
-                    'activity_id'       => $id
-                ]);
-                exit;
-            } else {
-                header("Location: " . BASE_URL . "/faculty/proposal-edit.php?id={$id}&conflict=1&server_time=" . urlencode($activity['updated_at']));
-                exit;
-            }
-        }
-    }
-}
-
-// Fetch current status to prevent losing returned_for_revision state
+// Fetch current status to prevent overwriting proposals already under review or approved
 $curr = $db->prepare("SELECT status FROM activities WHERE id=?");
 $curr->execute([$id]);
-$currStatus = $curr->fetchColumn();
+$currStatus = (string)$curr->fetchColumn();
+$editableStatuses = ['draft', 'submitted', 'returned_for_revision'];
+if (!in_array($currStatus, $editableStatuses, true)) {
+    if ($isAjax) {
+        http_response_code(409);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode([
+            'success'     => false,
+            'error_code'  => 'proposal_locked',
+            'activity_id' => $id,
+            'status'      => $currStatus,
+            'error'       => 'This proposal is already under review or finalized and can no longer be edited.',
+            'updated_at'  => $activity['updated_at'] ?? date('Y-m-d H:i:s'),
+            'title'       => $activity['title'] ?? ''
+        ]);
+        exit;
+    }
+    header("Location: " . BASE_URL . "/faculty/activities.php?error=proposal_locked");
+    exit;
+}
 
 if ($action === 'submit') {
     // Collaborative permission: Only proposal owner may perform final submission for approval
@@ -159,10 +103,11 @@ if ($action === 'submit') {
     }
     $userRole = $user['role'] ?? 'faculty';
     $source = $_POST['source'] ?? ($activity['source'] ?? 'faculty');
-    if ($userRole === 'admin2') {
+    $wfSettings = function_exists('getWorkflowSettings') ? getWorkflowSettings($db) : ['approver_count' => 'default'];
+    if (($wfSettings['approver_count'] ?? 'default') === '1' || $userRole === 'admin2') {
         $newStatus = 'pending_final_approval';
-    } elseif ($userRole === 'admin1') {
-        $newStatus = 'endorsed';
+    } elseif ($userRole === 'admin1' && $source === 'student_org') {
+        $newStatus = (($wfSettings['approver_count'] ?? 'default') === '2') ? 'pending_final_approval' : 'endorsed';
     } else {
         $newStatus = 'submitted';
     }
@@ -219,8 +164,35 @@ $s9Editable = !$isReturned || !$hasSectionComments || !empty($revisionSections['
 // Authoritative date validation (Asia/Manila)
 $todayManila = date('Y-m-d');
 $eventDate   = trim($_POST['event_date'] ?? '');
+$rawSemester = trim($_POST['semester'] ?? '');
 
 if ($s1Editable) {
+    if ($action === 'submit' && (empty($rawSemester) || !in_array($rawSemester, ['1st Semester', '2nd Semester'], true))) {
+        if ($isAjax) {
+            http_response_code(400);
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['success' => false, 'error_code' => 'missing_semester', 'error' => 'Please select a valid Semester (1st Semester or 2nd Semester).']);
+            exit;
+        }
+        header("Location: " . BASE_URL . "/faculty/proposal-edit.php?id={$id}&error=missing_semester");
+        exit;
+    }
+    $saveSemester = in_array($rawSemester, ['1st Semester', '2nd Semester'], true)
+        ? $rawSemester
+        : (in_array($activity['semester'] ?? '', ['1st Semester', '2nd Semester'], true) ? $activity['semester'] : '1st Semester');
+
+    $rawSourceInput = trim((string)($_POST['source'] ?? ''));
+    if ($action === 'submit' && !in_array($rawSourceInput, ['student_org', 'faculty'], true)) {
+        if ($isAjax) {
+            http_response_code(400);
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['success' => false, 'error_code' => 'missing_source', 'error' => 'Please select who heads the activity (Student Organization or Faculty).']);
+            exit;
+        }
+        header("Location: " . BASE_URL . "/faculty/proposal-edit.php?id={$id}&error=missing_source");
+        exit;
+    }
+
     if ($action === 'submit' && empty($eventDate)) {
         header("Location: " . BASE_URL . "/faculty/proposal-edit.php?id={$id}&error=missing_date");
         exit;
@@ -241,7 +213,51 @@ if ($s1Editable) {
     }
     $saveEventDate = $eventDate ?: null;
     $rawEndDate    = isset($_POST['end_date']) && is_string($_POST['end_date']) ? trim($_POST['end_date']) : '';
+    if ($action === 'submit' && $rawEndDate === '') {
+        if ($isAjax) {
+            http_response_code(400);
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['success' => false, 'error_code' => 'missing_end_date', 'error' => 'Event end date is required.']);
+            exit;
+        }
+        header("Location: " . BASE_URL . "/faculty/proposal-edit.php?id={$id}&error=missing_date");
+        exit;
+    }
+    if ($rawEndDate !== '') {
+        $edObj = DateTime::createFromFormat('Y-m-d', $rawEndDate);
+        if (!$edObj || $edObj->format('Y-m-d') !== $rawEndDate || (!empty($eventDate) && $rawEndDate < $eventDate)) {
+            if ($isAjax) {
+                http_response_code(400);
+                header('Content-Type: application/json; charset=utf-8');
+                echo json_encode(['success' => false, 'error_code' => 'invalid_end_date', 'error' => 'End date cannot be earlier than start date.']);
+                exit;
+            }
+            header("Location: " . BASE_URL . "/faculty/proposal-edit.php?id={$id}&error=invalid_end_date");
+            exit;
+        }
+    }
     $saveEndDate   = $rawEndDate ?: $saveEventDate;
+
+    if ($action === 'submit' && !empty($saveEventDate)) {
+        $semStartObj = DateTime::createFromFormat('Y-m-d', $saveEventDate);
+        $semEndObj = (!empty($saveEndDate)) ? DateTime::createFromFormat('Y-m-d', $saveEndDate) : null;
+        if ($semStartObj && $semStartObj->format('Y-m-d') === $saveEventDate) {
+            $startMonth = (int)$semStartObj->format('n');
+            $endMonth = ($semEndObj && $semEndObj->format('Y-m-d') === $saveEndDate) ? (int)$semEndObj->format('n') : $startMonth;
+            $semValidStart = ($saveSemester === '1st Semester') ? ($startMonth >= 8 && $startMonth <= 12) : ($startMonth >= 1 && $startMonth <= 6);
+            $semValidEnd = ($saveSemester === '1st Semester') ? ($endMonth >= 8 && $endMonth <= 12) : ($endMonth >= 1 && $endMonth <= 6);
+            if (!$semValidStart || !$semValidEnd) {
+                if ($isAjax) {
+                    http_response_code(400);
+                    header('Content-Type: application/json; charset=utf-8');
+                    echo json_encode(['success' => false, 'error_code' => 'invalid_semester_date', 'error' => 'Event Date and End Date must fall within the selected Semester months (Aug-Dec for 1st Semester, Jan-June for 2nd Semester).']);
+                    exit;
+                }
+                header("Location: " . BASE_URL . "/faculty/proposal-edit.php?id={$id}&error=invalid_semester_date");
+                exit;
+            }
+        }
+    }
 
     // Authoritative server-side schedule time validation
     $startTime = isset($_POST['start_time']) && is_string($_POST['start_time']) ? trim($_POST['start_time']) : '';
@@ -250,22 +266,44 @@ if ($s1Editable) {
     if ($action === 'submit') {
         $timeCheck = validateScheduleTimeRange($startTime, $endTime, true);
         if (!$timeCheck['valid']) {
-            $errCode = ($timeCheck['code'] === 'invalid_order') ? 'invalid_time' : 'missing_time';
+            $errCode = match ($timeCheck['code'] ?? '') {
+                'out_of_hours' => 'out_of_hours',
+                'invalid_order', 'invalid_start', 'invalid_end' => 'invalid_time',
+                default => 'missing_time',
+            };
+            if ($isAjax) {
+                http_response_code(400);
+                header('Content-Type: application/json; charset=utf-8');
+                echo json_encode(['success' => false, 'error_code' => $errCode, 'error' => $timeCheck['error'] ?? 'Invalid event time.']);
+                exit;
+            }
             header("Location: " . BASE_URL . "/faculty/proposal-edit.php?id={$id}&error={$errCode}");
             exit;
         }
     } else {
-        // Draft: preserve entered time values without throwing HTTP 400
-        if ($startTime !== '' && $endTime !== '') {
+        // Draft: enforce allowed hours (6:00 AM - 8:00 PM) and chronological order when entered
+        if ($startTime !== '' || $endTime !== '') {
             $timeCheck = validateScheduleTimeRange($startTime, $endTime, false);
+            if (!$timeCheck['valid']) {
+                $errCode = (($timeCheck['code'] ?? '') === 'out_of_hours') ? 'out_of_hours' : 'invalid_time';
+                if ($isAjax) {
+                    http_response_code(400);
+                    header('Content-Type: application/json; charset=utf-8');
+                    echo json_encode(['success' => false, 'error_code' => $errCode, 'error' => $timeCheck['error'] ?? 'Invalid time range.']);
+                    exit;
+                }
+                header("Location: " . BASE_URL . "/faculty/proposal-edit.php?id={$id}&error={$errCode}");
+                exit;
+            }
         }
     }
     $saveStartTime = $startTime ? (function_exists('to24HourTime') ? to24HourTime($startTime) : $startTime) : null;
     $saveEndTime   = $endTime ? (function_exists('to24HourTime') ? to24HourTime($endTime) : $endTime) : null;
 } else {
-    // When Section 1 is locked, preserve existing event_date and times
+    // When Section 1 is locked, preserve existing event_date, semester, and times
     $saveEventDate = $activity['event_date'];
     $saveEndDate   = $activity['end_date'] ?? $activity['event_date'];
+    $saveSemester  = in_array($activity['semester'] ?? '', ['1st Semester', '2nd Semester'], true) ? $activity['semester'] : '1st Semester';
     $saveStartTime = $activity['start_time'];
     $saveEndTime   = $activity['end_time'];
 }
@@ -277,7 +315,7 @@ if ($action === 'submit') {
         $venue = trim($activity['venue']);
     }
     if (!empty($venue) && !empty($saveEventDate) && !empty($saveStartTime) && !empty($saveEndTime)) {
-        $conflictCheck = checkScheduleConflict($venue, $saveEventDate, $saveStartTime, $saveEndTime, $id);
+        $conflictCheck = checkScheduleConflict($venue, $saveEventDate, $saveStartTime, $saveEndTime, $id, (string)($saveEndDate ?? $saveEventDate));
         if (!empty($conflictCheck['conflict'])) {
             if ($isAjax) {
                 http_response_code(422);
@@ -318,14 +356,21 @@ if ($s6Editable && $action === 'submit' && !empty($_POST['sched_date']) && is_ar
 if (!empty($_POST['schedule_rows']) && is_array($_POST['schedule_rows'])) {
     $rowsCheck = validateScheduleRows($_POST['schedule_rows'], ($action === 'submit'));
     if (!$rowsCheck['valid']) {
+        $rowErr = 'invalid_time';
+        foreach (($rowsCheck['rows'] ?? []) as $rr) {
+            if (($rr['code'] ?? '') === 'out_of_hours') {
+                $rowErr = 'out_of_hours';
+                break;
+            }
+        }
         if ($action === 'submit') {
             if ($isAjax) {
                 http_response_code(400);
                 header('Content-Type: application/json; charset=utf-8');
-                echo json_encode(['success' => false, 'error_code' => 'invalid_time', 'error' => 'Invalid schedule time.']);
+                echo json_encode(['success' => false, 'error_code' => $rowErr, 'error' => 'Invalid schedule time.']);
                 exit;
             }
-            header("Location: " . BASE_URL . "/faculty/proposal-edit.php?id={$id}&error=invalid_time");
+            header("Location: " . BASE_URL . "/faculty/proposal-edit.php?id={$id}&error={$rowErr}");
             exit;
         }
     }
@@ -634,10 +679,94 @@ try {
     error_log("activity_participants table check notice: " . $tblEx->getMessage());
 }
 
+// Self-healing schema check: ensure activities.semester exists on live/remote DBs before transaction
+try {
+    $semColCheck = $db->query("SHOW COLUMNS FROM activities LIKE 'semester'")->fetch(PDO::FETCH_ASSOC);
+    if (!$semColCheck) {
+        $db->exec("ALTER TABLE activities ADD COLUMN semester VARCHAR(20) NOT NULL DEFAULT '1st Semester' AFTER event_date");
+    }
+} catch (\Throwable $semEx) {
+    error_log("activities.semester column check notice: " . $semEx->getMessage());
+}
+
 $newlyCreatedDiskPath = null;
 $previousFloorPlanPath = null;
 
+// Ensure row_uid and tracking columns exist before opening transaction (avoids implicit DDL commit)
+ensureDynamicTableRowUidColumns($db);
+
+$postBaseFields = [];
+if (!empty($_POST['base_fields_json']) && is_string($_POST['base_fields_json'])) {
+    $decodedBase = json_decode($_POST['base_fields_json'], true);
+    if (is_array($decodedBase)) {
+        $postBaseFields = $decodedBase;
+    }
+}
+
+$postDeletedByTable = [];
+if (!empty($_POST['deleted_table_uids_json']) && is_string($_POST['deleted_table_uids_json'])) {
+    $decodedDel = json_decode($_POST['deleted_table_uids_json'], true);
+    if (is_array($decodedDel)) {
+        $postDeletedByTable = $decodedDel;
+    }
+}
+
 $db->beginTransaction();
+
+    // Lock activity row inside transaction and apply 3-way text merge against baseline + live DB state
+    try {
+        $lockActStmt = $db->prepare("SELECT * FROM activities WHERE id = ? LIMIT 1 FOR UPDATE");
+        $lockActStmt->execute([$id]);
+        $freshAct = $lockActStmt->fetch(PDO::FETCH_ASSOC);
+        if ($freshAct) {
+            $activity = $freshAct;
+        }
+    } catch (\Throwable $e) {}
+
+    $mergeScalarText = static function (string $fieldKey, string $submittedVal, string $serverVal) use ($postBaseFields): string {
+        if (!array_key_exists($fieldKey, $postBaseFields)) {
+            return $submittedVal;
+        }
+        $baseVal = trim((string)$postBaseFields[$fieldKey]);
+        if ($serverVal !== $baseVal && $submittedVal !== $baseVal && $submittedVal !== $serverVal) {
+            return threeWayTextMerge($baseVal, $serverVal, $submittedVal);
+        }
+        if ($serverVal !== $baseVal && $submittedVal === $baseVal) {
+            return $serverVal;
+        }
+        return $submittedVal;
+    };
+
+    if ($s1Editable) {
+        $title        = $mergeScalarText('title', $title, trim((string)($activity['title'] ?? '')));
+        $theme        = $mergeScalarText('theme', $theme, trim((string)($activity['theme'] ?? '')));
+        $venue        = $mergeScalarText('venue', $venue, trim((string)($activity['venue'] ?? '')));
+        $venueAddress = $mergeScalarText('venue_address', $venueAddress, trim((string)($activity['venue_address'] ?? '')));
+    }
+    if ($s2Editable) {
+        $generalObjectives  = $mergeScalarText('general_objectives', $generalObjectives, trim((string)($activity['general_objectives'] ?? '')));
+        $specificObjectives = $mergeScalarText('specific_objectives', $specificObjectives, trim((string)($activity['specific_objectives'] ?? '')));
+        $involvedSubjects   = $mergeScalarText('involved_subjects', $involvedSubjects, trim((string)($activity['involved_subjects'] ?? '')));
+        $rationale          = $mergeScalarText('rationale', $rationale, trim((string)($activity['rationale'] ?? '')));
+    }
+    $rawEvalMethod = trim((string)($_POST['evaluation_method'] ?? ($_POST['eval_form_link'] ?? ($activity['evaluation_method'] ?? ''))));
+    $mergedEvalMethod = $mergeScalarText('evaluation_method', $rawEvalMethod, trim((string)($activity['evaluation_method'] ?? '')));
+    $_POST['evaluation_method'] = $mergedEvalMethod;
+
+    // Load live-sync metadata once for concurrent table merging across all sections
+    $liveTablesDecoded = [];
+    try {
+        $syncQ = $db->prepare("SELECT tables_json FROM proposal_live_sync WHERE sync_key = ? LIMIT 1 FOR UPDATE");
+        $syncQ->execute(['act_' . $id]);
+        $syncRaw = $syncQ->fetchColumn();
+        if ($syncRaw) {
+            $tmpLive = json_decode((string)$syncRaw, true);
+            if (is_array($tmpLive)) {
+                $liveTablesDecoded = $tmpLive;
+            }
+        }
+    } catch (\Throwable $e) {}
+    $lastKnownTs = !empty($_POST['last_known_updated_at']) ? (int)strtotime((string)$_POST['last_known_updated_at']) : 0;
 
     // Check optional columns in activities table to guarantee backward/remote database compatibility
     static $cachedActivitiesCols = null;
@@ -648,10 +777,12 @@ $db->beginTransaction();
             $cachedActivitiesCols = [];
         }
     }
-    $hasFpCol       = empty($cachedActivitiesCols) || in_array('floor_plan_required', $cachedActivitiesCols, true);
-    $hasRevSecCol   = empty($cachedActivitiesCols) || in_array('revision_sections', $cachedActivitiesCols, true);
-    $hasEvalQCol    = empty($cachedActivitiesCols) || in_array('evaluation_questions', $cachedActivitiesCols, true);
-    $hasSubmittedCol= empty($cachedActivitiesCols) || in_array('submitted_at', $cachedActivitiesCols, true);
+    $hasFpCol         = empty($cachedActivitiesCols) || in_array('floor_plan_required', $cachedActivitiesCols, true);
+    $hasRevSecCol     = empty($cachedActivitiesCols) || in_array('revision_sections', $cachedActivitiesCols, true);
+    $hasEvalQCol      = empty($cachedActivitiesCols) || in_array('evaluation_questions', $cachedActivitiesCols, true);
+    $hasSubmittedCol  = empty($cachedActivitiesCols) || in_array('submitted_at', $cachedActivitiesCols, true);
+    $hasStudentOrgCol = !empty($cachedActivitiesCols) && in_array('student_org', $cachedActivitiesCols, true);
+    $saveStudentOrg   = ($source === 'student_org') ? sanitize(trim((string)($_POST['student_org'] ?? ($activity['student_org'] ?? '')))) : null;
 
     try {
         if ($clearNotes) {
@@ -670,6 +801,10 @@ $db->beginTransaction();
                 sanitize($_POST['evaluation_method'] ?? ($_POST['eval_form_link'] ?? ($activity['evaluation_method'] ?? ''))),
                 $source, $newStatus
             ];
+            if ($hasStudentOrgCol) {
+                $setClauses[] = "student_org=?";
+                $params[] = $saveStudentOrg ?: null;
+            }
             if ($hasEvalQCol) {
                 $setClauses[] = "evaluation_questions=?";
                 $params[] = $evalQuestions;
@@ -724,14 +859,26 @@ $db->beginTransaction();
            ->execute([sanitize($title), sanitize($theme), sanitize($venue), $saveEventDate, $newStatus, $id]);
     }
 
-    // Safely persist end_date if the schema column exists
+    // Safely persist end_date, evaluation_stakeholder, and semester if the schema columns exist
     try {
         $colCheckEnd = $db->query("SHOW COLUMNS FROM activities LIKE 'end_date'")->fetch();
         if ($colCheckEnd && $saveEndDate) {
             $db->prepare("UPDATE activities SET end_date = ? WHERE id = ?")->execute([$saveEndDate, $id]);
         }
+        $allowedStakeholders = ['students', 'faculty', 'speakers_judges', 'committee_peers', 'multi_stakeholder'];
+        $rawStakeholder = trim((string)($_POST['evaluation_stakeholder'] ?? ''));
+        if ($rawStakeholder !== '' && in_array($rawStakeholder, $allowedStakeholders, true)) {
+            $colCheckSt = $db->query("SHOW COLUMNS FROM activities LIKE 'evaluation_stakeholder'")->fetch();
+            if ($colCheckSt) {
+                $db->prepare("UPDATE activities SET evaluation_stakeholder = ? WHERE id = ?")->execute([$rawStakeholder, $id]);
+            }
+        }
+        $colCheckSem = $db->query("SHOW COLUMNS FROM activities LIKE 'semester'")->fetch();
+        if ($colCheckSem && !empty($saveSemester)) {
+            $db->prepare("UPDATE activities SET semester = ? WHERE id = ?")->execute([$saveSemester, $id]);
+        }
     } catch (\Throwable $e) {
-        error_log("Error saving end_date in proposal-update: " . $e->getMessage());
+        error_log("Error saving end_date/semester in proposal-update: " . $e->getMessage());
     }
 
     // Replace child tables only if their sections are editable or post-activity KPI values submitted
@@ -743,29 +890,72 @@ $db->beginTransaction();
         $partSections = $_POST['part_section'] ?? $_POST['participant_section'] ?? null;
         $partCounts   = $_POST['part_count'] ?? $_POST['participant_count'] ?? null;
         $partTeachers = $_POST['part_teacher'] ?? $_POST['participant_teacher'] ?? null;
+        $partUids     = $_POST['part_uid'] ?? null;
 
         if ($partSections !== null || $partCounts !== null) {
             try {
+                try {
+                    $uidColChk = $db->query("SHOW COLUMNS FROM activity_participants LIKE 'row_uid'")->fetch(PDO::FETCH_ASSOC);
+                    if (!$uidColChk) {
+                        $db->exec("ALTER TABLE activity_participants ADD COLUMN row_uid VARCHAR(64) NULL DEFAULT NULL AFTER row_no");
+                    }
+                } catch (\Throwable $e) {}
+
                 $colCheck = $db->query("SHOW COLUMNS FROM activity_participants LIKE 'actual_attendees'")->fetch();
                 $hasKpiCols = (bool)$colCheck;
 
-                // Query existing rows to preserve actual / pre / post test if not submitted in this request
+                // Load existing DB rows & live-sync metadata so simultaneous additions by other contributors are preserved
                 $existingMap = [];
-                if ($hasKpiCols) {
-                    $existStmt = $db->prepare("SELECT * FROM activity_participants WHERE activity_id=? ORDER BY row_no ASC, id ASC");
-                    $existStmt->execute([$id]);
-                    foreach ($existStmt->fetchAll(PDO::FETCH_ASSOC) as $ep) {
-                        $existingMap[$ep['row_no']] = $ep;
+                $existingByUid = [];
+                $concurrentRowsToMerge = [];
+                $liveDeletedMap = is_array($liveTablesDecoded['deleted_participant_uids'] ?? null)
+                    ? $liveTablesDecoded['deleted_participant_uids']
+                    : [];
+                foreach (($postDeletedByTable['participants'] ?? []) as $dUid) {
+                    $dClean = preg_replace('/[^a-zA-Z0-9_:-]/', '', trim((string)$dUid));
+                    if ($dClean !== '') $liveDeletedMap[$dClean] = true;
+                }
+                $liveMetaByUid = [];
+                foreach (($liveTablesDecoded['participants'] ?? []) as $lr) {
+                    if (!empty($lr['uid'])) {
+                        $liveMetaByUid[(string)$lr['uid']] = $lr;
+                    }
+                }
+
+                $submittedUidSet = [];
+                if (is_array($partUids)) {
+                    foreach ($partUids as $uRaw) {
+                        $uClean = preg_replace('/[^a-zA-Z0-9_:-]/', '', trim((string)$uRaw));
+                        if ($uClean !== '') $submittedUidSet[$uClean] = true;
+                    }
+                }
+
+                $existStmt = $db->prepare("SELECT * FROM activity_participants WHERE activity_id=? ORDER BY row_no ASC, id ASC");
+                $existStmt->execute([$id]);
+                foreach ($existStmt->fetchAll(PDO::FETCH_ASSOC) as $ep) {
+                    $epUid = trim((string)($ep['row_uid'] ?? ''));
+                    if ($epUid === '') $epUid = 'ap_' . (int)$ep['id'];
+                    $existingMap[$ep['row_no']] = $ep;
+                    $existingByUid[$epUid] = $ep;
+
+                    // Preserve rows concurrently added by another collaborator after our page loaded (unless explicitly deleted)
+                    if (!isset($submittedUidSet[$epUid]) && !isset($liveDeletedMap[$epUid])) {
+                        $epTime = !empty($ep['updated_at']) ? strtotime((string)$ep['updated_at']) : (!empty($ep['created_at']) ? strtotime((string)$ep['created_at']) : 0);
+                        $addedByOtherLive = isset($liveMetaByUid[$epUid]) && (int)($liveMetaByUid[$epUid]['updated_by'] ?? 0) !== (int)$user['id'];
+                        if (($lastKnownTs > 0 && $epTime > $lastKnownTs) || $addedByOtherLive) {
+                            $concurrentRowsToMerge[] = $ep;
+                        }
                     }
                 }
 
                 $db->prepare("DELETE FROM activity_participants WHERE activity_id=?")->execute([$id]);
 
+                $mergedTargetTotal = 0;
                 if (is_array($partSections) || is_array($partCounts)) {
                     if ($hasKpiCols) {
-                        $pStmt = $db->prepare("INSERT INTO activity_participants (activity_id, row_no, subject_section, participants_count, actual_attendees, pre_test_score, post_test_score, learning_kpi_result, teacher_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                        $pStmt = $db->prepare("INSERT INTO activity_participants (activity_id, row_no, row_uid, subject_section, participants_count, actual_attendees, pre_test_score, post_test_score, learning_kpi_result, teacher_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
                     } else {
-                        $pStmt = $db->prepare("INSERT INTO activity_participants (activity_id, row_no, subject_section, participants_count, teacher_name) VALUES (?, ?, ?, ?, ?)");
+                        $pStmt = $db->prepare("INSERT INTO activity_participants (activity_id, row_no, row_uid, subject_section, participants_count, teacher_name) VALUES (?, ?, ?, ?, ?, ?)");
                     }
 
                     $rowNo = 1;
@@ -779,55 +969,82 @@ $db->beginTransaction();
                         } else {
                             $tVal = sanitize((string)$rawTeacher);
                         }
+                        $rowUidVal = (is_array($partUids) && !empty($partUids[$i]))
+                            ? substr(preg_replace('/[^a-zA-Z0-9_:-]/', '', trim((string)$partUids[$i])), 0, 64)
+                            : '';
+                        if ($rowUidVal === '') {
+                            $rowUidVal = 'row_' . $rowNo . '_' . substr(bin2hex(random_bytes(3)), 0, 6);
+                        }
 
                         $actVal = null;
                         $preVal = null;
                         $postVal = null;
                         $kpiOutcome = null;
 
+                        $matchExist = $existingByUid[$rowUidVal] ?? ($existingMap[$rowNo] ?? null);
                         if ($s9Editable) {
                             if (is_array($partActuals) && isset($partActuals[$i]) && $partActuals[$i] !== '' && is_numeric($partActuals[$i])) {
                                 $actVal = max(0, (int)$partActuals[$i]);
-                            } elseif (isset($existingMap[$rowNo]['actual_attendees'])) {
-                                $actVal = $existingMap[$rowNo]['actual_attendees'];
+                            } elseif (isset($matchExist['actual_attendees'])) {
+                                $actVal = $matchExist['actual_attendees'];
                             }
 
                             if (is_array($partPreTests) && isset($partPreTests[$i]) && $partPreTests[$i] !== '' && is_numeric($partPreTests[$i])) {
                                 $preVal = (float)$partPreTests[$i];
-                            } elseif (isset($existingMap[$rowNo]['pre_test_score'])) {
-                                $preVal = $existingMap[$rowNo]['pre_test_score'];
+                            } elseif (isset($matchExist['pre_test_score'])) {
+                                $preVal = $matchExist['pre_test_score'];
                             }
 
                             if (is_array($partPostTests) && isset($partPostTests[$i]) && $partPostTests[$i] !== '' && is_numeric($partPostTests[$i])) {
                                 $postVal = (float)$partPostTests[$i];
-                            } elseif (isset($existingMap[$rowNo]['post_test_score'])) {
-                                $postVal = $existingMap[$rowNo]['post_test_score'];
+                            } elseif (isset($matchExist['post_test_score'])) {
+                                $postVal = $matchExist['post_test_score'];
                             }
 
                             if ($preVal !== null && $postVal !== null) {
                                 $diff = $postVal - $preVal;
                                 $kpiOutcome = ($diff >= 0 ? '+' : '') . number_format($diff, 1) . ' pts';
-                            } elseif (isset($existingMap[$rowNo]['learning_kpi_result'])) {
-                                $kpiOutcome = $existingMap[$rowNo]['learning_kpi_result'];
+                            } elseif (isset($matchExist['learning_kpi_result'])) {
+                                $kpiOutcome = $matchExist['learning_kpi_result'];
                             }
                         } else {
                             // Section 9 is locked: discard any submitted KPI changes and preserve existing database values
-                            if (isset($existingMap[$rowNo])) {
-                                $actVal     = $existingMap[$rowNo]['actual_attendees'] ?? null;
-                                $preVal     = $existingMap[$rowNo]['pre_test_score'] ?? null;
-                                $postVal    = $existingMap[$rowNo]['post_test_score'] ?? null;
-                                $kpiOutcome = $existingMap[$rowNo]['learning_kpi_result'] ?? null;
+                            if ($matchExist) {
+                                $actVal     = $matchExist['actual_attendees'] ?? null;
+                                $preVal     = $matchExist['pre_test_score'] ?? null;
+                                $postVal    = $matchExist['post_test_score'] ?? null;
+                                $kpiOutcome = $matchExist['learning_kpi_result'] ?? null;
                             }
                         }
 
                         if ($secText !== '' || $cntVal > 0 || $tVal !== '' || $actVal !== null || $preVal !== null || $postVal !== null) {
                             if ($hasKpiCols) {
-                                $pStmt->execute([$id, $rowNo, $secText, $cntVal, $actVal, $preVal, $postVal, $kpiOutcome, $tVal]);
+                                $pStmt->execute([$id, $rowNo, $rowUidVal, $secText, $cntVal, $actVal, $preVal, $postVal, $kpiOutcome, $tVal]);
                             } else {
-                                $pStmt->execute([$id, $rowNo, $secText, $cntVal, $tVal]);
+                                $pStmt->execute([$id, $rowNo, $rowUidVal, $secText, $cntVal, $tVal]);
                             }
+                            $mergedTargetTotal += $cntVal;
+                            $rowNo++;
                         }
+                    }
+
+                    // Append any sections concurrently added by other collaborators
+                    foreach ($concurrentRowsToMerge as $cRow) {
+                        $cUid = trim((string)($cRow['row_uid'] ?? '')) ?: ('ap_' . (int)$cRow['id']);
+                        $cSec = trim((string)($cRow['subject_section'] ?? ''));
+                        $cCnt = max(0, (int)($cRow['participants_count'] ?? 0));
+                        $cTch = trim((string)($cRow['teacher_name'] ?? ''));
+                        if ($cSec === '' && $cCnt === 0 && $cTch === '') continue;
+                        if ($hasKpiCols) {
+                            $pStmt->execute([$id, $rowNo, $cUid, $cSec, $cCnt, $cRow['actual_attendees'] ?? null, $cRow['pre_test_score'] ?? null, $cRow['post_test_score'] ?? null, $cRow['learning_kpi_result'] ?? null, $cTch]);
+                        } else {
+                            $pStmt->execute([$id, $rowNo, $cUid, $cSec, $cCnt, $cTch]);
+                        }
+                        $mergedTargetTotal += $cCnt;
                         $rowNo++;
+                    }
+                    if ($mergedTargetTotal > 0) {
+                        $db->prepare("UPDATE activities SET target_participants = ? WHERE id = ?")->execute([$mergedTargetTotal, $id]);
                     }
                 }
             } catch (\Throwable $e) {
@@ -860,42 +1077,83 @@ $db->beginTransaction();
         }
     }
 
-    if ($s3Editable) {
-        $db->prepare("DELETE FROM materials WHERE activity_id=?")->execute([$id]);
-        if (!empty($_POST['mat_item'])) {
-            $hasBillingFields = false;
-            try {
-                $colCheckBill = $db->query("SHOW COLUMNS FROM materials LIKE 'billing_unit'")->fetch();
-                $hasBillingFields = !empty($colCheckBill);
-            } catch (\Throwable $e) {}
-
-            if ($hasBillingFields) {
-                $ms = $db->prepare("INSERT INTO materials(activity_id,item_name,description,quantity,provider,billing_unit,rate,est_cost) VALUES (?,?,?,?,?,?,?,?)");
-                foreach ($_POST['mat_item'] as $i=>$name) {
-                    if (!trim($name)) continue;
-                    $matProvider = sanitize($_POST['mat_provider'][$i] ?? 'in_house');
-                    $matUnit = sanitize($_POST['mat_unit'][$i] ?? 'fixed');
-                    $matRate = (float)($_POST['mat_rate'][$i] ?? 0);
-                    $matCost = (float)($_POST['mat_cost'][$i] ?? 0);
-                    $ms->execute([
-                        $id,
-                        sanitize($name),
-                        sanitize($_POST['mat_desc'][$i] ?? ''),
-                        (int)($_POST['mat_qty'][$i] ?? 1),
-                        $matProvider,
-                        $matUnit,
-                        $matRate,
-                        $matCost
-                    ]);
-                }
-            } else {
-                $ms = $db->prepare("INSERT INTO materials(activity_id,item_name,description,quantity,provider,est_cost)VALUES(?,?,?,?,?,?)");
-                foreach ($_POST['mat_item'] as $i=>$name) {
-                    if (!trim($name)) continue;
-                    $ms->execute([$id,sanitize($name),sanitize($_POST['mat_desc'][$i]??''),(int)($_POST['mat_qty'][$i]??1),sanitize($_POST['mat_provider'][$i]??''),(float)($_POST['mat_cost'][$i]??0)]);
-                }
+    $buildExplicitDeletedMap = static function (string $tblKey, string $liveDelKey) use ($postDeletedByTable, $liveTablesDecoded): array {
+        $map = [];
+        foreach (($postDeletedByTable[$tblKey] ?? []) as $dUid) {
+            $c = preg_replace('/[^a-zA-Z0-9_:-]/', '', trim((string)$dUid));
+            if ($c !== '') $map[$c] = true;
+        }
+        foreach (array_keys($liveTablesDecoded[$liveDelKey] ?? []) as $dUid) {
+            $c = preg_replace('/[^a-zA-Z0-9_:-]/', '', trim((string)$dUid));
+            if ($c !== '') $map[$c] = true;
+        }
+        return $map;
+    };
+    $buildLiveMetaByUid = static function (string $tblKey) use ($liveTablesDecoded): array {
+        $map = [];
+        foreach (($liveTablesDecoded[$tblKey] ?? []) as $lr) {
+            if (!empty($lr['uid'])) {
+                $map[(string)$lr['uid']] = $lr;
             }
         }
+        return $map;
+    };
+    $curUidInt = (int)($user['id'] ?? 0);
+
+    if ($s3Editable && isset($_POST['mat_item']) && is_array($_POST['mat_item'])) {
+        $hasBillingFields = false;
+        try {
+            $colCheckBill = $db->query("SHOW COLUMNS FROM materials LIKE 'billing_unit'")->fetch();
+            $hasBillingFields = !empty($colCheckBill);
+        } catch (\Throwable $e) {}
+
+        $matCols = $hasBillingFields
+            ? ['item_name', 'description', 'quantity', 'provider', 'billing_unit', 'rate', 'est_cost']
+            : ['item_name', 'description', 'quantity', 'provider', 'est_cost'];
+
+        $matRows = [];
+        $matUids = $_POST['mat_uid'] ?? [];
+        foreach ($_POST['mat_item'] as $i => $name) {
+            if (!trim((string)$name)) continue;
+            $rUid = normalizeCollabRowUid($matUids[$i] ?? '', 'mat_', (int)$i);
+            $matProvider = sanitize($_POST['mat_provider'][$i] ?? 'in_house');
+            if ($matProvider === 'in_house') {
+                $matUnit = 'fixed';
+                $matRate = 0.0;
+                $matCost = 0.0;
+            } else {
+                $matUnit = sanitize($_POST['mat_unit'][$i] ?? 'fixed');
+                $matRate = max(0.0, (float)($_POST['mat_rate'][$i] ?? 0));
+                $matCost = max(0.0, (float)($_POST['mat_cost'][$i] ?? 0));
+            }
+            $rowItem = [
+                'uid'         => $rUid,
+                'item_name'   => sanitize($name),
+                'description' => sanitize($_POST['mat_desc'][$i] ?? ''),
+                'quantity'    => (int)($_POST['mat_qty'][$i] ?? 1),
+                'provider'    => $matProvider,
+                'est_cost'    => $matCost,
+            ];
+            if ($hasBillingFields) {
+                $rowItem['billing_unit'] = $matUnit;
+                $rowItem['rate'] = $matRate;
+            }
+            $matRows[] = $rowItem;
+        }
+
+        reconcileDynamicTableRowsByUid(
+            $db,
+            $id,
+            'materials',
+            'mat_',
+            $matRows,
+            $matCols,
+            $buildExplicitDeletedMap('materials', 'deleted_materials_uids'),
+            $lastKnownTs,
+            $buildLiveMetaByUid('materials'),
+            $curUidInt,
+            true
+        );
     }
 
     if ($s6Editable) {
@@ -908,6 +1166,8 @@ $db->beginTransaction();
             if ($invPath) {
                 $savedInvitationPath = $invPath;
             }
+        } elseif (($_POST['remove_invitation'] ?? '0') === '1') {
+            $savedInvitationPath = null;
         }
         try {
             $colCheckInv = $db->query("SHOW COLUMNS FROM activities LIKE 'invitation_mode'")->fetch();
@@ -917,80 +1177,132 @@ $db->beginTransaction();
             }
         } catch (\Throwable $e) {}
 
-        $db->prepare("DELETE FROM program_sequence WHERE activity_id=?")->execute([$id]);
-        if (!empty($_POST['prog_segment'])) {
-            $ps = $db->prepare("INSERT INTO program_sequence(activity_id,time_slot,segment,description,person_ic,sort_order)VALUES(?,?,?,?,?,?)");
-            foreach ($_POST['prog_segment'] as $i=>$seg) {
-                if (!trim($seg)) continue;
+        if (isset($_POST['prog_segment']) && is_array($_POST['prog_segment'])) {
+            $progRows = [];
+            $progUids = $_POST['prog_uid'] ?? [];
+            $sortIdx = 0;
+            foreach ($_POST['prog_segment'] as $i => $seg) {
+                if (!trim((string)$seg)) continue;
                 $rawPic = $_POST['prog_pic'][$i] ?? '';
                 $pic = function_exists('autoCapitalizeText') ? autoCapitalizeText($rawPic) : $rawPic;
                 $rawProgTime = trim((string)($_POST['prog_time'][$i] ?? ''));
                 $cleanProgTime = ($rawProgTime !== '') ? (function_exists('to24HourTime') ? to24HourTime($rawProgTime) : $rawProgTime) : null;
-                $ps->execute([$id,$cleanProgTime,sanitize(function_exists('autoCapitalizeText') ? autoCapitalizeText($seg) : $seg),sanitize(function_exists('autoCapitalizeText') ? autoCapitalizeText($_POST['prog_desc'][$i]??'') : ($_POST['prog_desc'][$i]??'')),sanitize($pic),$i]);
+                $progRows[] = [
+                    'uid'         => normalizeCollabRowUid($progUids[$i] ?? '', 'prog_', (int)$i),
+                    'time_slot'   => $cleanProgTime,
+                    'segment'     => sanitize(function_exists('autoCapitalizeText') ? autoCapitalizeText($seg) : $seg),
+                    'description' => sanitize(function_exists('autoCapitalizeText') ? autoCapitalizeText($_POST['prog_desc'][$i] ?? '') : ($_POST['prog_desc'][$i] ?? '')),
+                    'person_ic'   => sanitize($pic),
+                    'sort_order'  => $sortIdx++,
+                ];
             }
+            reconcileDynamicTableRowsByUid(
+                $db,
+                $id,
+                'program_sequence',
+                'prog_',
+                $progRows,
+                ['time_slot', 'segment', 'description', 'person_ic', 'sort_order'],
+                $buildExplicitDeletedMap('program', 'deleted_program_uids'),
+                $lastKnownTs,
+                $buildLiveMetaByUid('program'),
+                $curUidInt,
+                true
+            );
         }
 
-        $db->prepare("DELETE FROM schedules WHERE activity_id=?")->execute([$id]);
-        if (!empty($_POST['sched_event'])) {
-            $sc = $db->prepare("INSERT INTO schedules(activity_id,sched_date,event_name,schedule_type,venue,organizer)VALUES(?,?,?,?,?,?)");
-            foreach ($_POST['sched_event'] as $i=>$ev) {
-                if (!trim($ev)) continue;
+        if (isset($_POST['sched_event']) && is_array($_POST['sched_event'])) {
+            $schedRows = [];
+            $schedUids = $_POST['sched_uid'] ?? [];
+            foreach ($_POST['sched_event'] as $i => $ev) {
+                if (!trim((string)$ev)) continue;
                 $rawOrg = $_POST['sched_organizer'][$i] ?? '';
                 $org = function_exists('autoCapitalizeText') ? autoCapitalizeText($rawOrg) : $rawOrg;
                 $schedType = trim($_POST['sched_type'][$i] ?? 'main_event');
                 if (!in_array($schedType, ['preparation', 'main_event', 'sub_event'], true)) {
                     $schedType = 'main_event';
                 }
-                $sc->execute([
-                    $id,
-                    $_POST['sched_date'][$i] ?? null,
-                    sanitize(function_exists('autoCapitalizeText') ? autoCapitalizeText($ev) : $ev),
-                    $schedType,
-                    sanitize(function_exists('autoCapitalizeText') ? autoCapitalizeText($_POST['sched_venue'][$i] ?? '') : ($_POST['sched_venue'][$i] ?? '')),
-                    sanitize($org)
-                ]);
+                $rawSchedDate = trim((string)($_POST['sched_date'][$i] ?? ''));
+                $schedRows[] = [
+                    'uid'           => normalizeCollabRowUid($schedUids[$i] ?? '', 'sched_', (int)$i),
+                    'sched_date'    => $rawSchedDate !== '' ? $rawSchedDate : null,
+                    'event_name'    => sanitize(function_exists('autoCapitalizeText') ? autoCapitalizeText($ev) : $ev),
+                    'schedule_type' => $schedType,
+                    'venue'         => sanitize(function_exists('autoCapitalizeText') ? autoCapitalizeText($_POST['sched_venue'][$i] ?? '') : ($_POST['sched_venue'][$i] ?? '')),
+                    'organizer'     => sanitize($org),
+                ];
             }
+            reconcileDynamicTableRowsByUid(
+                $db,
+                $id,
+                'schedules',
+                'sched_',
+                $schedRows,
+                ['sched_date', 'event_name', 'schedule_type', 'venue', 'organizer'],
+                $buildExplicitDeletedMap('schedules', 'deleted_schedules_uids'),
+                $lastKnownTs,
+                $buildLiveMetaByUid('schedules'),
+                $curUidInt,
+                true
+            );
         }
     }
 
-    if ($s5Editable) {
-        $db->prepare("DELETE FROM manpower WHERE activity_id=?")->execute([$id]);
-        if (!empty($_POST['mp_role'])) {
-            $hasMpCountCol = false;
-            try {
-                $colCheckMp = $db->query("SHOW COLUMNS FROM manpower LIKE 'member_count'")->fetch();
-                $hasMpCountCol = !empty($colCheckMp);
-            } catch (\Throwable $e) {}
+    if ($s5Editable && isset($_POST['mp_role']) && is_array($_POST['mp_role'])) {
+        $hasMpCountCol = false;
+        try {
+            $colCheckMp = $db->query("SHOW COLUMNS FROM manpower LIKE 'member_count'")->fetch();
+            $hasMpCountCol = !empty($colCheckMp);
+        } catch (\Throwable $e) {}
 
+        $mpCols = $hasMpCountCol
+            ? ['role', 'assigned_person', 'type', 'member_count']
+            : ['role', 'assigned_person', 'type'];
+
+        $mpRows = [];
+        $mpUids = $_POST['mp_uid'] ?? [];
+        foreach ($_POST['mp_role'] as $i => $role) {
+            if (!trim((string)$role)) continue;
+            $rawMpType = strtolower(trim((string)($_POST['mp_type'][$i] ?? 'faculty')));
+            $normMpType = in_array($rawMpType, ['faculty', 'staff', 'student'], true) ? $rawMpType : 'faculty';
+            $rawPerson = $_POST['mp_person'][$i] ?? '';
+            $person = function_exists('autoCapitalizeText') ? autoCapitalizeText($rawPerson) : $rawPerson;
+            $memberCount = max(0, (int)($_POST['mp_member_count'][$i] ?? 1));
+            $mpItem = [
+                'uid'             => normalizeCollabRowUid($mpUids[$i] ?? '', 'mp_', (int)$i),
+                'role'            => sanitize(function_exists('autoCapitalizeText') ? autoCapitalizeText($role) : $role),
+                'assigned_person' => sanitize($person),
+                'type'            => $normMpType,
+            ];
             if ($hasMpCountCol) {
-                $mp = $db->prepare("INSERT INTO manpower(activity_id,role,assigned_person,type,member_count)VALUES(?,?,?,?,?)");
-            } else {
-                $mp = $db->prepare("INSERT INTO manpower(activity_id,role,assigned_person,type)VALUES(?,?,?,?)");
+                $mpItem['member_count'] = $memberCount;
             }
-            foreach ($_POST['mp_role'] as $i=>$role) {
-                if (!trim($role)) continue;
-                $rawMpType = strtolower(trim((string)($_POST['mp_type'][$i] ?? 'faculty')));
-                $normMpType = in_array($rawMpType, ['faculty', 'staff', 'student'], true) ? $rawMpType : 'faculty';
-                $rawPerson = $_POST['mp_person'][$i] ?? '';
-                $person = function_exists('autoCapitalizeText') ? autoCapitalizeText($rawPerson) : $rawPerson;
-                $memberCount = max(0, (int)($_POST['mp_member_count'][$i] ?? 1));
-                if ($hasMpCountCol) {
-                    $mp->execute([$id,sanitize(function_exists('autoCapitalizeText') ? autoCapitalizeText($role) : $role),sanitize($person),$normMpType,$memberCount]);
-                } else {
-                    $mp->execute([$id,sanitize(function_exists('autoCapitalizeText') ? autoCapitalizeText($role) : $role),sanitize($person),$normMpType]);
-                }
-            }
+            $mpRows[] = $mpItem;
         }
+        reconcileDynamicTableRowsByUid(
+            $db,
+            $id,
+            'manpower',
+            'mp_',
+            $mpRows,
+            $mpCols,
+            $buildExplicitDeletedMap('manpower', 'deleted_manpower_uids'),
+            $lastKnownTs,
+            $buildLiveMetaByUid('manpower'),
+            $curUidInt,
+            true
+        );
     }
 
     if ($s7Editable) {
-        $existingGlAttach = null;
+        $prevGlRow = null;
         try {
-            $prevGl = $db->prepare("SELECT attachment_path FROM guidelines WHERE activity_id = ? LIMIT 1");
+            $prevGl = $db->prepare("SELECT * FROM guidelines WHERE activity_id = ? LIMIT 1");
             $prevGl->execute([$id]);
-            $existingGlAttach = $prevGl->fetchColumn() ?: null;
+            $prevGlRow = $prevGl->fetch(PDO::FETCH_ASSOC) ?: null;
         } catch (\Throwable $e) {}
 
+        $existingGlAttach = $prevGlRow['attachment_path'] ?? null;
         $savedGuidelinesAttach = $existingGlAttach;
         if (!empty($_FILES['guidelines_attachment']['name'])) {
             $glPath = uploadFile($_FILES['guidelines_attachment'], 'guidelines', $id);
@@ -998,6 +1310,12 @@ $db->beginTransaction();
                 $savedGuidelinesAttach = $glPath;
             }
         }
+
+        $glMechanics = $mergeScalarText('guidelines_mechanics', sanitize($_POST['guidelines_mechanics'] ?? ''), trim((string)($prevGlRow['mechanics'] ?? '')));
+        $glCriteria  = $mergeScalarText('guidelines_criteria', sanitize($_POST['guidelines_criteria'] ?? ''), trim((string)($prevGlRow['criteria'] ?? '')));
+        $glScoring   = $mergeScalarText('guidelines_scoring', sanitize($_POST['guidelines_scoring'] ?? ''), trim((string)($prevGlRow['scoring_system'] ?? '')));
+        $glRegAwards = $mergeScalarText('guidelines_regular_awards', sanitize($_POST['guidelines_regular_awards'] ?? ''), trim((string)($prevGlRow['regular_awards'] ?? '')));
+        $glSpecAward = $mergeScalarText('guidelines_awards', sanitize($_POST['guidelines_awards'] ?? ''), trim((string)($prevGlRow['special_awards'] ?? '')));
 
         $db->prepare("DELETE FROM guidelines WHERE activity_id=?")->execute([$id]);
         $hasGlExtraCols = false;
@@ -1009,17 +1327,16 @@ $db->beginTransaction();
         if ($hasGlExtraCols) {
             $db->prepare("INSERT INTO guidelines(activity_id,mechanics,criteria,scoring_system,regular_awards,special_awards,attachment_path)VALUES(?,?,?,?,?,?,?)")->execute([
                 $id,
-                sanitize($_POST['guidelines_mechanics'] ?? ''),
-                sanitize($_POST['guidelines_criteria'] ?? ''),
-                sanitize($_POST['guidelines_scoring'] ?? ''),
-                sanitize($_POST['guidelines_regular_awards'] ?? ''),
-                sanitize($_POST['guidelines_awards'] ?? ''),
+                $glMechanics,
+                $glCriteria,
+                $glScoring,
+                $glRegAwards,
+                $glSpecAward,
                 $savedGuidelinesAttach
             ]);
         } else {
             $db->prepare("INSERT INTO guidelines(activity_id,mechanics,criteria,scoring_system,special_awards)VALUES(?,?,?,?,?)")->execute([
-                $id,sanitize($_POST['guidelines_mechanics']??''),sanitize($_POST['guidelines_criteria']??''),
-                sanitize($_POST['guidelines_scoring']??''),sanitize($_POST['guidelines_awards']??'')
+                $id, $glMechanics, $glCriteria, $glScoring, $glSpecAward
             ]);
         }
     }
@@ -1027,14 +1344,17 @@ $db->beginTransaction();
     // Faculty Tasks Reconciliation
     $s8Editable = !$isReturned || !$hasSectionComments || !empty($revisionSections['faculty_tasks']);
     if ($s8Editable) {
-        $existingTasksStmt = $db->prepare("SELECT id, assigned_user_id FROM faculty_tasks WHERE activity_id = ?");
+        $existingTasksStmt = $db->prepare("SELECT id, assigned_user_id, created_at, updated_at FROM faculty_tasks WHERE activity_id = ?");
         $existingTasksStmt->execute([$id]);
         $existingTaskRows = $existingTasksStmt->fetchAll(PDO::FETCH_ASSOC);
         $existingTaskIdsMap = [];
         $existingTaskAssigneesMap = [];
+        $existingTaskTsMap = [];
         foreach ($existingTaskRows as $er) {
-            $existingTaskIdsMap[(int)$er['id']] = true;
-            $existingTaskAssigneesMap[(int)$er['id']] = $er['assigned_user_id'] ? (int)$er['assigned_user_id'] : null;
+            $tid = (int)$er['id'];
+            $existingTaskIdsMap[$tid] = true;
+            $existingTaskAssigneesMap[$tid] = $er['assigned_user_id'] ? (int)$er['assigned_user_id'] : null;
+            $existingTaskTsMap[$tid] = !empty($er['updated_at']) ? (int)strtotime((string)$er['updated_at']) : (!empty($er['created_at']) ? (int)strtotime((string)$er['created_at']) : 0);
         }
 
         $submittedKeepIds = [];
@@ -1181,6 +1501,10 @@ $db->beginTransaction();
 
         foreach (array_keys($existingTaskIdsMap) as $oldTaskId) {
             if (!in_array($oldTaskId, $submittedKeepIds, true)) {
+                $tTs = $existingTaskTsMap[$oldTaskId] ?? 0;
+                if ($lastKnownTs > 0 && $tTs > $lastKnownTs) {
+                    continue; // Concurrent faculty task added after our load
+                }
                 $checkDeliv->execute([$oldTaskId]);
                 $hasDeliv = ((int)$checkDeliv->fetchColumn() > 0);
 
@@ -1219,6 +1543,27 @@ $db->beginTransaction();
     $existingFpRecord = $checkFp->fetch();
     $previousFloorPlanPath = $existingFpRecord['file_path'] ?? null;
 
+    $fpJsonHasShapes = static function (?string $raw): bool {
+        if (!$raw) return false;
+        $dec = json_decode($raw, true);
+        if (!is_array($dec)) return false;
+        if (!empty($dec['shapes']) && is_array($dec['shapes']) && count($dec['shapes']) > 0) return true;
+        if (!empty($dec['floors']) && is_array($dec['floors'])) {
+            foreach ($dec['floors'] as $fl) {
+                if (!empty($fl['shapes']) && is_array($fl['shapes']) && count($fl['shapes']) > 0) return true;
+            }
+        }
+        return false;
+    };
+
+    $saveFpNotes = sanitize($_POST['floor_plan_notes'] ?? '');
+    $saveFpNotes = $mergeScalarText('floor_plan_notes', $saveFpNotes, trim((string)($existingFpRecord['notes'] ?? '')));
+    $rawPostFpJson = $_POST['floor_plan_json'] ?? null;
+    $existingHasShapes = $fpJsonHasShapes($existingFpRecord['canvas_json'] ?? null);
+    $submittedHasShapes = $fpJsonHasShapes(is_string($rawPostFpJson) ? $rawPostFpJson : null);
+    // Preserve non-empty server canvas JSON if this tab did not draw or explicitly replace it
+    $saveFpJson = ($submittedHasShapes || !$existingHasShapes) ? $rawPostFpJson : ($existingFpRecord['canvas_json'] ?? $rawPostFpJson);
+
     $path = null;
     $hasNewImage = false;
     if (!empty($_FILES['floor_plan_file']['name'])) {
@@ -1230,25 +1575,23 @@ $db->beginTransaction();
         }
         $newlyCreatedDiskPath = UPLOAD_PATH . $path;
         $hasNewImage = true;
-    } elseif (!empty($_POST['floor_plan_image'])) {
-        $data = $_POST['floor_plan_image'];
-        list($type, $data) = explode(';', $data);
-        list(, $data)      = explode(',', $data);
-        $data = base64_decode($data);
-        $filename = 'fp_' . $id . '_' . time() . '.png';
-        $uploadDir = __DIR__ . '/../uploads/floorplans/';
-        if (!is_dir($uploadDir)) mkdir($uploadDir, 0777, true);
-        file_put_contents($uploadDir . $filename, $data);
-        $newlyCreatedDiskPath = $uploadDir . $filename;
-        $path = 'uploads/floorplans/' . $filename;
-        $hasNewImage = true;
-        if (function_exists('attemptOneDriveArchiveCopy')) {
-            attemptOneDriveArchiveCopy($newlyCreatedDiskPath, $filename, 'floorplans', $id);
+    } elseif (!empty($_POST['floor_plan_image']) && ($submittedHasShapes || !$existingFpRecord)) {
+        $rawImg = (string)$_POST['floor_plan_image'];
+        $commaPos = strpos($rawImg, ',');
+        $imgData = ($commaPos !== false) ? base64_decode(substr($rawImg, $commaPos + 1), true) : false;
+        if ($imgData !== false && strlen($imgData) > 150) {
+            $filename = 'fp_' . $id . '_' . time() . '.png';
+            $uploadDir = __DIR__ . '/../uploads/floorplans/';
+            if (!is_dir($uploadDir)) mkdir($uploadDir, 0777, true);
+            file_put_contents($uploadDir . $filename, $imgData);
+            $newlyCreatedDiskPath = $uploadDir . $filename;
+            $path = 'uploads/floorplans/' . $filename;
+            $hasNewImage = true;
+            if (function_exists('attemptOneDriveArchiveCopy')) {
+                attemptOneDriveArchiveCopy($newlyCreatedDiskPath, $filename, 'floorplans', $id);
+            }
         }
     }
-
-    $saveFpNotes = sanitize($_POST['floor_plan_notes'] ?? '');
-    $saveFpJson = $_POST['floor_plan_json'] ?? null;
 
     if ($hasNewImage) {
         if ($existingFpRecord) {
@@ -1270,7 +1613,7 @@ $db->beginTransaction();
         }
     }
 
-    // 8.5 Poster update
+    // 8.5 Poster update or removal
     $savedPosterPath = null;
     if (!empty($_FILES['poster_file']['name'])) {
         $posterPath = uploadFile($_FILES['poster_file'], 'posters', $id);
@@ -1278,25 +1621,54 @@ $db->beginTransaction();
             $db->prepare("UPDATE activities SET poster_path=? WHERE id=?")->execute([$posterPath, $id]);
             $savedPosterPath = $posterPath;
         }
+    } elseif ($s1Editable && ($_POST['remove_poster'] ?? '0') === '1') {
+        $db->prepare("UPDATE activities SET poster_path=NULL WHERE id=?")->execute([$id]);
+        $savedPosterPath = '';
     }
 
     // KPIs (Section 9)
-    if ($s9Editable) {
-        $db->prepare("DELETE FROM kpi_evaluations WHERE activity_id=?")->execute([$id]);
-        if (!empty($_POST['kpi_indicator'])) {
-            $kpi = $db->prepare("INSERT INTO kpi_evaluations(activity_id,indicator,target_metric,evaluation_method)VALUES(?,?,?,?)");
-            foreach ($_POST['kpi_indicator'] as $i=>$ind) {
-                if (!trim($ind)) continue;
-                $kpi->execute([$id,sanitize($ind),sanitize($_POST['kpi_target'][$i]??''),sanitize($_POST['kpi_method'][$i]??'')]);
+    if ($s9Editable && (isset($_POST['kpi_indicator']) || isset($_POST['kpi_criteria']))) {
+        $kpiRows = [];
+        $kpiUids = $_POST['kpi_uid'] ?? [];
+        if (!empty($_POST['kpi_indicator']) && is_array($_POST['kpi_indicator'])) {
+            foreach ($_POST['kpi_indicator'] as $i => $ind) {
+                $cleanInd = sanitize((string)$ind);
+                $cleanTgt = sanitize((string)($_POST['kpi_target'][$i] ?? ''));
+                $cleanMtd = sanitize((string)($_POST['kpi_method'][$i] ?? ''));
+                if ($cleanInd === '' && $cleanTgt === '' && $cleanMtd === '') continue;
+                $kpiRows[] = [
+                    'uid'               => normalizeCollabRowUid($kpiUids[$i] ?? '', 'kpi_', (int)$i),
+                    'indicator'         => $cleanInd,
+                    'target_metric'     => $cleanTgt,
+                    'evaluation_method' => $cleanMtd,
+                ];
             }
-        } elseif (!empty($_POST['kpi_criteria'])) {
-            $kpi = $db->prepare("INSERT INTO kpi_evaluations(activity_id,indicator,target_metric,evaluation_method)VALUES(?,?,?,?)");
-            foreach ($_POST['kpi_criteria'] as $i=>$crit) {
-                if (!trim($crit)) continue;
+        } elseif (!empty($_POST['kpi_criteria']) && is_array($_POST['kpi_criteria'])) {
+            foreach ($_POST['kpi_criteria'] as $i => $crit) {
+                $cleanCrit = sanitize((string)$crit);
+                if ($cleanCrit === '') continue;
                 $target = isset($_POST['kpi_rating'][$i]) ? ('Rating: ' . $_POST['kpi_rating'][$i]) : '';
-                $kpi->execute([$id,sanitize($crit),sanitize($target),'Student Evaluation']);
+                $kpiRows[] = [
+                    'uid'               => normalizeCollabRowUid($kpiUids[$i] ?? '', 'kpi_', (int)$i),
+                    'indicator'         => $cleanCrit,
+                    'target_metric'     => sanitize($target),
+                    'evaluation_method' => 'Student Evaluation',
+                ];
             }
         }
+        reconcileDynamicTableRowsByUid(
+            $db,
+            $id,
+            'kpi_evaluations',
+            'kpi_',
+            $kpiRows,
+            ['indicator', 'target_metric', 'evaluation_method'],
+            $buildExplicitDeletedMap('kpi', 'deleted_kpi_uids'),
+            $lastKnownTs,
+            $buildLiveMetaByUid('kpi'),
+            $curUidInt,
+            true
+        );
     }
 
     // Routing on resubmit
@@ -1314,10 +1686,17 @@ $db->beginTransaction();
 
         $currSource = $activity['source'] ?? $source ?? 'faculty';
         $submitterRole = $user['role'] ?? 'faculty';
-        if ($lastReturn) {
+        $wfSettings = function_exists('getWorkflowSettings') ? getWorkflowSettings($db) : ['approver_count' => 'default'];
+        $wfCount = $wfSettings['approver_count'] ?? 'default';
+
+        if ($wfCount === '1' || $submitterRole === 'admin2') {
+            // 1-Approver mode or Events Committee Head (admin2) own proposal -> straight to Dean
+            $nextStatus = 'pending_final_approval';
+            $notifyRole = 'dean';
+        } elseif ($lastReturn) {
             if ($lastReturn['role'] === 'admin1') {
-                $nextStatus = ($submitterRole === 'admin1' && $currSource === 'student_org') ? 'endorsed' : (($currSource === 'student_org') ? 'submitted' : 'submitted');
-                $notifyRole = ($submitterRole === 'admin1') ? 'admin2' : (($currSource === 'student_org') ? 'admin1' : 'admin2');
+                $nextStatus = ($submitterRole === 'admin1' && $currSource === 'student_org') ? ($wfCount === '2' ? 'pending_final_approval' : 'endorsed') : 'submitted';
+                $notifyRole = ($submitterRole === 'admin1') ? ($wfCount === '2' ? 'dean' : 'admin2') : (($currSource === 'student_org') ? 'admin1' : 'admin2');
             } elseif ($lastReturn['role'] === 'admin2') {
                 $nextStatus = ($currSource === 'student_org') ? 'endorsed' : 'submitted';
                 $notifyRole = 'admin2';
@@ -1325,14 +1704,14 @@ $db->beginTransaction();
                 $nextStatus = 'pending_final_approval';
                 $notifyRole = 'dean';
             } else {
-                $nextStatus = ($submitterRole === 'admin1' && $currSource === 'student_org') ? 'endorsed' : 'submitted';
-                $notifyRole = ($submitterRole === 'admin1') ? 'admin2' : (($currSource === 'student_org') ? 'admin1' : 'admin2');
+                $nextStatus = ($submitterRole === 'admin1' && $currSource === 'student_org') ? ($wfCount === '2' ? 'pending_final_approval' : 'endorsed') : 'submitted';
+                $notifyRole = ($submitterRole === 'admin1') ? ($wfCount === '2' ? 'dean' : 'admin2') : (($currSource === 'student_org') ? 'admin1' : 'admin2');
             }
         } else {
-            // Default routing by source & submitter: admin1+student_org auto-endorses to admin2; admin1+faculty routes to admin2
+            // Default routing by source & submitter
             if ($submitterRole === 'admin1' && $currSource === 'student_org') {
-                $nextStatus = 'endorsed';
-                $notifyRole = 'admin2';
+                $nextStatus = ($wfCount === '2') ? 'pending_final_approval' : 'endorsed';
+                $notifyRole = ($wfCount === '2') ? 'dean' : 'admin2';
             } else {
                 $nextStatus = 'submitted';
                 $notifyRole = ($currSource === 'student_org') ? 'admin1' : 'admin2';
@@ -1346,9 +1725,11 @@ $db->beginTransaction();
         $adminRows = $admins->fetchAll();
         $ns = $db->prepare("INSERT INTO notifications(user_id,activity_id,message)VALUES(?,?,?)");
         $proposalTitle = sanitize($_POST['title'] ?? '');
+        $isResubmissionAfterRevision = (strtolower(trim((string)$currStatus)) === 'returned_for_revision');
+        $notifPrefix = $isResubmissionAfterRevision ? 'Resubmitted proposal: ' : 'Submitted proposal: ';
         $emailsToSend = [];
         foreach ($adminRows as $admin) {
-            $ns->execute([$admin['id'],$id,"Resubmitted proposal: " . $proposalTitle]);
+            $ns->execute([$admin['id'], $id, $notifPrefix . $proposalTitle]);
             if (!empty($admin['email'])) {
                 $emailsToSend[] = [
                     'email'  => $admin['email'],
@@ -1358,6 +1739,144 @@ $db->beginTransaction();
                 ];
             }
         }
+    }
+
+    // Refresh proposal_live_sync cache from merged DB state so live collaborators pull manual saves cleanly
+    $latestSyncRev = null;
+    try {
+        $syncStmt = $db->prepare("SELECT revision, tables_json, fields_json FROM proposal_live_sync WHERE sync_key = ? LIMIT 1");
+        $syncStmt->execute(['act_' . $id]);
+        $existingSync = $syncStmt->fetch(PDO::FETCH_ASSOC);
+        if ($existingSync) {
+            $nextRev = max(1, (int)$existingSync['revision']) + 1;
+            $latestSyncRev = $nextRev;
+            $freshActQ = $db->prepare("SELECT * FROM activities WHERE id = ? LIMIT 1");
+            $freshActQ->execute([$id]);
+            $freshActRow = $freshActQ->fetch(PDO::FETCH_ASSOC) ?: [];
+            $fJsonArr = json_decode((string)($existingSync['fields_json'] ?? ''), true);
+            $fJsonArr = is_array($fJsonArr) ? $fJsonArr : [];
+            $syncCols = [
+                'title', 'source', 'venue', 'venue_address', 'theme', 'semester',
+                'event_date', 'end_date', 'start_time', 'end_time',
+                'description', 'rationale', 'general_objectives', 'specific_objectives',
+                'involved_subjects', 'target_participants', 'kpi_targets',
+                'evaluation_method', 'evaluation_stakeholder', 'google_form_link', 'evaluation_questions'
+            ];
+            foreach ($syncCols as $scKey) {
+                if (array_key_exists($scKey, $freshActRow) && $freshActRow[$scKey] !== null) {
+                    $fJsonArr[$scKey] = (string)$freshActRow[$scKey];
+                }
+            }
+            $fpNQ = $db->prepare("SELECT notes, canvas_json FROM floor_plans WHERE activity_id = ? LIMIT 1");
+            $fpNQ->execute([$id]);
+            $fpNRow = $fpNQ->fetch(PDO::FETCH_ASSOC);
+            if ($fpNRow) {
+                if ($fpNRow['notes'] !== null) $fJsonArr['floor_plan_notes'] = (string)$fpNRow['notes'];
+                if (!empty($fpNRow['canvas_json'])) $fJsonArr['floor_plan_json'] = (string)$fpNRow['canvas_json'];
+            }
+            $glSyncQ = $db->prepare("SELECT * FROM guidelines WHERE activity_id = ? LIMIT 1");
+            $glSyncQ->execute([$id]);
+            $glSyncRow = $glSyncQ->fetch(PDO::FETCH_ASSOC);
+            if ($glSyncRow) {
+                $glKeyMap = [
+                    'guidelines_mechanics'      => 'mechanics',
+                    'guidelines_criteria'       => 'criteria',
+                    'guidelines_scoring'        => 'scoring_system',
+                    'guidelines_regular_awards' => 'regular_awards',
+                    'guidelines_awards'         => 'special_awards',
+                ];
+                foreach ($glKeyMap as $gk => $gc) {
+                    if (array_key_exists($gc, $glSyncRow) && $glSyncRow[$gc] !== null) {
+                        $fJsonArr[$gk] = (string)$glSyncRow[$gc];
+                    }
+                }
+            }
+
+            $tJsonArr = is_array($liveTablesDecoded) ? $liveTablesDecoded : [];
+            $tJsonArr['_field_revs'] = $tJsonArr['_field_revs'] ?? [];
+            foreach (array_keys($fJsonArr) as $fk) {
+                $tJsonArr['_field_revs'][$fk] = $nextRev;
+            }
+
+            $loadChild = static function (string $sql, callable $mapFn) use ($db, $id): array {
+                $res = [];
+                $st = $db->prepare($sql);
+                $st->execute([$id]);
+                foreach ($st->fetchAll(PDO::FETCH_ASSOC) ?: [] as $row) {
+                    $res[] = $mapFn($row);
+                }
+                return $res;
+            };
+            $tJsonArr['participants'] = $loadChild("SELECT * FROM activity_participants WHERE activity_id = ? ORDER BY row_no ASC, id ASC", static fn($r) => [
+                'uid' => trim((string)($r['row_uid'] ?? '')) ?: ('ap_' . (int)$r['id']),
+                'section' => (string)($r['subject_section'] ?? ''),
+                'count' => (string)((int)($r['participants_count'] ?? 0)),
+                'teacher' => (string)($r['teacher_name'] ?? ''),
+                'rev' => $nextRev,
+                'updated_by' => $curUidInt,
+            ]);
+            $tJsonArr['materials'] = $loadChild("SELECT * FROM materials WHERE activity_id = ? ORDER BY id ASC", static fn($r) => [
+                'uid' => trim((string)($r['row_uid'] ?? '')) ?: ('mat_' . (int)$r['id']),
+                'item_name' => (string)($r['item_name'] ?? ''),
+                'description' => (string)($r['description'] ?? ''),
+                'quantity' => (string)((int)($r['quantity'] ?? 1)),
+                'provider' => (string)($r['provider'] ?? 'in_house'),
+                'billing_unit' => (string)($r['billing_unit'] ?? 'fixed'),
+                'rate' => number_format((float)($r['rate'] ?? 0), 2, '.', ''),
+                'est_cost' => number_format((float)($r['est_cost'] ?? 0), 2, '.', ''),
+                'rev' => $nextRev,
+                'updated_by' => $curUidInt,
+            ]);
+            $tJsonArr['program'] = $loadChild("SELECT * FROM program_sequence WHERE activity_id = ? ORDER BY sort_order ASC, id ASC", static fn($r) => [
+                'uid' => trim((string)($r['row_uid'] ?? '')) ?: ('prog_' . (int)$r['id']),
+                'time_slot' => !empty($r['time_slot']) ? substr((string)$r['time_slot'], 0, 5) : '',
+                'segment' => (string)($r['segment'] ?? ''),
+                'description' => (string)($r['description'] ?? ''),
+                'person_ic' => (string)($r['person_ic'] ?? ''),
+                'sort_order' => (int)($r['sort_order'] ?? 0),
+                'rev' => $nextRev,
+                'updated_by' => $curUidInt,
+            ]);
+            $tJsonArr['schedules'] = $loadChild("SELECT * FROM schedules WHERE activity_id = ? ORDER BY id ASC", static fn($r) => [
+                'uid' => trim((string)($r['row_uid'] ?? '')) ?: ('sched_' . (int)$r['id']),
+                'sched_date' => (string)($r['sched_date'] ?? ''),
+                'event_name' => (string)($r['event_name'] ?? ''),
+                'schedule_type' => (string)($r['schedule_type'] ?? 'main_event'),
+                'venue' => (string)($r['venue'] ?? ''),
+                'organizer' => (string)($r['organizer'] ?? ''),
+                'rev' => $nextRev,
+                'updated_by' => $curUidInt,
+            ]);
+            $tJsonArr['manpower'] = $loadChild("SELECT * FROM manpower WHERE activity_id = ? ORDER BY id ASC", static fn($r) => [
+                'uid' => trim((string)($r['row_uid'] ?? '')) ?: ('mp_' . (int)$r['id']),
+                'role' => (string)($r['role'] ?? ''),
+                'assigned_person' => (string)($r['assigned_person'] ?? ''),
+                'type' => (string)($r['type'] ?? 'faculty'),
+                'member_count' => (string)((int)($r['member_count'] ?? 1)),
+                'rev' => $nextRev,
+                'updated_by' => $curUidInt,
+            ]);
+            $tJsonArr['kpi'] = $loadChild("SELECT * FROM kpi_evaluations WHERE activity_id = ? ORDER BY id ASC", static fn($r) => [
+                'uid' => trim((string)($r['row_uid'] ?? '')) ?: ('kpi_' . (int)$r['id']),
+                'indicator' => (string)(!empty($r['indicator']) ? $r['indicator'] : ($r['criteria'] ?? '')),
+                'target_metric' => (string)(!empty($r['target_metric']) ? $r['target_metric'] : (!empty($r['rating']) ? 'Rating: ' . $r['rating'] : '')),
+                'evaluation_method' => (string)(!empty($r['evaluation_method']) ? $r['evaluation_method'] : ((!empty($r['criteria']) || !empty($r['rating'])) ? 'Student Evaluation' : '')),
+                'rev' => $nextRev,
+                'updated_by' => $curUidInt,
+            ]);
+
+            $db->prepare("UPDATE proposal_live_sync SET revision = ?, fields_json = ?, tables_json = ?, last_updated_by = ?, last_updated_name = ? WHERE sync_key = ?")
+               ->execute([
+                   $nextRev,
+                   json_encode($fJsonArr, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                   json_encode($tJsonArr, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                   $curUidInt,
+                   trim((string)($user['name'] ?? 'Collaborator')),
+                   'act_' . $id
+               ]);
+        }
+    } catch (\Throwable $liveSyncEx) {
+        error_log("proposal-update live sync resync notice: " . $liveSyncEx->getMessage());
     }
 
     if ($db->inTransaction()) {
@@ -1399,27 +1918,84 @@ $db->beginTransaction();
         }
     }
 
-    // ══════════════════════════════════════════════════════════════════════════
     // Non-blocking Instant Response Delivery (FastCGI)
-    // ══════════════════════════════════════════════════════════════════════════
     $redirectStatusParam = ($action === 'submit')
         ? (($currStatus === 'returned_for_revision') ? 'resubmitted=1' : 'submitted=1')
         : 'updated=1';
     $targetRedirect = BASE_URL . "/faculty/proposal-view.php?id={$id}&" . $redirectStatusParam;
 
+    if ($isSendToCollaborators) {
+        try {
+            $sessionToken = trim((string)($_POST['proposal_session_token'] ?? ''));
+            $stagedCollabs = (!empty($sessionToken) && isset($_SESSION['temp_collaborators'][$sessionToken]) && is_array($_SESSION['temp_collaborators'][$sessionToken]))
+                ? $_SESSION['temp_collaborators'][$sessionToken]
+                : [];
+            $attachedCount = 0;
+            foreach ($stagedCollabs as $collab) {
+                $targetUserId = (int)($collab['user_id'] ?? 0);
+                $collabRole   = $collab['role'] ?? 'contributor';
+                if ($targetUserId > 0 && $targetUserId !== (int)$user['id']) {
+                    $addRes = addProposalCollaborator($id, $targetUserId, $collabRole, (int)$user['id'], $db);
+                    if (!empty($addRes['success'])) $attachedCount++;
+                }
+            }
+            if ($attachedCount > 0) {
+                logProposalContribution(
+                    $id,
+                    (int)$user['id'],
+                    'shared_with_collaborators',
+                    'Collaboration',
+                    "Owner shared proposal draft with collaborators ({$attachedCount} member(s))",
+                    $db
+                );
+            }
+            if (!empty($sessionToken)) {
+                unset($_SESSION['temp_collaborators'][$sessionToken]);
+            }
+            unset($_SESSION['proposal_create_token']);
+        } catch (\Throwable $collabAttachEx) {
+            error_log("proposal-update send_to_collaborators notice: " . $collabAttachEx->getMessage());
+        }
+        $targetRedirect = BASE_URL . "/faculty/proposal-edit.php?id={$id}&shared=1";
+    }
+
+    // Generate & dispatch Reference Link on explicit save/share/submit to eligible non-collaborators
+    $isBgAutoSyncUpd = (($_POST['is_ajax_sync'] ?? '0') === '1');
+    $refTitleCheckUpd = trim((string)($_POST['title'] ?? ($activity['title'] ?? '')));
+    if (!$isBgAutoSyncUpd && $refTitleCheckUpd !== '' && strcasecmp($refTitleCheckUpd, 'Untitled Proposal Draft') !== 0) {
+        try {
+            getOrCreateProposalReferenceLink($db, $id);
+            dispatchProposalReferenceLinks($db, $id, (int)$activity['faculty_id'], sanitize($refTitleCheckUpd), $user['name'] ?? 'Faculty Member');
+        } catch (\Throwable $refEx) {
+            error_log("Reference link dispatch notice (update): " . $refEx->getMessage());
+        }
+    }
+
     $responseSent = false;
     if ($isAjax) {
         header('Content-Type: application/json; charset=utf-8');
         echo json_encode([
-            'success'     => true,
-            'activity_id' => $id,
-            'status'      => $newStatus,
-            'source'      => $source,
-            'poster_path' => $savedPosterPath ?? ($activity['poster_path'] ?? null),
-            'message'     => ($action === 'submit') ? 'Proposal submitted for approval successfully.' : 'Proposal draft updated successfully.',
-            'redirect'    => $targetRedirect,
-            'updated_at'  => date('Y-m-d H:i:s'),
-            'title'       => $title
+            'success'       => true,
+            'activity_id'   => $id,
+            'status'        => $newStatus,
+            'source'        => $source,
+            'poster_path'   => $savedPosterPath ?? ($activity['poster_path'] ?? null),
+            'message'       => ($action === 'submit') ? 'Proposal submitted for approval successfully.' : 'Proposal draft updated successfully.',
+            'redirect'      => $targetRedirect,
+            'updated_at'    => date('Y-m-d H:i:s'),
+            'title'         => $title,
+            'sync_revision' => $latestSyncRev,
+            'merged_fields' => [
+                'title'               => $title,
+                'theme'               => $theme,
+                'venue'               => $venue,
+                'venue_address'       => $venueAddress,
+                'general_objectives'  => $generalObjectives,
+                'specific_objectives' => $specificObjectives,
+                'involved_subjects'   => $involvedSubjects,
+                'rationale'           => $rationale,
+                'evaluation_method'   => $mergedEvalMethod,
+            ],
         ]);
         $responseSent = true;
     }
@@ -1492,9 +2068,7 @@ $db->beginTransaction();
         }
     }
 
-    // ══════════════════════════════════════════════════════════════════════════
-    // Log Collaborative Contribution (Task 14) & Notifications (Task 18)
-    // ══════════════════════════════════════════════════════════════════════════
+    // Log Collaborative Contribution & Notifications
     try {
         $contribSections = [];
         $changedSections = [];
@@ -1587,7 +2161,7 @@ $db->beginTransaction();
 
         logProposalContribution($id, (int)$user['id'], $actionDesc, ($action === 'submit' ? $sectionSummary : $changedSummary), $detailsDesc, $db);
 
-        // Collaborative Proposal Notifications (Task 18)
+        // Collaborative Proposal Notifications
         if ($action === 'submit') {
             if (function_exists('dispatchCollaboratorNotification')) {
                 dispatchCollaboratorNotification($id, (int)$user['id'], 'proposal_submitted', [

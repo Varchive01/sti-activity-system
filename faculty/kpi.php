@@ -545,7 +545,7 @@ body, body *, h1, h2, h3, h4, h5, h6, .page-title, .card-header h2, .btn, .badge
   <div class="content">
 
     <?php if ($isProgramHead): ?>
-      <!-- ── PROGRAM HEAD DEDICATED KPI OVERVIEW ── -->
+      <!-- PROGRAM HEAD DEDICATED KPI OVERVIEW -->
       <div class="ph-kpi-header">
         <div>
           <h2 style="font-size:1.25rem; font-weight:800; margin:0; color:var(--text-main); word-break:break-word;">
@@ -713,7 +713,9 @@ body, body *, h1, h2, h3, h4, h5, h6, .page-title, .card-header h2, .btn, .badge
       </div>
     <?php endif; ?>
 
-    <!-- ── DETAILED POST-EVENT KPI EVALUATIONS LIST ── -->
+    <?= function_exists('renderFacultyEventMonitoringCard') ? renderFacultyEventMonitoringCard($db, $dept ?? ($user['dept'] ?? null)) : '' ?>
+
+    <!-- DETAILED POST-EVENT KPI EVALUATIONS LIST -->
     <?php if (empty($allReports)): ?>
     <div class="card">
       <div class="card-body" style="text-align:center;padding:60px;">

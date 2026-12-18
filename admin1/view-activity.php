@@ -16,8 +16,8 @@ if (!$activity || !canUserAccessActivity((int)$id, 'view', (int)$user['id'], $us
   die('Activity not found or not accessible.');
 }
 
-// Auto-mark as 'under_review' when opened via notification shortcut by Admin 1 (Student Org Head)
-if (in_array($activity['status'] ?? '', ['submitted', 'resubmitted'], true)) {
+// Auto-mark as 'under_review' when opened via notification shortcut by Admin 1 (Student Org Head) reviewer (never lock the owner's own proposal)
+if ((int)($activity['faculty_id'] ?? 0) !== (int)$user['id'] && in_array($activity['status'] ?? '', ['submitted', 'resubmitted'], true)) {
     try {
         $db->prepare("UPDATE activities SET status = 'under_review' WHERE id = ?")->execute([$id]);
         $db->prepare("INSERT INTO approval_logs (activity_id, reviewer_id, action, notes) VALUES (?, ?, 'under_review', 'Automatically marked as Under Review upon opening proposal.')")
@@ -27,6 +27,7 @@ if (in_array($activity['status'] ?? '', ['submitted', 'resubmitted'], true)) {
 }
 
 $mats = $db->prepare("SELECT * FROM materials WHERE activity_id=?"); $mats->execute([$id]); $materials=$mats->fetchAll();
+$fpStmt = $db->prepare("SELECT * FROM floor_plans WHERE activity_id=? LIMIT 1"); $fpStmt->execute([$id]); $floorplan = $fpStmt->fetch(PDO::FETCH_ASSOC) ?: null;
 
 if (function_exists('reconcilePostEventMetrics')) {
     reconcilePostEventMetrics($db, $id);
@@ -120,7 +121,7 @@ if (in_array($activity['status'], ['submitted', 'under_review', 'resubmitted']))
         <?php include __DIR__ . '/../includes/notification-topbar-widget.php'; ?>
       <?php $a1ViewBack = (($_GET['from'] ?? '') === 'calendar') ? BASE_URL . '/admin1/calendar.php' : BASE_URL . '/admin1/activities.php'; ?>
       <a href="<?= $a1ViewBack ?>" class="btn btn-outline btn-sm">← Back</a>
-      <?php if (in_array($activity['status'], ['draft', 'returned_for_revision'], true) && canUserAccessActivity((int)$id, 'modify', (int)$user['id'], $user['role'], $user['dept'] ?? '')): ?>
+      <?php if (in_array($activity['status'], ['draft', 'submitted', 'returned_for_revision'], true) && canUserAccessActivity((int)$id, 'modify', (int)$user['id'], $user['role'], $user['dept'] ?? '')): ?>
         <a href="<?= BASE_URL ?>/faculty/proposal-edit.php?id=<?= $id ?>" class="btn btn-primary btn-sm">Edit Proposal</a>
       <?php endif; ?>
       <?php if (in_array($activity['status'], ['under_review', 'submitted', 'resubmitted'], true) && ($activity['source'] ?? '') === 'student_org'): ?>
@@ -136,7 +137,7 @@ if (in_array($activity['status'], ['submitted', 'under_review', 'resubmitted']))
     <!-- Mobile Page Action Toolbar (Rendered cleanly below topbar on mobile) -->
     <div class="mobile-page-actions">
       <a href="<?= $a1ViewBack ?>" class="btn btn-outline btn-sm">← Back</a>
-      <?php if (in_array($activity['status'], ['draft', 'returned_for_revision'], true) && canUserAccessActivity((int)$id, 'modify', (int)$user['id'], $user['role'], $user['dept'] ?? '')): ?>
+      <?php if (in_array($activity['status'], ['draft', 'submitted', 'returned_for_revision'], true) && canUserAccessActivity((int)$id, 'modify', (int)$user['id'], $user['role'], $user['dept'] ?? '')): ?>
         <a href="<?= BASE_URL ?>/faculty/proposal-edit.php?id=<?= $id ?>" class="btn btn-primary btn-sm">Edit Proposal</a>
       <?php endif; ?>
       <?php if (in_array($activity['status'], ['under_review', 'submitted', 'resubmitted'], true) && ($activity['source'] ?? '') === 'student_org'): ?>
@@ -144,6 +145,8 @@ if (in_array($activity['status'], ['submitted', 'under_review', 'resubmitted']))
       <?php endif; ?>
       <button type="button" class="btn btn-outline btn-sm" onclick="exportProposalPdf()" title="Download formal PDF document">📄 Export PDF</button>
     </div>
+
+    <?php include __DIR__ . '/../includes/owner-join-requests-card.php'; ?>
 
     <!-- Tabs Navigation -->
     <?php
@@ -191,10 +194,11 @@ if (in_array($activity['status'], ['submitted', 'under_review', 'resubmitted']))
     </div>
 
     <!-- Event Info -->
+    <?= function_exists('renderProposalCollaboratorsStrip') ? renderProposalCollaboratorsStrip($db, (int)$id, $activity) : '' ?>
     <div class="section-title">📄 Event Information</div>
     <div class="info-grid">
       <?php foreach([
-        'Date'=>$activity['event_date']?date('F j, Y',strtotime($activity['event_date'])):'—',
+        'Date'=>formatActivityDateRangeDisplay($activity['event_date']??null, $activity['end_date']??null),
         'Time'=>formatStandardTimeRange($activity['start_time']??null, $activity['end_time']??null),
         'Venue'=>$activity['venue']??'—',
         'Theme'=>$activity['theme']??'—',
@@ -222,6 +226,8 @@ if (in_array($activity['status'], ['submitted', 'under_review', 'resubmitted']))
       </a>
     </div>
     <?php endif; ?>
+
+    <?= renderProposalFloorPlanCard($activity, $floorplan) ?>
 
     <!-- Target Participants Breakdown -->
     <?php if (!empty($partSections)): ?>
@@ -270,31 +276,40 @@ if (in_array($activity['status'], ['submitted', 'under_review', 'resubmitted']))
     <div class="table-wrap" style="margin-bottom:24px;">
       <table><thead><tr><th>Item</th><th>Description</th><th>Qty</th><th>Provider</th><th>Est. Cost</th></tr></thead>
       <tbody><?php foreach($materials as $m): ?>
-      <tr><td><?= htmlspecialchars($m['item_name']) ?></td><td><?= htmlspecialchars($m['description']??'') ?></td><td><?= $m['quantity'] ?></td><td><?= htmlspecialchars($m['provider']??'') ?></td><td>₱<?= number_format($m['est_cost'],2) ?></td></tr>
+      <tr><td><?= htmlspecialchars($m['item_name']) ?></td><td><?= htmlspecialchars($m['description']??'') ?></td><td><?= $m['quantity'] ?></td><td><?= formatMaterialProviderDisplay($m['provider']??'in_house', $m['billing_unit']??'fixed', (float)($m['rate']??0)) ?></td><td>₱<?= number_format($m['est_cost'],2) ?></td></tr>
       <?php endforeach; ?></tbody>
-      <tfoot><tr><td colspan="4" style="text-align:right;font-weight:700;">Total Est. Cost:</td><td>₱<?= number_format(array_sum(array_map(fn($m)=>$m['est_cost']*$m['quantity'],$materials)),2) ?></td></tr></tfoot>
+      <tfoot><tr><td colspan="4" style="text-align:right;font-weight:700;">Total Est. Cost:</td><td>₱<?= number_format(array_sum(array_map(fn($m)=>(float)$m['est_cost'],$materials)),2) ?></td></tr></tfoot>
       </table>
     </div>
     <?php endif; ?>
 
-    <!-- Program -->
+    <!-- Program / Invitation -->
+    <?php if (!empty($program) || !empty($activity['invitation_path'])): ?>
+    <div class="section-title" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+      <span>🎯 Program Invitation &amp; Sequence</span>
+      <?php if (!empty($activity['invitation_path'])): ?>
+        <a href="<?= BASE_URL ?>/api/document-download.php?activity_id=<?= (int)$activity['id'] ?>&type=invitation" target="_blank" class="btn btn-outline btn-sm">📎 View Uploaded Invitation</a>
+      <?php endif; ?>
+    </div>
     <?php if (!empty($program)): ?>
-    <div class="section-title">🎯 Program Sequence</div>
     <div class="table-wrap" style="margin-bottom:24px;">
       <table><thead><tr><th>Time</th><th>Segment</th><th>Description</th><th>Person In-Charge</th></tr></thead>
       <tbody><?php foreach($program as $p): ?>
       <tr><td><?= htmlspecialchars(formatStandardTimeSlot($p['time_slot'] ?? '')) ?></td><td><strong><?= htmlspecialchars($p['segment']) ?></strong></td><td><?= htmlspecialchars($p['description']??'') ?></td><td><?= htmlspecialchars($p['person_ic']??'') ?></td></tr>
       <?php endforeach; ?></tbody></table>
     </div>
+    <?php else: ?>
+    <div style="margin-bottom:24px; padding:12px 16px; background:var(--bg-base); border:1px solid var(--border); border-radius:6px; font-size:0.85rem; color:var(--text-muted);">Official event invitation uploaded as an attachment.</div>
+    <?php endif; ?>
     <?php endif; ?>
 
     <!-- Manpower -->
     <?php if (!empty($manpower)): ?>
     <div class="section-title">👥 Manpower / People</div>
     <div class="table-wrap" style="margin-bottom:24px;">
-      <table><thead><tr><th>Role</th><th>Assigned Person</th><th>Type</th></tr></thead>
+      <table><thead><tr><th>Role</th><th>Person in Charge</th><th>Type</th><th style="text-align:center;">Members Supervised</th></tr></thead>
       <tbody><?php foreach($manpower as $m): ?>
-      <tr><td><?= htmlspecialchars($m['role']) ?></td><td><?= htmlspecialchars($m['assigned_person']??'') ?></td><td><span class="badge badge-secondary"><?= ucfirst($m['type']) ?></span></td></tr>
+      <tr><td><?= htmlspecialchars($m['role']) ?></td><td><?= htmlspecialchars($m['assigned_person']??'') ?></td><td><span class="badge badge-secondary"><?= ucfirst($m['type']) ?></span></td><td style="text-align:center; font-weight:600;"><?= (int)($m['member_count'] ?? 1) ?></td></tr>
       <?php endforeach; ?></tbody></table>
     </div>
     <?php endif; ?>
@@ -371,10 +386,15 @@ if (in_array($activity['status'], ['submitted', 'under_review', 'resubmitted']))
 
     <!-- Guidelines -->
     <?php if ($guidelines): ?>
-    <div class="section-title">📋 Event Guidelines</div>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:24px;">
-      <?php foreach(['Mechanics'=>$guidelines['mechanics'],'Criteria'=>$guidelines['criteria'],'Scoring'=>$guidelines['scoring_system'],'Special Awards'=>$guidelines['special_awards']] as $l=>$v): if(!$v) continue; ?>
-      <div class="info-tile"><div class="lbl"><?= $l ?></div><div style="font-size:.82rem;margin-top:6px;"><?= nl2br(htmlspecialchars($v)) ?></div></div>
+    <div class="section-title" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+      <span>📋 Event Guidelines, Judging Criteria &amp; Awards</span>
+      <?php if (!empty($guidelines['attachment_path'])): ?>
+        <a href="<?= BASE_URL ?>/api/document-download.php?activity_id=<?= (int)$activity['id'] ?>&type=guidelines" target="_blank" class="btn btn-outline btn-sm">📎 View Mechanics / Scoring Attachment</a>
+      <?php endif; ?>
+    </div>
+    <div class="responsive-grid-2" style="gap:14px;margin-bottom:24px;">
+      <?php foreach(['Mechanics'=>$guidelines['mechanics']??'','Criteria'=>$guidelines['criteria']??'','Scoring'=>$guidelines['scoring_system']??'','Regular Awards'=>$guidelines['regular_awards']??'','Special Awards'=>$guidelines['special_awards']??''] as $l=>$v): if(!$v) continue; ?>
+      <div class="info-tile"><div class="lbl"><?= $l ?></div><div style="font-size:.82rem;margin-top:6px;"><?= ($l === 'Criteria') ? renderStructuredCriteriaHtml($v) : nl2br(htmlspecialchars($v)) ?></div></div>
       <?php endforeach; ?>
     </div>
     <?php endif; ?>
@@ -383,7 +403,7 @@ if (in_array($activity['status'], ['submitted', 'under_review', 'resubmitted']))
     <?php include __DIR__ . '/../includes/phase3-post-event-details.php'; ?>
     <?php if ($postEvent || !empty($documents)): ?>
     <div class="section-title">📊 Post-Event Results & Documentation</div>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:24px;">
+    <div class="responsive-grid-2" style="gap:20px;margin-bottom:24px;">
       <div>
         <?php if ($postEvent): ?>
         <div class="info-grid" style="grid-template-columns:repeat(auto-fit, minmax(130px, 1fr));">
@@ -572,6 +592,9 @@ if (in_array($activity['status'], ['submitted', 'under_review', 'resubmitted']))
       <?php endif; ?>
     </div>
 
+    <!-- Proposal Team & Contribution History -->
+    <?= renderProposalTeamHistoryCard($activity, $db) ?>
+
     <?php endif; // End activeTab === 'overview' ?>
 
     <!-- Responses Tab -->
@@ -595,7 +618,8 @@ if (in_array($activity['status'], ['submitted', 'under_review', 'resubmitted']))
         <div class="card">
           <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
             <h2>📋 Completed Participant Evaluations</h2>
-            <span class="badge badge-info"><?= count($responsesList) ?> total responses</span>
+            <?php $respSubCount = function_exists('countDistinctEvaluationRespondents') ? countDistinctEvaluationRespondents($responsesList) : count($responsesList); ?>
+            <span class="badge badge-info"><?= $respSubCount ?> <?= $respSubCount === 1 ? 'respondent' : 'respondents' ?> (<?= count($responsesList) ?> answer rows)</span>
           </div>
           <div class="card-body">
             <?php if (empty($responsesList)): ?>

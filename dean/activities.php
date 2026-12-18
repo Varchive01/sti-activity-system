@@ -139,7 +139,7 @@ $activities = $acts->fetchAll();
     })();
   </script>
   <style>
-    /* ── Typography & Parity: Strict Plus Jakarta Sans ── */
+    /* Typography & Parity: Strict Plus Jakarta Sans */
     body,
     body *,
     h1, h2, h3, h4, h5, h6,
@@ -202,7 +202,7 @@ $activities = $acts->fetchAll();
         </select>
 
         <select name="source" class="form-control" style="max-width:150px;">
-          <option value="">All Sources</option>
+          <option value="">All Headed by</option>
           <option value="student_org" <?= $filterSrc === 'student_org' ? 'selected' : '' ?>>Student Org</option>
           <option value="faculty" <?= $filterSrc === 'faculty' ? 'selected' : '' ?>>Faculty</option>
         </select>
@@ -230,7 +230,7 @@ $activities = $acts->fetchAll();
                   <th>Title</th>
                   <th>Faculty / Proponent</th>
                   <th style="width:130px;">Department</th>
-                  <th style="width:105px;">Source</th>
+                  <th style="width:105px;">Headed by</th>
                   <th style="width:110px;">Date</th>
                   <th style="width:155px;">Status</th>
                   <th style="width:75px;">KPI</th>

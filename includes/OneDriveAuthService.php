@@ -27,7 +27,7 @@ class OneDriveAuthService
     /**
      * @param array|null $config Optional config array overriding getOneDriveConfig()
      * @param ClientInterface|null $httpClient Optional Guzzle client for testing/mocking
-     */
+ */
     public function __construct(?array $config = null, ?ClientInterface $httpClient = null)
     {
         $this->config = $config ?? getOneDriveConfig();
@@ -36,7 +36,7 @@ class OneDriveAuthService
 
     /**
      * Check if OneDrive backup/sync is explicitly enabled in configuration.
-     */
+ */
     public function isEnabled(): bool
     {
         return !empty($this->config['enabled']);
@@ -44,7 +44,7 @@ class OneDriveAuthService
 
     /**
      * Get the configured root folder name in OneDrive.
-     */
+ */
     public function getRootFolder(): string
     {
         return !empty($this->config['root_folder']) ? $this->config['root_folder'] : 'STI_Activity_System_Documents';
@@ -54,7 +54,7 @@ class OneDriveAuthService
      * Validates that all required OneDrive Microsoft Graph credentials are set.
      *
      * @return array{valid: bool, error?: string}
-     */
+ */
     public function validateConfig(): array
     {
         if (empty($this->config['client_id'])) {
@@ -79,7 +79,7 @@ class OneDriveAuthService
      * @param string $redirectUri The registered redirect URI in Azure App Registration
      * @param string $state Optional state parameter for CSRF prevention
      * @return string
-     */
+ */
     public function getAuthorizationUrl(string $redirectUri, string $state = ''): string
     {
         $tenantId = !empty($this->config['tenant_id']) ? $this->config['tenant_id'] : 'common';
@@ -112,7 +112,7 @@ class OneDriveAuthService
      *     expires_in?: int,
      *     error?: string
      * }
-     */
+ */
     public function exchangeCodeForTokens(string $code, string $redirectUri): array
     {
         if (empty($this->config['client_id']) || empty($this->config['client_secret']) || empty($this->config['tenant_id'])) {
@@ -178,7 +178,7 @@ class OneDriveAuthService
      *     refresh_token?: string,
      *     error?: string
      * }
-     */
+ */
     public function getAccessToken(): array
     {
         $validation = $this->validateConfig();
@@ -238,7 +238,7 @@ class OneDriveAuthService
 
     /**
      * Builds the token endpoint URL based on tenant configuration.
-     */
+ */
     private function getTokenEndpoint(): string
     {
         $tenantId = !empty($this->config['tenant_id']) ? $this->config['tenant_id'] : 'common';
@@ -247,7 +247,7 @@ class OneDriveAuthService
 
     /**
      * Safely parses error responses from Microsoft OAuth without exposing secrets.
-     */
+ */
     private function parseErrorResponse(int $statusCode, mixed $data): string
     {
         if (is_array($data)) {
@@ -267,7 +267,7 @@ class OneDriveAuthService
 
     /**
      * Creates default Guzzle client configured with available SSL CA bundles for Windows/XAMPP.
-     */
+ */
     private function createDefaultHttpClient(): ClientInterface
     {
         $verify = true;
@@ -285,7 +285,7 @@ class OneDriveAuthService
 
     /**
      * Generates a cryptographically secure 64-character hex state token.
-     */
+ */
     public static function generateState(): string
     {
         return bin2hex(random_bytes(32));
@@ -293,7 +293,7 @@ class OneDriveAuthService
 
     /**
      * Resolves the secure local bridge directory outside the public web root.
-     */
+ */
     public static function getBridgeDirectory(): string
     {
         // Place bridge outside public web document root (C:/xampp/tmp on XAMPP, or sys_get_temp_dir())
@@ -318,7 +318,7 @@ class OneDriveAuthService
     /**
      * Stores a pending authorization transaction with expected state outside public web access.
      * Maximum lifetime: 10 minutes (600 seconds).
-     */
+ */
     public static function savePendingTransaction(string $state): bool
     {
         if (empty($state)) {
@@ -353,7 +353,7 @@ class OneDriveAuthService
      * @param string $state
      * @param string $code
      * @return array{success: bool, error?: string, message?: string}
-     */
+ */
     public static function storeAuthorizationCode(string $state, string $code): array
     {
         if (empty($state)) {
@@ -434,7 +434,7 @@ class OneDriveAuthService
 
     /**
      * Retrieves the pending transaction record for the matching state if valid and unexpired.
-     */
+ */
     public static function retrievePendingTransaction(string $state): ?array
     {
         if (empty($state)) {
@@ -471,7 +471,7 @@ class OneDriveAuthService
 
     /**
      * Clears the pending transaction file for the specified state.
-     */
+ */
     public static function clearPendingTransaction(string $state): void
     {
         if (!empty($state)) {
@@ -486,7 +486,7 @@ class OneDriveAuthService
 
     /**
      * Removes any orphaned transaction files older than 10 minutes (600 seconds).
-     */
+ */
     public static function cleanExpiredTransactions(): void
     {
         $dir = self::getBridgeDirectory();

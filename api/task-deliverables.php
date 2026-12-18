@@ -41,7 +41,7 @@ function cleanStr(?string $val): string {
     return trim($val ?? '');
 }
 
-// ── ACTION: UPLOAD DELIVERABLE ─────────────────────────────────────
+// ACTION: UPLOAD DELIVERABLE
 if ($action === 'upload') {
     $taskId = (int)($params['task_id'] ?? 0);
     if (!$taskId) {
@@ -168,7 +168,7 @@ if ($action === 'upload') {
     exit;
 }
 
-// ── ACTION: LIST DELIVERABLES ──────────────────────────────────────
+// ACTION: LIST DELIVERABLES
 if ($action === 'list') {
     $taskId     = (int)($params['task_id'] ?? 0);
     $activityId = (int)($params['activity_id'] ?? 0);
@@ -289,7 +289,7 @@ if ($action === 'list') {
     exit;
 }
 
-// ── ACTION: REVIEW DELIVERABLE ─────────────────────────────────────
+// ACTION: REVIEW DELIVERABLE
 if ($action === 'review') {
     $deliverableId = (int)($params['deliverable_id'] ?? $params['id'] ?? 0);
     if (!$deliverableId) {
@@ -429,7 +429,7 @@ if ($action === 'review') {
     exit;
 }
 
-// ── ACTION: SET COMPLETION PERCENTAGE ──────────────────────────────
+// ACTION: SET COMPLETION PERCENTAGE
 if ($action === 'set_completion') {
     $taskId = (int)($params['task_id'] ?? 0);
     if (!$taskId) {
@@ -509,7 +509,7 @@ if ($action === 'set_completion') {
     exit;
 }
 
-// ── ACTION: DELETE DELIVERABLE ─────────────────────────────────────
+// ACTION: DELETE DELIVERABLE
 if ($action === 'delete') {
     $deliverableId = (int)($params['deliverable_id'] ?? $params['id'] ?? 0);
     if (!$deliverableId) {

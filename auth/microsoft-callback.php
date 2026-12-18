@@ -8,36 +8,69 @@ require_once __DIR__ . '/../includes/MicrosoftOAuthService.php';
 
 startSession();
 
+$mailReauthSession = $_SESSION['microsoft_mail_reauth'] ?? null;
+$isMailReauthFlow  = is_array($mailReauthSession) && (($_SESSION['user_role'] ?? '') === 'superadmin');
+
 // Check if Microsoft or user cancelled / returned error
 if (!empty($_GET['error'])) {
-    unset($_SESSION['microsoft_oauth_state']);
+    unset($_SESSION['microsoft_oauth_state'], $_SESSION['microsoft_mail_reauth']);
+    if ($isMailReauthFlow) {
+        header("Location: " . BASE_URL . "/superadmin/integrations.php?mail_reauth=denied");
+        exit;
+    }
     header("Location: " . BASE_URL . "/auth/login.php?error=microsoft_oauth_failed");
     exit;
 }
 
 $state = $_GET['state'] ?? '';
-$sessionState = $_SESSION['microsoft_oauth_state'] ?? '';
+$sessionState = $isMailReauthFlow ? ($mailReauthSession['state'] ?? '') : ($_SESSION['microsoft_oauth_state'] ?? '');
 $code = $_GET['code'] ?? '';
 
 $oauthService = new MicrosoftOAuthService();
 
 // Validate OAuth state using constant-time hash_equals()
 if (!$oauthService->validateState($state, $sessionState)) {
-    unset($_SESSION['microsoft_oauth_state']);
+    unset($_SESSION['microsoft_oauth_state'], $_SESSION['microsoft_mail_reauth']);
+    if ($isMailReauthFlow) {
+        header("Location: " . BASE_URL . "/superadmin/integrations.php?mail_reauth=invalid_state");
+        exit;
+    }
     header("Location: " . BASE_URL . "/auth/login.php?error=invalid_state");
     exit;
 }
 
 // Clean up state token immediately after validation
-unset($_SESSION['microsoft_oauth_state']);
+unset($_SESSION['microsoft_oauth_state'], $_SESSION['microsoft_mail_reauth']);
 
 if (empty($code)) {
+    if ($isMailReauthFlow) {
+        header("Location: " . BASE_URL . "/superadmin/integrations.php?mail_reauth=missing_code");
+        exit;
+    }
     header("Location: " . BASE_URL . "/auth/login.php?error=microsoft_oauth_failed");
     exit;
 }
 
 // Exchange code for access token and fetch profile from Microsoft Graph
 $profileResult = $oauthService->getUserFromCode($code);
+
+if ($isMailReauthFlow) {
+    require_once __DIR__ . '/../includes/functions.php';
+    $db = getDB();
+    $newRefreshToken = trim((string)($profileResult['refresh_token'] ?? ''));
+    $senderEmail     = trim((string)($profileResult['email'] ?? ''));
+    if (empty($profileResult['success']) || $newRefreshToken === '' || $senderEmail === '') {
+        header("Location: " . BASE_URL . "/superadmin/integrations.php?mail_reauth=token_missing");
+        exit;
+    }
+    saveSystemConfigValue($db, 'mail_oauth_refresh_token', $newRefreshToken);
+    saveSystemConfigValue($db, 'mail_from_email', $senderEmail);
+    if (function_exists('logSystemAuditEvent')) {
+        logSystemAuditEvent('system_config', 'reconnect_outlook_mail', "Reconnected Outlook Mail OAuth sender ({$senderEmail})", (int)($_SESSION['user_id'] ?? 0), $_SESSION['user_name'] ?? 'System Administrator', 'superadmin');
+    }
+    header("Location: " . BASE_URL . "/superadmin/integrations.php?mail_reauth=ok&mail_sender=" . urlencode($senderEmail));
+    exit;
+}
 
 if (!$profileResult['success'] || empty($profileResult['email'])) {
     $err = (isset($profileResult['error']) && str_contains($profileResult['error'], 'email'))
@@ -149,6 +182,14 @@ if (!$localUser) {
     exit;
 }
 
+if (isset($localUser['is_active']) && (int)$localUser['is_active'] === 0) {
+    if (function_exists('logSystemAuditEvent')) {
+        logSystemAuditEvent('security', 'deactivated_login_blocked', "Blocked Microsoft 365 login for deactivated account: {$localUser['email']}", (int)$localUser['id'], $localUser['name'] ?? '', $localUser['role'] ?? '');
+    }
+    header("Location: " . BASE_URL . "/auth/login.php?error=account_deactivated");
+    exit;
+}
+
 // Security: Regenerate session ID upon successful authentication
 session_regenerate_id(true);
 
@@ -167,9 +208,13 @@ $clientIp = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
 $throttleKey = hash('sha256', $clientIp . '|' . strtolower($localUser['email']));
 unset($_SESSION['login_throttle'][$throttleKey]);
 
+if (function_exists('logSystemAuditEvent')) {
+    logSystemAuditEvent('auth', 'user_login', "User signed in via Microsoft 365 OAuth ({$localUser['email']})", (int)$localUser['id'], $localUser['name'], $localUser['role']);
+}
+
 // Route to authorized role dashboard (Microsoft SSO sessions are exempt from local password change)
 $role = $localUser['role'] ?? 'faculty';
-$map  = ['faculty' => 'faculty', 'admin1' => 'admin1', 'admin2' => 'admin2', 'dean' => 'dean', 'program_head' => 'program_head'];
+$map  = ['faculty' => 'faculty', 'admin1' => 'admin1', 'admin2' => 'admin2', 'dean' => 'dean', 'program_head' => 'program_head', 'superadmin' => 'superadmin'];
 $dir  = $map[$role] ?? 'faculty';
 
 header("Location: " . BASE_URL . "/{$dir}/dashboard.php");

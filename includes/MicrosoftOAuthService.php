@@ -20,7 +20,7 @@ class MicrosoftOAuthService
     /**
      * @param array|null $config Optional config array overriding getMicrosoftOAuthConfig()
      * @param ClientInterface|null $httpClient Optional Guzzle HTTP client for mocking or custom SSL
-     */
+ */
     public function __construct(?array $config = null, ?ClientInterface $httpClient = null)
     {
         $this->config = $config ?? getMicrosoftOAuthConfig();
@@ -46,7 +46,7 @@ class MicrosoftOAuthService
      * Validates whether required Microsoft OAuth configuration parameters are populated.
      *
      * @return array{valid: bool, error?: string}
-     */
+ */
     public function validateConfig(): array
     {
         if (empty($this->config['client_id'])) {
@@ -67,7 +67,7 @@ class MicrosoftOAuthService
 
     /**
      * Generates a cryptographically secure random state token.
-     */
+ */
     public function generateState(): string
     {
         return bin2hex(random_bytes(16));
@@ -75,7 +75,7 @@ class MicrosoftOAuthService
 
     /**
      * Validates the returned OAuth state using constant-time string comparison.
-     */
+ */
     public function validateState(?string $returnedState, ?string $sessionState): bool
     {
         if (empty($returnedState) || empty($sessionState)) {
@@ -92,7 +92,7 @@ class MicrosoftOAuthService
      * @param string $state Secure CSRF state token
      * @param array $customOptions Additional options to merge into authorization parameters
      * @return string
-     */
+ */
     public function getAuthorizationUrl(string $state, array $customOptions = []): string
     {
         $options = array_merge([
@@ -109,7 +109,7 @@ class MicrosoftOAuthService
      *
      * @param string|null $postLogoutRedirectUri URL to redirect back to after Microsoft logout
      * @return string
-     */
+ */
     public function getLogoutUrl(?string $postLogoutRedirectUri = null): string
     {
         $tenantId = !empty($this->config['tenant_id']) ? $this->config['tenant_id'] : 'common';
@@ -135,7 +135,7 @@ class MicrosoftOAuthService
      *     id?: string,
      *     error?: string
      * }
-     */
+ */
     public function getUserFromCode(string $code): array
     {
         $validation = $this->validateConfig();
@@ -236,12 +236,15 @@ class MicrosoftOAuthService
                 ? trim($ownerData['displayName'])
                 : '';
 
+            $refreshTok = method_exists($accessToken, 'getRefreshToken') ? (string)($accessToken->getRefreshToken() ?? '') : '';
+
             return [
-                'success' => true,
-                'email'   => $email,
-                'emails'  => $candidateEmails,
-                'name'    => $displayName,
-                'id'      => (string)($resourceOwner->getId() ?? ''),
+                'success'       => true,
+                'email'         => $email,
+                'emails'        => $candidateEmails,
+                'name'          => $displayName,
+                'id'            => (string)($resourceOwner->getId() ?? ''),
+                'refresh_token' => $refreshTok,
             ];
         } catch (IdentityProviderException $e) {
             error_log("Microsoft OAuth IdentityProviderException: " . $e->getMessage());
@@ -260,7 +263,7 @@ class MicrosoftOAuthService
 
     /**
      * Creates default Guzzle client configured with available SSL CA bundles for Windows/XAMPP.
-     */
+ */
     private function createDefaultHttpClient(): ClientInterface
     {
         $verify = true;
